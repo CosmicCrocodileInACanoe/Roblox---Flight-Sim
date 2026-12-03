@@ -1322,6 +1322,17 @@ local function buildJet(ctx: Ctx, comp: string, index: number, p: Vector3, eg: a
 	end
 	local body = rgb(ctx.cfg.geometry.livery.body)
 	add(ctx, comp, "NozzleFairing", "cylinder", Vector3.new(1.0, rn * 2.2, rn * 2.2), CFrame.new(at(-1.05)) * ALONG_Z, body, { hull = true })
+	-- eg.nacelleLength: the engine sits in its own pod (Mach 3 jets, bombers): a long
+	-- round nacelle ahead of the nozzle with a pointed intake spike in its open mouth
+	if eg.nacelleLength then
+		local L = eg.nacelleLength
+		local nr = rn * (eg.nacelleScale or 1.25)
+		local zFront = p.Z - 1.5 - L
+		ecylinder(ctx, comp, "Nacelle", at(-1.5 - L / 2), L, nr, nr, nac, { hull = true })
+		torus(ctx, comp, "IntakeLip", Vector3.new(p.X, p.Y, zFront), nr * 0.98, 0.07, 14, darker(nac, 0.15))
+		add(ctx, comp, "IntakeMouth", "cylinder", Vector3.new(0.04, nr * 1.8, nr * 1.8), CFrame.new(p.X, p.Y, zFront + 0.25) * ALONG_Z, INTAKE_DARK)
+		ellipsoid(ctx, comp, "IntakeSpike", CFrame.new(p.X, p.Y, zFront + 0.15), Vector3.new(nr * 0.55, nr * 0.55, nr * 1.6), DARK_METAL, { material = Enum.Material.Metal })
+	end
 	-- open nozzle (a ring of panels) so the turbine and glow inside show
 	tube(ctx, comp, "Exhaust", at(-0.3), rn * 0.94, 0.08, 0.75, 14, HOT_METAL, { material = Enum.Material.Metal, hull = true })
 	torus(ctx, comp, "NozzleRim", at(0.06), rn * 0.96, 0.08, 14, DARK_METAL, { material = Enum.Material.Metal })
@@ -1397,7 +1408,7 @@ local function buildRocket(ctx: Ctx, comp: string, index: number, p: Vector3, eg
 		local c = p + Vector3.new(o[1], o[2], 0)
 		-- the bell widens toward the back: three rings
 		for k, f in { 0.62, 0.8, 0.97 } do
-			add(ctx, comp, "RocketBell", "cylinder", Vector3.new(0.22, bell * 2 * f, bell * 2 * f), CFrame.new(c + Vector3.new(0, 0, -0.55 + k * 0.2)) * ALONG_Z, DARK_METAL, { material = Enum.Material.Metal })
+			add(ctx, comp, if k == 3 then "Exhaust" else "RocketBell", "cylinder", Vector3.new(0.22, bell * 2 * f, bell * 2 * f), CFrame.new(c + Vector3.new(0, 0, -0.55 + k * 0.2)) * ALONG_Z, DARK_METAL, { material = Enum.Material.Metal })
 		end
 		add(ctx, comp, "NozzleInside", "cylinder", Vector3.new(0.03, bell * 1.7, bell * 1.7), CFrame.new(c + Vector3.new(0, 0, 0.12)) * ALONG_Z, INTAKE_DARK)
 		add(ctx, comp, "Glow", "cylinder", Vector3.new(0.03, bell * 1.1, bell * 1.1), CFrame.new(c + Vector3.new(0, 0, 0.1)) * ALONG_Z, Color3.fromRGB(255, 150, 60), { material = Enum.Material.Neon, transparency = 0.4, noShadow = true })

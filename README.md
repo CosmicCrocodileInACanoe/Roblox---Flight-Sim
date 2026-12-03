@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 805 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 810 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `805 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `810 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -206,7 +206,7 @@ them arrive (helicopters hover low over the scene):
 
 | What happened | Who comes | What happens to the aircraft |
 | --- | --- | --- |
-| Crash on land | Police cars, fire trucks and ambulances drive in from the nearest airport or town, park round the wreck with their lights flashing, and the fire trucks spray it. They stay until you respawn (R, a new flight or a new character) or press Fix all | It stays where it is |
+| Crash on land | Police cars, fire trucks and ambulances drive in from the nearest airport or town, park round the wreck with their lights flashing, and the fire trucks spray it. The emergency exits open with yellow slides, the passengers come out and walk to the ambulances, and the ambulances drive them to hospital a load at a time and come back for more (the HUD counts them). The crews stay until you respawn (R, a new flight or a new character) or press Fix all | It stays where it is |
 | Crash into the sea | Rescue boats sail out, two helicopters circle with searchlights | The wreck floats for about 8 s, then sinks: completely under by 60 s |
 | A landplane puts down on the water in one piece | Rescue boats and a ferry; life rafts take the passengers across, and the HUD counts them ("Rescued 120 of 180 passengers"); a helicopter circles | Half under after 20 s, completely under after 60 s; the HUD counts down |
 

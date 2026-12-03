@@ -214,4 +214,45 @@ return { name = "Emergency response and sinking", run = function(T)
 		T.between(frac, 0.18, 0.27, "bursts after the fire is out")
 		T.check(Rescue.sprayOn(3600 + 60 - 45 + 44) or Rescue.sprayOn(3600 + 60 + 44), "still spraying an hour later")
 	end)
+	T.test("evacuation: exits on both sides along the cabin for every aircraft", function()
+		local Registry = require("../src/shared/AircraftRegistry")
+		for _, id in Registry.order do
+			local c = Registry.get(id)
+			local g = c.geometry.fuselage
+			local ex = Rescue.exits(c)
+			T.check(#ex >= 2 and #ex <= 10 and #ex % 2 == 0, id .. ": exits " .. #ex)
+			local left, right = 0, 0
+			for _, e in ex do
+				T.check(e.z >= g.noseZ and e.z <= g.tailEndZ, id .. ": exit on the body")
+				T.check(e.x > 0 and e.x < 6, id .. ": at the side")
+				if e.side < 0 then
+					left += 1
+				else
+					right += 1
+				end
+			end
+			T.check(left == right, id .. ": both sides")
+		end
+		-- an airliner gets over-wing exits as well as its doors
+		local m = Rescue.exits(require("../src/shared/Aircraft/Meridian200"))
+		T.check(#m == 6, "Meridian: two doors and the over-wing exit, each side: " .. #m)
+	end)
+
+	T.test("evacuation: people stand for every passenger; ambulances leave full or when nobody's coming", function()
+		for _, n in { 1, 3, 24, 25, 180, 550 } do
+			local people = Rescue.evacuees(n)
+			local sum = 0
+			for _, s in people do
+				T.check(s >= 1, "share")
+				sum += s
+			end
+			T.check(sum == n and #people == math.min(n, Rescue.EVAC.maxPeople), "shares for " .. n)
+		end
+		local L = Rescue.EVAC.load
+		T.check(not Rescue.ambulanceLeaves(0, 99, 0), "empty stays")
+		T.check(Rescue.ambulanceLeaves(L, 0, 5), "full goes")
+		T.check(not Rescue.ambulanceLeaves(1, 1, 0), "waits a moment")
+		T.check(not Rescue.ambulanceLeaves(1, 99, 2), "waits for people on their way")
+		T.check(Rescue.ambulanceLeaves(1, Rescue.EVAC.leaveAfterS, 0), "then goes")
+	end)
 end }

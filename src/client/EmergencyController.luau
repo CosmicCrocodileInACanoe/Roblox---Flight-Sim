@@ -4,7 +4,9 @@
 -- vehicles and drives them to the scene:
 --   land_crash   police cars, fire trucks and ambulances drive in from the nearest
 --                airport or town, park round the wreck with their lights going, and the
---                fire trucks spray water on it.
+--                fire trucks spray water on it. The emergency exits open with slides,
+--                the passengers come out and walk to the ambulances, and the ambulances
+--                drive them off to hospital a load at a time and come back for more.
 --   water_crash  rescue boats sail out and helicopters circle overhead with searchlights.
 --   ditch        rescue boats and a ferry sail out, life rafts carry the passengers
 --                across, and the helicopter circles. The pilot is told how many
@@ -63,6 +65,11 @@ type Vehicle = {
 	phase: number,
 	orbit: number,
 	yaw: CFrame?,
+	-- ambulances during an evacuation
+	aboard: number?,
+	carried: number?,
+	lastBoard: number?,
+	backAt: number?,
 }
 
 type Raft = {
@@ -495,6 +502,12 @@ function EmergencyController:stepVehicle(inc: any, v: Vehicle, dt: number)
 		if t >= v.delay then
 			v.state = "driving"
 		end
+	elseif v.state == "away" then
+		-- at the hospital: back for the next load after a while
+		if t >= (v.backAt or t) and not inc.done then
+			v.state = "driving"
+			v.s = 0
+		end
 	elseif v.state == "driving" or v.state == "leaving" then
 		local remaining = if v.state == "driving" then v.total - v.s else v.s
 		local ease = if v.state == "driving" then math.clamp(remaining / 80, 0.2, 1) else math.clamp(v.s / 80 + 0.3, 0.3, 1)
@@ -505,9 +518,15 @@ function EmergencyController:stepVehicle(inc: any, v: Vehicle, dt: number)
 			v.state = "arrived"
 			v.arrivedAt = t
 		elseif v.state == "leaving" and v.s <= 0 then
-			v.state = "gone"
-			v.model:Destroy()
-			return
+			if v.role == "ambulance" and inc.evac and not inc.done then
+				v.s = 0
+				v.state = "away"
+				v.backAt = t + Rescue.EVAC.awayS
+			else
+				v.state = "gone"
+				v.model:Destroy()
+				return
+			end
 		end
 	end
 	local root = v.root
@@ -614,6 +633,247 @@ function EmergencyController:stepRafts(inc: any, dt: number)
 	end
 end
 
+-- Evacuation after a crash on land ---------------------------------------------------------
+-- The exits open with slides, the passengers slide down and walk to the ambulances, and
+-- each ambulance drives off with a load and comes back for more (Rescue.EVAC).
+
+-- Where the wreck is: the owner's aircraft (it stays until they respawn), or the scene.
+local function wreckFrame(inc: any): CFrame
+	for _, folderName in { "Aircraft", "Debris" } do
+		local f = Workspace:FindFirstChild(folderName)
+		if f then
+			for _, m in f:GetChildren() do
+				if m:IsA("Model") and (m:GetAttribute("OwnerUserId") == inc.ownerUserId or m.Name == `Wreck_{inc.ownerUserId}`) then
+					local core = m.PrimaryPart
+					if core then
+						return core.CFrame
+					end
+				end
+			end
+		end
+	end
+	return CFrame.new(inc.pos)
+end
+
+function EmergencyController:openExits(inc: any)
+	local E = Rescue.EVAC
+	local cf = wreckFrame(inc)
+	local params = rayParams()
+	local evac = { exits = {}, people = {}, taken = 0, total = inc.passengers, announced = false }
+	inc.evac = evac
+	for i, e in Rescue.exits(inc.cfg) do
+		local door = cf:PointToWorldSpace(Vector3.new(e.side * e.x, e.y, e.z) * SPM)
+		local outW = cf:VectorToWorldSpace(Vector3.new(e.side, 0, 0))
+		local out = Vector3.new(outW.X, 0, outW.Z)
+		out = if out.Magnitude > 0.1 then out.Unit else Vector3.new(e.side, 0, 0)
+		local gy = groundY(params, door.X + out.X * 4, door.Z + out.Z * 4)
+		local h = door.Y - gy
+		local foot: Vector3
+		local ex = {
+			door = door, out = out, slide = nil :: BasePart?, openAt = inc.t + (i - 1) * 0.25, h = h,
+			fullSize = nil :: Vector3?, fullCF = nil :: CFrame?, foot = door,
+		}
+		if h > 1.5 then
+			-- a slide from the sill down to the ground
+			local len = math.max(6, h * 1.7)
+			foot = Vector3.new(door.X, gy, door.Z) + out * (len + 1)
+			local slide = ResponderModels.slide(4, h, len)
+			local base = Vector3.new(door.X, gy, door.Z) + out * (len / 2 + 0.5)
+			slide.CFrame = CFrame.lookAt(base + Vector3.new(0, h / 2, 0), base + Vector3.new(0, h / 2, 0) + out)
+			slide.Transparency = 1
+			slide.Parent = inc.folder
+			ex.slide = slide
+			ex.fullSize = slide.Size
+			ex.fullCF = slide.CFrame
+		else
+			foot = Vector3.new(door.X, gy, door.Z) + out * 3
+		end
+		ex.foot = foot
+		if h > -2 then
+			local d = ResponderModels.exitDoor()
+			d.Parent = inc.folder
+			;(d.PrimaryPart :: BasePart).CFrame = CFrame.lookAt(door, door + out) * CFrame.new(0, -0.3, 0)
+		end
+		table.insert(evac.exits, ex)
+	end
+	local nEx = math.max(1, #evac.exits)
+	for i, share in Rescue.evacuees(inc.passengers) do
+		local exIndex = ((i - 1) % nEx) + 1
+		local queue = (i - 1) // nEx
+		table.insert(evac.people, {
+			share = share, exit = evac.exits[exIndex], state = "inside",
+			at = inc.t + E.slideS + 0.5 + queue * E.everyS + math.random() * 0.4,
+			look = math.random(), model = nil :: Model?, pos = Vector3.zero, from = Vector3.zero,
+			t0 = 0, amb = nil :: Vehicle?, last = nil :: number?,
+		})
+	end
+	if inc.mine then
+		self.notify(string.format("Emergency exits open: evacuating %d %s.", inc.passengers, if inc.passengers == 1 then "person" else "passengers"))
+	end
+end
+
+-- The ambulance with the fewest people heading for it.
+local function pickAmbulance(inc: any): Vehicle?
+	local best, bestN = nil, math.huge
+	for _, v in inc.vehicles do
+		if v.role == "ambulance" and v.state ~= "gone" then
+			local n = 0
+			for _, p in inc.evac.people do
+				if p.amb == v and p.state ~= "gone" then
+					n += 1
+				end
+			end
+			if n < bestN then
+				best, bestN = v, n
+			end
+		end
+	end
+	return best
+end
+
+-- Where people wait for (and get into) an ambulance: behind it at its parking spot.
+local function ambulanceBack(v: Vehicle, inc: any, k: number): (Vector3, Vector3)
+	local park = v.pts[#v.pts]
+	local toWreck = Vector3.new(inc.pos.X - park.X, 0, inc.pos.Z - park.Z)
+	local fwd = if toWreck.Magnitude > 0.1 then toWreck.Unit else Vector3.new(0, 0, -1)
+	local right = fwd:Cross(Vector3.new(0, 1, 0))
+	local door = park - fwd * 14
+	local wait = door - fwd * 4 + right * ((k % 4) - 1.5) * 2.4 - fwd * (k // 4) * 2.4
+	return door, wait
+end
+
+local function placePerson(p: any, pos: Vector3, dir: Vector3, t: number, walking: boolean)
+	local m = p.model :: Model?
+	if not m then
+		return
+	end
+	local d = Vector3.new(dir.X, 0, dir.Z)
+	local bob = if walking then math.abs(math.sin(t * 9 + p.look * 6)) * 0.25 else 0
+	local cf = if d.Magnitude > 0.05 then CFrame.lookAt(pos, pos + d) else CFrame.new(pos) * ((m.PrimaryPart :: BasePart).CFrame.Rotation)
+	;(m.PrimaryPart :: BasePart).CFrame = cf + Vector3.new(0, bob, 0)
+end
+
+function EmergencyController:stepEvac(inc: any, _dt: number)
+	local E = Rescue.EVAC
+	local evac = inc.evac
+	local t = inc.t
+	local params = nil :: RaycastParams?
+	local function ground(pos: Vector3): Vector3
+		params = params or rayParams()
+		return Vector3.new(pos.X, groundY(params :: RaycastParams, pos.X, pos.Z), pos.Z)
+	end
+	-- slides inflate
+	for _, ex in evac.exits do
+		if ex.slide and ex.fullSize and ex.fullCF then
+			local f = math.clamp((t - ex.openAt) / E.slideS, 0, 1)
+			ex.slide.Transparency = if f <= 0 then 1 else 0
+			local len = math.max(0.5, ex.fullSize.Z * f)
+			ex.slide.Size = Vector3.new(ex.fullSize.X, ex.fullSize.Y, len)
+			-- grow out from the aircraft
+			ex.slide.CFrame = ex.fullCF * CFrame.new(0, 0, (ex.fullSize.Z - len) / 2)
+		end
+	end
+	local walkStep = E.walkMps * SPM
+	for i, p in evac.people do
+		if p.state == "inside" then
+			if t >= p.at then
+				p.model = ResponderModels.person(p.look)
+				;(p.model :: Model).Parent = inc.folder
+				p.state = "slide"
+				p.t0 = t
+				p.from = p.exit.door
+				p.amb = pickAmbulance(inc)
+			end
+		elseif p.state == "slide" then
+			local f = math.clamp((t - p.t0) / E.slideDownS, 0, 1)
+			p.pos = p.from:Lerp(p.exit.foot, f)
+			placePerson(p, p.pos, p.exit.out, t, false)
+			if f >= 1 then
+				p.state = "walk"
+				p.pos = ground(p.exit.foot)
+			end
+		elseif p.state == "walk" or p.state == "board" then
+			local v = p.amb :: Vehicle?
+			if not v or v.state == "gone" then
+				v = pickAmbulance(inc)
+				p.amb = v
+			end
+			-- (no ambulance at all: walk well clear of the wreck and wait there)
+			local door, wait = p.pos, p.exit.foot + p.exit.out * 30
+			if v then
+				door, wait = ambulanceBack(v, inc, i)
+			end
+			local target = if p.state == "board" then door else wait
+			local d = Vector3.new(target.X - p.pos.X, 0, target.Z - p.pos.Z)
+			local step = walkStep * (t - (p.last or t))
+			p.last = t
+			if d.Magnitude <= math.max(step, 0.5) then
+				p.pos = ground(target)
+				if p.state == "board" and v then
+					-- in the back of the ambulance
+					p.state = "gone"
+					if p.model then
+						p.model:Destroy()
+					end
+					v.aboard = (v.aboard or 0) + 1
+					v.carried = (v.carried or 0) + p.share
+					v.lastBoard = t
+				else
+					p.state = "wait"
+				end
+			else
+				p.pos = ground(p.pos + d.Unit * step)
+				placePerson(p, p.pos, d, t, true)
+			end
+		elseif p.state == "wait" then
+			local v = p.amb :: Vehicle?
+			if not v or v.state == "gone" then
+				p.amb = pickAmbulance(inc)
+				p.state = "walk"
+			elseif v.state == "arrived" then
+				local boarding = 0
+				for _, q in evac.people do
+					if q.amb == v and q.state == "board" then
+						boarding += 1
+					end
+				end
+				if (v.aboard or 0) + boarding < E.load then
+					p.state = "board"
+					p.last = t
+				end
+			end
+			if p.model and p.state == "wait" then
+				placePerson(p, p.pos, inc.pos - p.pos, t, false)
+			end
+		end
+	end
+	-- ambulances with a load set off for hospital
+	for _, v in inc.vehicles do
+		if v.role == "ambulance" and v.state == "arrived" then
+			local coming = 0
+			for _, q in evac.people do
+				if q.amb == v and q.state ~= "gone" and q.state ~= "inside" then
+					coming += 1
+				end
+			end
+			if Rescue.ambulanceLeaves(v.aboard or 0, t - (v.lastBoard or t), coming) then
+				evac.taken += v.carried or 0
+				if inc.mine then
+					self.notify(string.format("Ambulance away to hospital with %d (%d of %d taken)", v.carried or 0, math.min(evac.taken, evac.total), evac.total))
+				end
+				v.aboard, v.carried = 0, 0
+				v.state = "leaving"
+			end
+		end
+	end
+	if not evac.announced and evac.taken >= evac.total then
+		evac.announced = true
+		if inc.mine then
+			self.notify(if evac.total == 1 then "Everyone is out and on the way to hospital." else string.format("Everyone is out: all %d taken to hospital.", evac.total))
+		end
+	end
+end
+
 function EmergencyController:stepIncident(inc: any, dt: number)
 	inc.t += dt
 	if inc.situation == Rescue.DITCH and not inc.raftsOut and inc.t >= Rescue.RAFT_OUT_S then
@@ -621,6 +881,14 @@ function EmergencyController:stepIncident(inc: any, dt: number)
 	end
 	for _, v in inc.vehicles do
 		self:stepVehicle(inc, v, dt)
+	end
+	if inc.situation == Rescue.LAND_CRASH then
+		if not inc.evac and inc.t >= Rescue.EVAC.openS then
+			self:openExits(inc)
+		end
+		if inc.evac then
+			self:stepEvac(inc, dt)
+		end
 	end
 	if #inc.rafts > 0 then
 		self:stepRafts(inc, dt)

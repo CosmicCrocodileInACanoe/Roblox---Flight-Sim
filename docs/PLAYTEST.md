@@ -258,6 +258,15 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     the wreck, not from behind the camera. A second player sees them too. Wait five
     minutes: they are all still there, lights flashing, and the fire trucks give the wreck
     a short spray every 45 s or so. Press R (or Y): they disappear.
+    Evacuation, in the same crash: about 3 s after the call the exits open on both sides
+    (two doors and an over-wing exit each side on the Meridian), each with a dark doorway,
+    the door swung out and a yellow slide that grows out to the ground. People slide down
+    one after another, walk to the back of the ambulances and wait there, then get in
+    (4 per trip). A loaded ambulance drives off, the HUD says "Ambulance away to hospital
+    with N (X of 180 taken)", and it comes back about half a minute later for more. At the
+    end: "Everyone is out: all 180 taken to hospital." Check that nobody slides down into
+    the ground or floats in the air, and say if a slide ends up on the wrong side when the
+    wreck lies on its side or upside down. Try a Sprite crash too: one person climbs out.
 
 21. **Crash into the sea.** Dive the Meridian into the sea off Harbor City. Check: the wreck
     floats (it does not drop to the seabed at once), the HUD says SINKING with a countdown,

@@ -46,8 +46,8 @@ GameConfig.spawnProtectionSeconds = 8
 GameConfig.debris = {
 	-- Debris has no timer: it stays until its owner presses Fix all (or leaves). These
 	-- caps remove the oldest pieces first so the server can't fill up.
-	maxPiecesPerPlayer = 60,
-	maxPiecesTotal = 200,
+	maxPiecesPerPlayer = 140, -- a fast crash shatters a big jet into ~60 pieces
+	maxPiecesTotal = 360,
 }
 
 -- BeamNG-style crash feel (see shared/Crash.luau for per-component profiles).
@@ -76,6 +76,8 @@ GameConfig.crash = {
 	maxCrumplesPerSecond = 12, -- server, per player
 	maxSplitsPerSecond = 6, -- server, debris secondary breakups across the game
 	splitPush = 6, -- m/s separation push for a freshly split piece
+	shatterPush = 7, -- m/s scatter for the chunks of a part shattered in a fast crash
+	maxFragments = 60, -- skin panels knocked out by holes, per player (oldest go first)
 	clientMaxShards = 60, -- client-only cosmetic shards alive at once
 	shardLifetime = 6, -- s
 	scuffDarken = 0.35, -- how much a fully dented part darkens

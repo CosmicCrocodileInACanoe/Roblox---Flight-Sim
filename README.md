@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 654 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 660 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `654 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `660 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -346,6 +346,24 @@ component's health runs out it tears off as debris that keeps its momentum, taki
 children with it: a wing takes its engines and gear. A wrecked centre fuselage breaks the
 plane into pieces. Outer wing sections and stabiliser tips can tear off before the whole
 wing goes, and debris splits again on hard secondary hits.
+
+**Slow vs fast crashes** (`Crash.STRENGTH.breakupDv` 22 m/s, `shatterDv` 34 m/s):
+
+- **Slow** (a hit under 22 m/s, or scraping along the ground). Wings, tailplanes and body
+  sections dent, bend and get holes but stay on, even when crushed to nothing. Engines and
+  gear can still shear off, as their mounts are built to. A slow wreck stays in one piece.
+- **Holes** (from about 8 to 10 m/s, per component `holeDv`). Small skin panels at the hit
+  fly off as fragments, leaving a real gap, and a dark hole with a scorched ring and torn
+  metal petals bent inward is fixed to the skin. Bigger hits make bigger holes, up to
+  `maxHoleRadius`, and each component takes at most `maxHoles`.
+- **Fast** (22 m/s or more). Parts tear off as before.
+- **Shattering** (34 m/s or more). A part that comes off breaks into many small chunks
+  instead of one: about 4 m pieces at 34 m/s, down to 2 m at twice that, at most
+  `maxChunks` per component. The cockpit with the pilot stays in one piece.
+
+Planes are built in smaller pieces for this: wing and tail skins are grids of panels (strips
+about 3 m wide, split front and back on wide chords) and the fuselage barrel is a row of
+rings about 3 m long.
 
 Set `breakApart = false` to keep planes in one piece. A wrecked component then stays
 attached and collapses instead: wings droop, gear folds and the fuselage sags. Parts come

@@ -43,6 +43,10 @@ export type Profile = {
 	integrity: number, -- how many more times a debris piece may split
 	shards: number, -- client shard count at a hard hit (scaled by energy)
 	sparkScale: number,
+	holeDv: number, -- local dv (m/s) where a hit punches a hole in the skin
+	maxHoleRadius: number, -- metres, biggest single hole
+	maxHoles: number, -- holes per component (performance cap)
+	maxChunks: number, -- pieces this component shatters into in a fast crash
 	sections: { Section },
 }
 
@@ -50,27 +54,27 @@ local DEFAULTS: { [string]: any } = {
 	wing = {
 		dentThreshold = 5, dentScale = 12, maxDent = 0.8, maxTotalDent = 1.6, dentRadius = 4.5,
 		maxTwistDeg = 10, maxParts = 8, sectionBreakDv = 13, secondaryBreakDv = 11, integrity = 2,
-		shards = 8, sparkScale = 1.0,
+		shards = 8, sparkScale = 1.0, holeDv = 9, maxHoleRadius = 0.9, maxHoles = 6, maxChunks = 10,
 	},
 	engine = {
 		dentThreshold = 3, dentScale = 10, maxDent = 0.6, maxTotalDent = 1.1, dentRadius = 2.2,
 		maxTwistDeg = 14, maxParts = 6, sectionBreakDv = math.huge, secondaryBreakDv = 9, integrity = 1,
-		shards = 6, sparkScale = 1.4,
+		shards = 6, sparkScale = 1.4, holeDv = 8, maxHoleRadius = 0.6, maxHoles = 3, maxChunks = 4,
 	},
 	fuselage = {
 		dentThreshold = 6, dentScale = 14, maxDent = 1.2, maxTotalDent = 2.2, dentRadius = 5,
 		maxTwistDeg = 6, maxParts = 10, sectionBreakDv = math.huge, secondaryBreakDv = 13, integrity = 3,
-		shards = 10, sparkScale = 1.2,
+		shards = 10, sparkScale = 1.2, holeDv = 10, maxHoleRadius = 1.2, maxHoles = 8, maxChunks = 10,
 	},
 	tail = {
 		dentThreshold = 4, dentScale = 10, maxDent = 0.5, maxTotalDent = 1.0, dentRadius = 2.5,
 		maxTwistDeg = 12, maxParts = 6, sectionBreakDv = 10, secondaryBreakDv = 9, integrity = 1,
-		shards = 5, sparkScale = 0.8,
+		shards = 5, sparkScale = 0.8, holeDv = 8, maxHoleRadius = 0.6, maxHoles = 4, maxChunks = 5,
 	},
 	gear = {
 		dentThreshold = 4, dentScale = 8, maxDent = 0.45, maxTotalDent = 0.8, dentRadius = 1.6,
 		maxTwistDeg = 18, maxParts = 4, sectionBreakDv = math.huge, secondaryBreakDv = 8, integrity = 1,
-		shards = 4, sparkScale = 1.5,
+		shards = 4, sparkScale = 1.5, holeDv = math.huge, maxHoleRadius = 0, maxHoles = 0, maxChunks = 2,
 	},
 }
 Crash.DEFAULTS = DEFAULTS
@@ -160,6 +164,12 @@ Crash.STRENGTH = {
 	wreckDv = 40, -- m/s: one hit this hard anywhere wrecks the whole airframe
 	fireDv = 15, -- m/s: a hit this hard that breaks a part sets it on fire
 	hardCrashDv = 28, -- m/s: a wreck this hard explodes (and digs a crater); softer ones burn
+	-- Slow vs fast crashes. Below breakupDv a wing, tailplane or fuselage section whose
+	-- health runs out stays on, dented, holed and bent (engines and gear can still shear
+	-- off, as their mounts are built to). At or above it, parts tear off. A part that
+	-- comes off at shatterDv or more breaks into many small pieces instead of one.
+	breakupDv = 22,
+	shatterDv = 34,
 }
 
 -- Easy and Free modes (Assist.toughness > 1) forgive hard landings fully, but only a
@@ -230,6 +240,7 @@ function Crash.profile(cfg: any, name: string, toughness: number?): Profile
 		p.dentThreshold *= tough
 		p.sectionBreakDv *= tough
 		p.secondaryBreakDv *= tough
+		p.holeDv *= tough
 	end
 	return p :: Profile
 end
@@ -455,6 +466,158 @@ function Crash.craterSize(massKg: number, dv: number, minDv: number?): (number?,
 	local e = Crash.impactEnergy(massKg, dv)
 	local radius = math.clamp(2.5 + e ^ (1 / 3) * 0.025, 3, 30)
 	return radius, radius * 0.18
+end
+
+-- Holes ----------------------------------------------------------------------------------
+-- Radius (m) of the hole a hit punches through the skin: none below holeDv, growing with
+-- the hit and saturating at maxHoleRadius. Small holes are at least 0.2 m across.
+function Crash.holeRadius(profile: Profile, dv: number): number
+	if dv ~= dv or dv < profile.holeDv or profile.maxHoleRadius <= 0 then
+		return 0
+	end
+	local r = profile.maxHoleRadius * (1 - math.exp(-(dv - profile.holeDv + 3) / 14))
+	return math.clamp(r, 0.2, profile.maxHoleRadius)
+end
+
+export type PanelPart = { id: any, pos: Vec, size: number, loose: boolean? }
+
+-- Skin panels a hole knocks clean out (they fly off as fragments and leave a real gap):
+-- small loose panels (welded only to the component root) whose centre lies within the
+-- hole, nearest first. Panels much bigger than the hole stay on: the hole patch shows
+-- the damage on them instead. `size` is the panel's largest dimension (m).
+function Crash.punchPanels(parts: { PanelPart }, point: Vec, radius: number, maxN: number): { any }
+	local out = {}
+	if radius <= 0 or maxN <= 0 then
+		return out
+	end
+	local cand: { { id: any, d: number } } = {}
+	for _, p in parts do
+		if p.loose == false or p.size > radius * 3 + 1.2 then
+			continue
+		end
+		local dx, dy, dz = p.pos[1] - point[1], p.pos[2] - point[2], p.pos[3] - point[3]
+		local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+		if d <= radius + p.size * 0.25 then
+			table.insert(cand, { id = p.id, d = d })
+		end
+	end
+	table.sort(cand, function(a: { id: any, d: number }, b: { id: any, d: number }): boolean
+		return a.d < b.d
+	end)
+	for i = 1, math.min(#cand, maxN) do
+		table.insert(out, cand[i].id)
+	end
+	return out
+end
+
+-- Torn metal petals around a hole: how many, and how far each bends inward (radians).
+-- Deterministic by seed so every client sees the same hole.
+function Crash.holePetals(radius: number, seed: number): { { angle: number, length: number, bend: number } }
+	local n = math.clamp(math.floor(5 + radius * 4), 5, 10)
+	local out = {}
+	for i = 1, n do
+		local jitter = hash(seed * 7 + i * 3) * 0.35
+		table.insert(out, {
+			angle = (i - 1 + 0.5 + jitter) / n * math.pi * 2,
+			length = radius * (0.45 + 0.25 * (hash(seed * 13 + i * 5) + 1) / 2),
+			bend = math.rad(35 + 30 * (hash(seed * 17 + i * 11) + 1) / 2),
+		})
+	end
+	return out
+end
+
+-- Shattering -----------------------------------------------------------------------------
+-- A fast crash breaks a torn-off part into small chunks. Chunk size (m) shrinks as the
+-- hit gets harder: about 4 m at shatterDv, 2 m at twice that.
+function Crash.chunkSize(dv: number): number
+	local s = Crash.STRENGTH.shatterDv
+	if dv ~= dv then
+		return 4
+	end
+	local t = math.clamp((dv - s) / s, 0, 1)
+	return 4 - 2 * t
+end
+
+function Crash.shouldShatter(dv: number?): boolean
+	return type(dv) == "number" and dv == dv and dv >= Crash.STRENGTH.shatterDv
+end
+
+export type ChunkPart = { id: any, pos: Vec, solid: boolean }
+
+-- Group parts into chunks of roughly `size` metres (a grid over their positions), at most
+-- `maxChunks` of them (the grid grows until they fit). A chunk with no solid (collidable)
+-- part joins the nearest solid chunk, so nothing ghosts through the ground. Returns a
+-- list of id lists, biggest first; one list means it can't be broken up further.
+function Crash.shatterGroups(parts: { ChunkPart }, size: number, maxChunks: number): { { any } }
+	if #parts == 0 then
+		return {}
+	end
+	local cell = math.max(size, 0.25)
+	local groups: { { ids: { any }, solid: boolean, c: Vec, n: number } } = {}
+	for _ = 1, 12 do
+		local byKey: { [string]: any } = {}
+		groups = {}
+		for _, p in parts do
+			local key = `{math.floor(p.pos[1] / cell)},{math.floor(p.pos[2] / cell)},{math.floor(p.pos[3] / cell)}`
+			local g = byKey[key]
+			if not g then
+				g = { ids = {}, solid = false, c = { 0, 0, 0 }, n = 0 }
+				byKey[key] = g
+				table.insert(groups, g)
+			end
+			table.insert(g.ids, p.id)
+			g.solid = g.solid or p.solid
+			g.c[1] += p.pos[1]
+			g.c[2] += p.pos[2]
+			g.c[3] += p.pos[3]
+			g.n += 1
+		end
+		local solidCount = 0
+		for _, g in groups do
+			if g.solid then
+				solidCount += 1
+			end
+		end
+		if solidCount <= math.max(1, maxChunks) then
+			break
+		end
+		cell *= 1.4
+	end
+	for _, g in groups do
+		g.c = { g.c[1] / g.n, g.c[2] / g.n, g.c[3] / g.n }
+	end
+	local solid, ghost = {}, {}
+	for _, g in groups do
+		table.insert(if g.solid then solid else ghost, g)
+	end
+	if #solid == 0 then
+		local all = {}
+		for _, p in parts do
+			table.insert(all, p.id)
+		end
+		return { all }
+	end
+	for _, g in ghost do
+		local best, bestD = solid[1], math.huge
+		for _, s in solid do
+			local dx, dy, dz = g.c[1] - s.c[1], g.c[2] - s.c[2], g.c[3] - s.c[3]
+			local d = dx * dx + dy * dy + dz * dz
+			if d < bestD then
+				best, bestD = s, d
+			end
+		end
+		for _, id in g.ids do
+			table.insert(best.ids, id)
+		end
+	end
+	table.sort(solid, function(a: any, b: any): boolean
+		return #a.ids > #b.ids
+	end)
+	local out = {}
+	for _, s in solid do
+		table.insert(out, s.ids)
+	end
+	return out
 end
 
 -- Shards to spawn on the client for a hit (kept small; Effects also caps the total).

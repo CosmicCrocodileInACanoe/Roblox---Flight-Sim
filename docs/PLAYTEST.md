@@ -278,6 +278,18 @@ Note any Output errors from HazardController, HazardPanel or FlightController.
     - A normal landing, even a firm one at about 600 fpm, still breaks nothing.
     - Press Y: the fires are gone with the damage.
 
+26. **Dents, holes and shattering.** In the Meridian 200, Normal mode:
+    - Clip a wingtip on a building at low speed (about 100 kt, gentle angle): dents and a
+      hole or two with torn edges bent inward, a few small panels fly off, and the wing
+      stays on. Look through a hole: you can see into or through the wing.
+    - Belly-land hard at about 150 kt: the wings and tail stay on, dented and holed; engines
+      may shear off.
+    - Dive into open ground at 250 kt or more: the plane breaks into many small pieces (not
+      a few big ones). The cockpit stays whole. Frame rate recovers after a few seconds.
+    - Repeat the dive several times without Fix all: old pieces go first and the server
+      stays smooth (`GameConfig.debris` caps).
+    - Press Y: holes, fragments and chunks are all gone.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

@@ -693,7 +693,8 @@ retireWreck = function(p: Player)
 	registerDebris(p, model)
 end
 
-local function detachComponent(p: Player, model: Model, compName: string, cfg: any)
+-- `shatterDv`: the part came off in a fast crash (m/s); it breaks into small pieces.
+local function detachComponent(p: Player, model: Model, compName: string, cfg: any, shatterDv: number?)
 	local comp = model:FindFirstChild(compName)
 	if not comp or not comp:IsA("Model") then
 		return
@@ -759,6 +760,14 @@ local function detachComponent(p: Player, model: Model, compName: string, cfg: a
 	registerDebris(p, debris)
 	CrashService.track(p, debris, Crash.profiles(cfg)[compName])
 	CrashService.fx("shards", root.Position, 2, root.AssemblyLinearVelocity, p)
+	if shatterDv then
+		local profiles = Crash.profiles(cfg)
+		local chunks = 0
+		for _, n in names do
+			chunks += profiles[n].maxChunks
+		end
+		CrashService.shatter(p, debris, profiles[compName], shatterDv, chunks)
+	end
 end
 
 local function maxRecentSpeed(s: PlayerState, window: number): number
@@ -822,8 +831,17 @@ local function onReportDamage(p: Player, model: any, compName: any, state: any, 
 			CrashService.ignite(model :: Model, compName)
 		end
 	end
+	-- A fast crash shatters what comes off: this hit, or one in the last moment (the
+	-- fuselage breaking up sends every part that goes with it in the same instant).
+	local now = os.clock()
+	if Crash.shouldShatter(impactSpeed) and impactSpeed <= maxRecentSpeed(s, 3) * 1.6 + 12 then
+		(model :: Model):SetAttribute("ShatterAt", now)
+		;(model :: Model):SetAttribute("ShatterDv", impactSpeed)
+	end
 	if state == "detached" and withParent ~= true then
-		detachComponent(p, model :: Model, compName, cfg)
+		local at = (model :: Model):GetAttribute("ShatterAt") :: number?
+		local fastDv = if at and now - at < 1 then (model :: Model):GetAttribute("ShatterDv") :: number? else nil
+		detachComponent(p, model :: Model, compName, cfg, fastDv)
 	end
 
 end

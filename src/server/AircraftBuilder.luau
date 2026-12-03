@@ -386,6 +386,9 @@ local function bodyHalf(g: any): (number, number)
 end
 
 -- Fuselage -------------------------------------------------------------------------
+local BARREL_RING = 3.2 -- metres per fuselage ring
+local MAX_RINGS = 6
+
 local function buildFuselage(ctx: Ctx)
 	local g = ctx.cfg.geometry.fuselage
 	local liv = ctx.cfg.geometry.livery
@@ -424,10 +427,16 @@ local function buildFuselage(ctx: Ctx)
 	for _, s in sections do
 		local comp, z0, z1 = s[1], s[2], s[3]
 		local hide = if comp == "ForwardFuselage" then hideFwd else nil
-		if g.halfWidth then
-			ecylinder(ctx, comp, "Barrel", Vector3.new(0, 0, (z0 + z1) / 2), math.abs(z1 - z0) + 0.04, HW, H, body, { hull = true, tag = hide })
-		else
-			station(ctx, comp, "Barrel", z0, z1, R, 0, deck, body, { hull = true, tag = hide })
+		-- In rings a few metres long, so a fast crash breaks the body into short pieces.
+		local nRing = math.clamp(math.ceil(math.abs(z1 - z0) / BARREL_RING - 0.25), 1, MAX_RINGS)
+		for k = 1, nRing do
+			local za = z0 + (z1 - z0) * (k - 1) / nRing
+			local zb = z0 + (z1 - z0) * k / nRing
+			if g.halfWidth then
+				ecylinder(ctx, comp, "Barrel", Vector3.new(0, 0, (za + zb) / 2), math.abs(zb - za) + 0.04, HW, H, body, { hull = true, tag = hide })
+			else
+				station(ctx, comp, "Barrel", za, zb, R, 0, deck, body, { hull = true, tag = hide })
+			end
 		end
 		-- cheatline stripe
 		if g.stripe ~= false then
@@ -840,6 +849,11 @@ end
 
 -- One half-wing or half-tailplane as true tapered, swept, dihedral trapezoids, split
 -- spanwise at the flap/aileron breaks, with the control surfaces on hinges.
+-- Skin panel sizes (metres): smaller panels break into smaller pieces in a crash.
+local PANEL_SPAN = 3.2
+local PANEL_CHORD = 3.6
+local MAX_PANELS_SPAN = 3
+
 local function buildHalfSurface(ctx: Ctx, comp: string, spec: any, sx: number, color: Color3, surfaceKind: string)
 	local rl = spec.rootLE
 	local tanSweep = math.tan(math.rad(spec.sweepDeg))
@@ -885,9 +899,24 @@ local function buildHalfSurface(ctx: Ctx, comp: string, spec: any, sx: number, c
 		end
 		local fixedFrac = if ctlKind then 1 - cc else 1
 		local H0, H1 = L0 + aft * (c0 * fixedFrac), L1 + aft * (c1 * fixedFrac)
-		quad(ctx, comp, "Skin", L0, L1, H1, H0, th, color, { hull = true })
-		-- rounded leading edge
-		rod(ctx, comp, "LeadingEdge", L0 + aft * (th * 0.45), L1 + aft * (th * 0.45), th * 0.95, color, { hull = true })
+		-- The fixed skin is a grid of panels (spanwise strips, and a front and back half on
+		-- wide chords), so a crash can punch single panels out and break the surface into
+		-- small pieces. The panels tile the same outline as one big quad would.
+		local nSpan = math.clamp(math.ceil((s1 - s0) / PANEL_SPAN - 0.25), 1, MAX_PANELS_SPAN)
+		local nChord = if math.max(c0, c1) * fixedFrac > PANEL_CHORD then 2 else 1
+		for i = 1, nSpan do
+			local sa = s0 + (s1 - s0) * (i - 1) / nSpan
+			local sb = s0 + (s1 - s0) * i / nSpan
+			local La, Lb = le(sa), le(sb)
+			local ca, cb = chord(sa) * fixedFrac, chord(sb) * fixedFrac
+			local tp = (thick(sa) + thick(sb)) / 2
+			for j = 1, nChord do
+				local f0, f1 = (j - 1) / nChord, j / nChord
+				quad(ctx, comp, "Skin", La + aft * (ca * f0), Lb + aft * (cb * f0), Lb + aft * (cb * f1), La + aft * (ca * f1), tp, color, { hull = true })
+			end
+			-- rounded leading edge, one length per strip
+			rod(ctx, comp, "LeadingEdge", La + aft * (tp * 0.45), Lb + aft * (tp * 0.45), tp * 0.95, color, { hull = true })
+		end
 		if ctlKind then
 			local T0, T1 = L0 + aft * c0, L1 + aft * c1
 			local hp = hinge(ctx, comp, ctlKind, H0, H1, nil, sx)

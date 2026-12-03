@@ -38,6 +38,10 @@ export type DamageModel = {
 	extremeNow: { [string]: boolean },
 	wreckDv: number?, -- one hit this hard (m/s) wrecks the airframe; nil: never
 	hardestDv: number, -- hardest single hit so far (m/s)
+	-- Slow crashes dent instead of breaking: a wing, tail or fuselage section ruined by a
+	-- hit slower than this (m/s), or by scraping, stays on. nil: no such rule.
+	breakupDv: number?,
+	slowHit: boolean, -- true while a slow hit or a scrape is being applied
 }
 
 local STATE_RANK = { normal = 0, degraded = 1, failed = 2, detached = 3 }
@@ -47,7 +51,7 @@ local PROPAGATE_TO_PARENT = 0.25
 
 Damage.EXTREME_FACTOR = 2.2
 
-export type DamageOptions = { breakApart: boolean?, extremeFactor: number?, wreckDv: number? }
+export type DamageOptions = { breakApart: boolean?, extremeFactor: number?, wreckDv: number?, breakupDv: number? }
 
 function Damage.new(componentsCfg: { [string]: any }, opts: DamageOptions?): DamageModel
 	local o = opts or {}
@@ -64,14 +68,14 @@ function Damage.new(componentsCfg: { [string]: any }, opts: DamageOptions?): Dam
 	return {
 		components = comps, order = order, events = {}, destroyed = false, totalImpact = 0,
 		breakApart = o.breakApart == true, extremeFactor = o.extremeFactor or Damage.EXTREME_FACTOR,
-		extremeNow = {}, wreckDv = o.wreckDv, hardestDv = 0,
+		extremeNow = {}, wreckDv = o.wreckDv, hardestDv = 0, breakupDv = o.breakupDv, slowHit = false,
 	}
 end
 
 local function stateForHealth(d: DamageModel, c: ComponentState): string
 	if c.health <= 0 then
 		-- Collapsed in place unless break-apart is on or this hit was extreme.
-		local tearOff = c.cfg.detachable and (d.breakApart or d.extremeNow[c.name] == true)
+		local tearOff = c.cfg.detachable and (d.extremeNow[c.name] == true or (d.breakApart and not Damage.holdsOn(d, c.name)))
 		return if tearOff then "detached" else "failed"
 	elseif c.health < 0.3 then
 		return "failed"
@@ -86,6 +90,16 @@ local function pushEvent(d: DamageModel, c: ComponentState)
 end
 
 local detachChildren: (DamageModel, string) -> ()
+
+-- During a slow hit or a scrape, wings, tails and fuselage sections hold on (dented and
+-- holed) instead of tearing off. Engines and gear still shear off their mounts.
+function Damage.holdsOn(d: DamageModel, name: string): boolean
+	if not d.slowHit then
+		return false
+	end
+	local k = Damage.wearKind(name)
+	return k ~= "engine" and k ~= "gear"
+end
 
 local function setState(d: DamageModel, c: ComponentState, newState: string)
 	if c.state == newState then
@@ -105,7 +119,7 @@ local function setState(d: DamageModel, c: ComponentState, newState: string)
 	end
 	if c.name == "Fuselage" and (newState == "failed" or newState == "detached") then
 		d.destroyed = true
-		if not (d.breakApart or d.extremeNow[c.name]) then
+		if not ((d.breakApart and not d.slowHit) or d.extremeNow[c.name]) then
 			return -- the airframe is wrecked but stays in one (bent) piece
 		end
 		-- Break-up: every directly attached major component separates.
@@ -175,7 +189,10 @@ function Damage.applyImpact(d: DamageModel, name: string, dv: number): number
 	if extreme then
 		d.extremeNow[name] = true
 	end
+	local slowBefore = d.slowHit
+	d.slowHit = d.breakupDv ~= nil and dv < d.breakupDv
 	local r = Damage.hurt(d, name, amount)
+	d.slowHit = slowBefore
 	d.extremeNow[name] = nil
 	if dv > d.hardestDv then
 		d.hardestDv = dv
@@ -243,7 +260,11 @@ function Damage.applyScrape(d: DamageModel, name: string, speed: number, dt: num
 		return 0
 	end
 	local rate = WEAR_PER_METRE[Damage.wearKind(name)]
-	return Damage.hurt(d, name, rate * speed * dt, false)
+	local slowBefore = d.slowHit
+	d.slowHit = d.breakupDv ~= nil
+	local r = Damage.hurt(d, name, rate * speed * dt, false)
+	d.slowHit = slowBefore
+	return r
 end
 
 -- Gear touchdown: sink rate (m/s) and side slip speed at first contact.

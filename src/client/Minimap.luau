@@ -16,6 +16,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MapMath = require(Shared.MapMath)
 local WorldGen = require(Shared.WorldGen)
 local Airports = require(Shared.Airports)
+local Regions = require(Shared.Regions)
 local Units = require(Shared.Units)
 
 local Minimap = {}
@@ -122,6 +123,13 @@ function Minimap.new()
 	end
 	for _, c in WorldGen.cities do
 		table.insert(pts, { x = c.x, z = c.z, r = c.radius * 2 })
+	end
+	-- every world region's landmass (they lie across the sea from the home coast)
+	for _, r in Regions.list do
+		if r.rect then
+			table.insert(pts, { x = r.rect.minX, z = r.rect.minZ })
+			table.insert(pts, { x = r.rect.maxX, z = r.rect.maxZ })
+		end
 	end
 	self.bounds = MapMath.worldBounds(WorldGen.BOUNDS, pts, 1000)
 	local b = self.bounds
@@ -312,13 +320,14 @@ local function sampleHeights(b: any, w: number, h: number, yieldEvery: number): 
 	return hs
 end
 
-local function colorAt(hs: { number }, w: number, h: number, i: number, j: number, studsPerPx: number): (number, number, number)
+local function colorAt(hs: { number }, w: number, h: number, i: number, j: number, studsPerPx: number, b: any): (number, number, number)
 	local function H(ii: number, jj: number): number
 		return hs[math.clamp(jj, 0, h - 1) * w + math.clamp(ii, 0, w - 1) + 1]
 	end
 	local gx = (H(i + 1, j) - H(i - 1, j)) / (2 * studsPerPx)
 	local gz = (H(i, j + 1) - H(i, j - 1)) / (2 * studsPerPx)
-	return MapMath.terrainColor(H(i, j), gx, gz, WorldGen.SEA_LEVEL)
+	local x, z = MapMath.pixelToWorld(b, w, h, i, j)
+	return MapMath.terrainColor(H(i, j), gx, gz, WorldGen.SEA_LEVEL, WorldGen.themeAt(x, z))
 end
 
 function Minimap:_buildEditable(): boolean
@@ -336,7 +345,7 @@ function Minimap:_buildEditable(): boolean
 	local buf = buffer.create(w * h * 4)
 	for j = 0, h - 1 do
 		for i = 0, w - 1 do
-			local r, g, bl = colorAt(hs, w, h, i, j, studsPerPx)
+			local r, g, bl = colorAt(hs, w, h, i, j, studsPerPx, b)
 			local o = (j * w + i) * 4
 			buffer.writeu8(buf, o, math.floor(r))
 			buffer.writeu8(buf, o + 1, math.floor(g))
@@ -373,11 +382,11 @@ function Minimap:_buildFrames()
 		-- Merge runs of the same (quantised) colour along each row into one Frame.
 		local i = 0
 		while i < w do
-			local r, g, bl = colorAt(hs, w, h, i, j, studsPerPx)
+			local r, g, bl = colorAt(hs, w, h, i, j, studsPerPx, b)
 			r, g, bl = quant(r), quant(g), quant(bl)
 			local run = 1
 			while i + run < w do
-				local r2, g2, b2 = colorAt(hs, w, h, i + run, j, studsPerPx)
+				local r2, g2, b2 = colorAt(hs, w, h, i + run, j, studsPerPx, b)
 				if quant(r2) ~= r or quant(g2) ~= g or quant(b2) ~= bl then
 					break
 				end

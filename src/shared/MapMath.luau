@@ -155,8 +155,40 @@ end
 
 -- Height colour with simple hill shading: light comes from the north-west, so slopes
 -- facing it are brighter. `dhdx`, `dhdz` are the height gradient (studs per stud).
-function MapMath.terrainColor(h: number, dhdx: number, dhdz: number, seaLevel: number?): (number, number, number)
-	local r, g, b = MapMath.heightColor(h, seaLevel)
+-- World region palettes for the map (see Regions.luau): land colour by height band.
+local THEME_LAND = {
+	desert = { { 236, 206, 146 }, { 214, 170, 110 }, { 184, 112, 72 } },
+	alpine = { { 118, 176, 86 }, { 96, 130, 84 }, { 160, 156, 152 } },
+	tropical = { { 92, 184, 84 }, { 70, 150, 70 }, { 110, 100, 96 } },
+	metro = { { 116, 170, 92 }, { 98, 146, 80 }, { 150, 140, 132 } },
+	arctic = { { 226, 232, 238 }, { 214, 224, 236 }, { 120, 124, 134 } },
+}
+local LAGOON = { 86, 206, 214 }
+
+-- Height colour for a world region's theme; "temperate" (or nil) is the home palette.
+function MapMath.themeHeightColor(h: number, theme: string?, seaLevel: number?): (number, number, number)
+	local pal = if theme then THEME_LAND[theme] else nil
+	if not pal then
+		return MapMath.heightColor(h, seaLevel)
+	end
+	local a = h - (seaLevel or 0)
+	if a < 0 then
+		if theme == "tropical" and a > -70 then
+			return mix(LAGOON, SHALLOW, -a / 70)
+		end
+		return MapMath.heightColor(h, seaLevel)
+	elseif a < 5 then
+		return SAND[1], SAND[2], SAND[3]
+	elseif a < 900 then
+		return mix(pal[1], pal[2], (a - 5) / 895)
+	elseif a < 3800 then
+		return mix(pal[2], pal[3], (a - 900) / 2900)
+	end
+	return mix(pal[3], SNOW, (a - 3800) / 400)
+end
+
+function MapMath.terrainColor(h: number, dhdx: number, dhdz: number, seaLevel: number?, theme: string?): (number, number, number)
+	local r, g, b = MapMath.themeHeightColor(h, theme, seaLevel)
 	if h < (seaLevel or 0) then
 		return r, g, b
 	end

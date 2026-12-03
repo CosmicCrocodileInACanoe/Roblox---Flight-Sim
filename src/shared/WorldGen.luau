@@ -10,6 +10,7 @@ local function req(name: string): any
 	return (require :: any)("./" .. name)
 end
 local Airports = req("Airports")
+local Regions = req("Regions")
 
 local WorldGen = {}
 
@@ -36,6 +37,12 @@ WorldGen.cities = {
 	{ id = "pinecrest", name = "Pinecrest", x = -14000, z = -42000, flat = 6500, radius = 1500, maxHeight = 180, base = 150, style = "town" },
 	{ id = "lakeview", name = "Lakeview", x = 80000, z = 36000, flat = 6500, radius = 1700, maxHeight = 240, base = 720, style = "town" },
 	{ id = "westhaven", name = "Westhaven", x = -96000, z = -16000, flat = 6500, radius = 1500, maxHeight = 160, base = 120, style = "town" },
+	-- World regions (Regions.luau): one city or town per landmass.
+	{ id = "sunreach", name = "Sunreach", x = 162500, z = -1000, flat = 4400, radius = 3000, maxHeight = 1750, base = 40, style = "metro", region = "desert" },
+	{ id = "edelweiss", name = "Edelweiss", x = 11000, z = -129500, flat = 2600, radius = 1100, maxHeight = 110, base = 1996, style = "town", region = "alpine" },
+	{ id = "coralcay", name = "Coral Cay", x = -77000, z = 36500, flat = 2600, radius = 1200, maxHeight = 140, base = 8, style = "town", region = "tropical" },
+	{ id = "luminabay", name = "Lumina Bay", x = 50500, z = 103500, flat = 4200, radius = 3800, maxHeight = 2000, base = 8, style = "metro", region = "metro" },
+	{ id = "frostholm", name = "Frostholm", x = -94100, z = -130800, flat = 2200, radius = 1000, maxHeight = 80, base = 36, style = "town", region = "arctic" },
 }
 
 -- Value noise -----------------------------------------------------------------
@@ -87,6 +94,9 @@ local function flattenMask(x: number, z: number): (number, number)
 	local bestW, bestH = 0, 0
 	for _, id in Airports.order do
 		local l = Airports.layout(id)
+		if math.abs(x - l.cx) > 40000 or math.abs(z - l.cz) > 40000 then
+			continue
+		end
 		local along, cross = Airports.toRunway(l, x, z)
 		local lat = cross * l.side
 		-- airport rectangle: runway length + margins, from far side of runway to past the terminal
@@ -100,6 +110,9 @@ local function flattenMask(x: number, z: number): (number, number)
 		end
 	end
 	for _, c in WorldGen.cities do
+		if math.abs(x - c.x) > 25000 or math.abs(z - c.z) > 25000 then
+			continue
+		end
 		local d = math.sqrt((x - c.x) ^ 2 + (z - c.z) ^ 2)
 		local flat = c.flat or c.radius * 1.6
 		local w = 1 - smoothstep(flat, flat + c.radius, d)
@@ -117,8 +130,8 @@ function WorldGen.edgeDistance(x: number, z: number): number
 	return math.min(x - b.minX, b.maxX - x, z - b.minZ, b.maxZ - z)
 end
 
--- Natural terrain height before flattening.
-function WorldGen.naturalHeight(x: number, z: number): number
+-- Natural terrain height of the home coast before flattening.
+local function homeHeight(x: number, z: number): number
 	local s = WorldGen.SEED
 	-- Gentle plateau rising from the coast toward Ridgeview.
 	local plateau = smoothstep(-22000, 26000, x) * 600
@@ -145,13 +158,106 @@ function WorldGen.naturalHeight(x: number, z: number): number
 	h = h * (1 - edgeBlend) - 180 * edgeBlend
 	return h
 end
+WorldGen.homeHeight = homeHeight
+
+-- World regions -----------------------------------------------------------------------
+-- Each region is a landmass made of a few ellipses ("blobs"). `d` is the normalised
+-- distance to the nearest blob (1 = its shoreline, wobbled by noise). The land rises from
+-- the sea floor over the coast, then the theme adds its relief: dunes and mesas in the
+-- desert, ridged peaks in the Alps and the Arctic, low hills and a volcano on the island.
+
+local function blobDistance(b: any, x: number, z: number): number
+	local r = math.rad(b.heading)
+	local ax, az = math.sin(r), -math.cos(r)
+	local px, pz = x - b.x, z - b.z
+	local a = (px * ax + pz * az) / b.ra
+	local c = (px * -az + pz * ax) / b.rc
+	return math.sqrt(a * a + c * c)
+end
+
+local SEA_FLOOR = -120
+
+function WorldGen.regionHeight(reg: any, x: number, z: number): number
+	local s = reg.seed or 0
+	local d, peak = math.huge, 0
+	for _, b in reg.land do
+		local bd = blobDistance(b, x, z)
+		d = math.min(d, bd)
+		if b.peak then
+			-- a cone with a soft top, rougher on its flanks
+			local t = smoothstep(1.0, 0.08, bd)
+			peak = math.max(peak, b.peak * t ^ 1.5 * (0.8 + 0.2 * WorldGen.fbm(x / 1800, z / 1800, 2, s + 9)))
+		end
+	end
+	d += WorldGen.fbm(x / 6500, z / 6500, 3, s) * 0.12
+	local coast = smoothstep(1.0, 0.86, d) -- 0 at sea .. 1 just inland of the beach
+	local inland = smoothstep(0.92, 0.35, d) -- 0 on the coast .. 1 in the interior
+	local relief = reg.relief or 0
+	local mountains = reg.mountains or 0
+	local theme = reg.theme
+	local land = 4 + (reg.base or 0) * inland
+	if theme == "desert" then
+		-- long ridged dunes, cross-cut by a second, smaller set
+		local warp = WorldGen.fbm(x / 9000, z / 9000, 2, s + 3) * 1.4
+		local dune = 1 - math.abs(WorldGen.fbm(x / 3800 + warp, z / 9000, 3, s + 5))
+		local small = 1 - math.abs(WorldGen.fbm(x / 1600, z / 2600, 2, s + 6))
+		land += (dune * dune * relief + small * relief * 0.18) * inland
+		-- sandstone mesas: flat-topped plateaus with steep sides
+		local m = WorldGen.fbm(x / 7000, z / 7000, 3, s + 7)
+		land += smoothstep(0.1, 0.18, m) * mountains * inland * (0.85 + 0.15 * WorldGen.fbm(x / 900, z / 900, 2, s + 8))
+	elseif theme == "alpine" or theme == "arctic" then
+		local ridge = 1 - math.abs(WorldGen.fbm(x / 5200, z / 5200, 4, s + 11))
+		local high = smoothstep(0.98, 0.5, d)
+		land += (ridge * ridge * 0.85 + 0.15) * mountains * high
+		land += WorldGen.fbm(x / 2500, z / 2500, 3, s + 12) * relief * inland
+	else
+		-- island and bay: low rolling hills
+		land += (WorldGen.fbm(x / 3000, z / 3000, 3, s + 13) * 0.5 + 0.5) * relief * inland
+	end
+	land += peak
+	-- Valley (Alps) or fjord (Arctic) along the runway: the relief eases off toward the
+	-- runway's axis, down to a valley floor (or the sea, for a fjord).
+	local v = reg.valley
+	if v then
+		local l = Airports.layout(v.airport)
+		local _, cross = Airports.toRunway(l, x, z)
+		-- the wobble only ever widens the floor, so the field always sits on it
+		local wobble = math.abs(WorldGen.fbm(x / 4000, z / 4000, 2, s + 21)) * v.inner * 0.6
+		local vm = smoothstep(v.inner, v.outer, math.abs(cross) - wobble)
+		local floor = if v.floor then v.floor else land
+		land = floor + (land - floor) * vm
+	end
+	local h = SEA_FLOOR + (land - SEA_FLOOR) * coast
+	-- Nothing reaches the edge of the region's rectangle: it fades into the open sea.
+	local edge = Regions.insideDistance(reg.rect, x, z)
+	return h * smoothstep(0, 3000, edge) + SEA_FLOOR * (1 - smoothstep(0, 3000, edge))
+end
+
+-- Natural terrain height before flattening: the home coast, or a region's land where
+-- one lies (whichever is higher, so a region inside the home map blends into its sea).
+function WorldGen.naturalHeight(x: number, z: number): number
+	local h = homeHeight(x, z)
+	local reg = Regions.at(x, z)
+	if reg then
+		h = math.max(h, WorldGen.regionHeight(reg, x, z))
+	end
+	return h
+end
 
 -- Approach corridors: beyond each runway end the terrain is held under a 2.5% surface
 -- (rising from the field elevation) so a 3 degree final keeps real obstacle clearance.
 local APPROACH_SLOPE = 0.025
 local function approachCap(x: number, z: number, h: number): number
+	local here = Regions.at(x, z)
 	for _, id in Airports.order do
 		local l = Airports.layout(id)
+		-- a region's valley cut stays on its own land (and the home coast's stays home)
+		if Regions.byAirport[id] ~= nil and Regions.byAirport[id].rect ~= nil and Regions.byAirport[id] ~= here then
+			continue
+		end
+		if math.abs(x - l.cx) > 52000 or math.abs(z - l.cz) > 52000 then
+			continue
+		end
 		local along, cross = Airports.toRunway(l, x, z)
 		local beyond = math.abs(along) - l.halfLen
 		if beyond > 0 and beyond < 40000 then
@@ -187,9 +293,8 @@ end
 -- Fine grid: CELL spacing over INNER. Vertices on INNER's edge with an odd index are
 -- set to the average of their neighbours so they lie on the coarse cells' edges, which
 -- keeps the seam between the two grids free of cracks.
-local grid: { [number]: { [number]: number } }? = nil
-local function buildGrid()
-	local b, cell = WorldGen.INNER, WorldGen.CELL
+local function buildGridFor(b: any)
+	local cell = WorldGen.CELL
 	local g = {}
 	local nx = math.ceil((b.maxX - b.minX) / cell)
 	local nz = math.ceil((b.maxZ - b.minZ) / cell)
@@ -210,16 +315,41 @@ local function buildGrid()
 			g[i][j] = (g[i][j - 1] + g[i][j + 1]) / 2
 		end
 	end
-	grid = g
 	return g, nx, nz
 end
 
+local grid: { [number]: { [number]: number } }? = nil
 function WorldGen.grid()
 	local b, cell = WorldGen.INNER, WorldGen.CELL
 	local nx = math.ceil((b.maxX - b.minX) / cell)
 	local nz = math.ceil((b.maxZ - b.minZ) / cell)
-	local g = grid or buildGrid()
-	return g, nx, nz
+	if not grid then
+		grid = buildGridFor(b)
+	end
+	return grid :: any, nx, nz
+end
+
+-- Fine grid over a world region's rectangle (same CELL and triangulation as INNER).
+local regionGrids: { [string]: any } = {}
+function WorldGen.regionGrid(reg: any)
+	local rg = regionGrids[reg.id]
+	if not rg then
+		local g, nx, nz = buildGridFor(reg.rect)
+		rg = { g = g, nx = nx, nz = nz }
+		regionGrids[reg.id] = rg
+	end
+	return rg.g, rg.nx, rg.nz
+end
+
+-- Regions drawn with their own fine grid (all of them; listed for the builders).
+function WorldGen.fineRects(): { any }
+	local out = { { id = "inner", rect = WorldGen.INNER } }
+	for _, r in Regions.list do
+		if r.rect then
+			table.insert(out, { id = r.id, rect = r.rect, region = r })
+		end
+	end
+	return out
 end
 
 -- Coarse grid over BOUNDS: corner heights g[i][j] and cell-centre heights c[i][j].
@@ -262,7 +392,17 @@ end
 function WorldGen.coarseCellIsInner(i: number, j: number): boolean
 	local b, inner, cell = WorldGen.BOUNDS, WorldGen.INNER, WorldGen.COARSE
 	local x0, z0 = b.minX + i * cell, b.minZ + j * cell
-	return x0 >= inner.minX and x0 + cell <= inner.maxX and z0 >= inner.minZ and z0 + cell <= inner.maxZ
+	if x0 >= inner.minX and x0 + cell <= inner.maxX and z0 >= inner.minZ and z0 + cell <= inner.maxZ then
+		return true
+	end
+	-- a world region inside the home map draws its own fine grid
+	for _, r in Regions.list do
+		local rr = r.rect
+		if rr and x0 >= rr.minX and x0 + cell <= rr.maxX and z0 >= rr.minZ and z0 + cell <= rr.maxZ then
+			return true
+		end
+	end
+	return false
 end
 
 local function inRect(r: any, x: number, z: number): boolean
@@ -272,7 +412,26 @@ end
 -- Height of the triangulated mesh at (x, z), matching what the builder generates.
 -- Fine cells (i, j) are split along the diagonal from (i, j) to (i+1, j+1); coarse cells
 -- are fanned from their centre. Past the land bounds this is open sea.
+local function fineHeight(b: any, g: any, nx: number, nz: number, x: number, z: number): number
+	local cell = WorldGen.CELL
+	local fx = (x - b.minX) / cell
+	local fz = (z - b.minZ) / cell
+	local i = math.clamp(math.floor(fx), 0, nx - 1)
+	local j = math.clamp(math.floor(fz), 0, nz - 1)
+	local u, v = fx - i, fz - j
+	local h00, h10, h01, h11 = g[i][j], g[i + 1][j], g[i][j + 1], g[i + 1][j + 1]
+	if u >= v then
+		return h00 + (h10 - h00) * u + (h11 - h10) * v
+	end
+	return h00 + (h11 - h01) * u + (h01 - h00) * v
+end
+
 function WorldGen.meshHeight(x: number, z: number): number
+	local reg = Regions.at(x, z)
+	if reg then
+		local g, nx, nz = WorldGen.regionGrid(reg)
+		return fineHeight(reg.rect, g, nx, nz, x, z)
+	end
 	if inRect(WorldGen.INNER, x, z) then
 		local b, cell = WorldGen.INNER, WorldGen.CELL
 		local g, nx, nz = WorldGen.grid()
@@ -321,6 +480,11 @@ function WorldGen.meshHeight(x: number, z: number): number
 	local s = (du * e2z - e2x * dv) / det
 	local t = (e1x * dv - du * e1z) / det
 	return hc + s * (ah - hc) + t * (bh - hc)
+end
+
+-- Terrain theme at a point: the world region's, or "temperate" on the home coast.
+function WorldGen.themeAt(x: number, z: number): string
+	return Regions.themeAt(x, z)
 end
 
 -- Deterministic pseudo-random in [0,1) for placement decisions.

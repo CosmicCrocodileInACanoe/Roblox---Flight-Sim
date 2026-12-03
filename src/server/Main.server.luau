@@ -20,6 +20,7 @@ local FireService = require(Server.FireService)
 local TerrainBuilder = require(Server.World.TerrainBuilder)
 local AirportBuilder = require(Server.World.AirportBuilder)
 local CityBuilder = require(Server.World.CityBuilder)
+local RegionScenery = require(Server.World.RegionScenery)
 local StuntCourseBuilder = require(Server.World.StuntCourseBuilder)
 
 -- Physics scale: 1 stud = 0.28 m, so real gravity is 35.02 studs/s^2.
@@ -152,9 +153,10 @@ task.spawn(function()
 	scenery.Name = "Scenery"
 	scenery.Parent = world
 	local sceneryParts, detailParts, detailTiles = CityBuilder.build(scenery, world)
+	local regionParts = RegionScenery.build(scenery)
 	print(string.format(
-		"[World] far land %d parts, scenery %d (+%d up-close detail parts in %d tiles) in %.1fs more",
-		farParts, sceneryParts - (detailParts or 0), detailParts or 0, detailTiles or 0, os.clock() - t1
+		"[World] far land and world regions %d parts, scenery %d (+%d up-close detail parts in %d tiles, %d region trees and landmarks) in %.1fs more",
+		farParts, sceneryParts - (detailParts or 0), detailParts or 0, detailTiles or 0, regionParts, os.clock() - t1
 	))
 	ReplicatedStorage:SetAttribute("WorldComplete", true)
 end)

@@ -278,6 +278,23 @@ Note any Output errors from HazardController, HazardPanel or FlightController.
     - A normal landing, even a firm one at about 600 fpm, still breaks nothing.
     - Press Y: the fires are gone with the damage.
 
+26. **World regions.** In the menu, step through **Airport**: there are seven, and each
+    region airport shows its region in brackets with a description in the tip line. For
+    each of Sunreach (desert), Edelweiss Valley (mountains), Coral Cay (tropical), Lumina
+    Bay (mega-city hub) and Frostholm (Arctic), start on a runway and check:
+    - The land around the airport is there once the world finishes building (it's built
+      in the second stage, so for the first few seconds after a server starts the airport
+      may stand on its own in the sea).
+    - The ground looks right for the region: sand and red mesas, meadows and pines under
+      snowy rock, white beaches with turquoise shallows and palms, green hills behind a
+      tall skyline, snow and dark rock with icebergs in the fjord.
+    - The sky tint changes as you fly in, and the HUD says "Welcome to ...".
+    - Take off and land again on both runway ends: nothing pokes through the runway, and
+      the approaches (including the valley approach at Edelweiss) clear the terrain.
+    - The minimap shows the region and its town.
+    - Look for jitter on the ground at Sunreach and Frostholm, the two airports furthest
+      from the world's centre (just over 40 km). Report any shaking.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

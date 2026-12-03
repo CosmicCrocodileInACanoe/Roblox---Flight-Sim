@@ -52,6 +52,8 @@ local suites = {
 	require("./test_easy"),
 	require("./test_throttle"),
 	require("./test_handling"),
+	require("./test_vtol"),
+	require("./test_speed"),
 	require("./test_controls"),
 	require("./test_geometry"),
 	require("./test_builder"),

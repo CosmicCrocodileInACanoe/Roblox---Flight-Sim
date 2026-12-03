@@ -43,8 +43,8 @@ local config = {
 	fuel = { capacity = 100, initial = 100 },
 
 	speeds = {
-		rotate = 33, v2 = 38, approach = 44, vref = 40, cruise = 62, vmo = 85,
-		flapLimits = { 999, 55 }, gearLimit = 85,
+		rotate = 33, v2 = 38, approach = 44, vref = 40, cruise = 62, vmo = 120,
+		flapLimits = { 999, 60 }, gearLimit = 120,
 	},
 
 	aero = {

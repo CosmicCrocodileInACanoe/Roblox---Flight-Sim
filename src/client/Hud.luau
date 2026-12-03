@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Units = require(Shared.Units)
 local Airports = require(Shared.Airports)
 local Damage = require(Shared.Damage)
+local Hazards = require(Shared.Hazards)
 local Controls = require(Shared.Controls)
 
 local SPM = Units.STUDS_PER_METER
@@ -85,6 +86,11 @@ function Hud.new()
 	self.visible = true
 	self.debug = false
 	self.flight = make("Frame", { Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false })
+	-- Hypoxia (cabin pressure lost, too high for too long): the view darkens
+	self.hypoxiaShade = make("Frame", {
+		Parent = self.flight, Name = "HypoxiaShade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 0,
+	})
 	local root = self.flight
 
 	-- Speed (left)
@@ -489,6 +495,9 @@ function Hud:update(t: any, destId: string?)
 	if t.speedbrake > 0.05 then
 		brakeTxt ..= string.format("  SPDBRK %d%%", math.floor(t.speedbrake * 100))
 	end
+	if t.failures and t.failures.brakeFail then
+		brakeTxt = "BRAKES FAILED"
+	end
 	self.brakes.Text = brakeTxt
 	self.brakes.TextColor3 = if t.parkingBrake then AMBER else WHITE
 	self.trim.Text = string.format("TRIM %+.2f   G %.2f", t.trim, t.gLoad)
@@ -511,13 +520,23 @@ function Hud:update(t: any, destId: string?)
 		end
 		return (DAMAGE_RANK[a] or 99) < (DAMAGE_RANK[b] or 99)
 	end)
+	-- systems failures first (they don't show as part damage)
+	local fails = Hazards.failureLines(t.failures)
+	for k, text in fails do
+		if k > 5 then
+			table.insert(lines, string.format('<font color="#ff8a5a">+%d more failures</font>', #fails - 5))
+			break
+		end
+		table.insert(lines, string.format('<font color="#ff8a5a">%s</font>', text))
+	end
+	local partRoom = 9 - math.min(#lines, 6)
 	if #names == 0 then
 		table.insert(lines, '<font color="#5ad27a">All parts OK</font>')
 	end
 	for k, name in names do
 		local c = dmg.components[name]
-		if k > 9 then
-			table.insert(lines, string.format("+%d more", #names - 9))
+		if k > partRoom then
+			table.insert(lines, string.format("+%d more", #names - partRoom))
 			break
 		end
 		if c then
@@ -546,13 +565,22 @@ function Hud:update(t: any, destId: string?)
 		warn = "PULL UP"
 	elseif t.ias > sp.vmo + 5 then
 		warn = "OVERSPEED"
+	elseif (t.hypoxia or 0) > 0 then
+		warn = "HYPOXIA  ·  DESCEND BELOW 10,000 FT NOW"
 	end
+	self.hypoxiaShade.BackgroundTransparency = 1 - math.clamp(t.hypoxia or 0, 0, 0.7) * 0.8
 	if not self.stunts and not t.onGround and t.raFt < 900 and t.gearExt < 0.99 and t.vsFpm < -300 then
 		caution = "GEAR NOT DOWN"
 	elseif t.ias > sp.flapLimits[flapIdx] + 5 and t.flapPos > 1.1 then
 		caution = "FLAP OVERSPEED: RETRACT FLAPS (V)"
 	elseif not t.onGround and t.gearExt > 0.5 and t.ias > sp.gearLimit then
 		caution = "GEAR OVERSPEED"
+	elseif t.cabinWarning then
+		caution = "CABIN ALTITUDE: DESCEND BELOW 10,000 FT"
+	elseif t.failures and t.failures.reverserDeploy and not t.onGround then
+		caution = "REVERSER UNLOCKED: THROTTLE BACK"
+	elseif t.surging then
+		caution = "ENGINE SURGE: THROTTLE BELOW 40%"
 	elseif (function()
 		for _, e in t.n1 do
 			if e.failed then

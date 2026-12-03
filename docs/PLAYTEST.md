@@ -194,6 +194,19 @@ Bird strike: a flock flies into the nose a second or two later. Strong winds: yo
 sideways and sink in the downburst halfway through. Clear weather removes them; R resets.
 Note any Output errors from HazardController, HazardPanel or FlightController.
 
+Systems failures (the menu is wider now, with three columns of failures). At cruise in the
+Meridian 200, try each one, pressing Y (Fix all) between them, and check that the AIRFRAME
+panel lists it in orange: All engines out stops every engine and I relights them;
+Compressor stall makes the thrust and N1 swing, the HUD says ENGINE SURGE, and pulling the
+throttle under 40% for 3 s clears it; Reverser opens yaws hard toward one engine until you
+throttle back; Throttle stuck keeps N1 put when you move the throttle; Trim runaway shows
+TRIM creeping to +/-1.00 and the nose follows; Spoilers deploy shows SPDBRK 100%; Split
+flaps then F rolls the aircraft; Wing icing stalls earlier; Bad airspeed freezes the speed
+tape, then climb and it reads high; Cabin pressure at 15,000 ft shows CABIN ALTITUDE, and
+after ~40 s HYPOXIA and the screen darkens until you descend; Autopilot fails disconnects
+autoland (3) and refuses to re-engage; Brake failure (after landing) shows BRAKES FAILED
+and B does nothing; Steering failure on the ground stops the nose wheel turning.
+
 17. **Rudder and Free mode.** In the Meridian 200 at cruise in Easy mode, hold Q for 4 s:
     the nose swings left and keeps going left (a slight bank into it is fine), with no
     back-and-forth wobble. Let go: the nose eases back in about a second and the wings

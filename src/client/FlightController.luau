@@ -401,6 +401,10 @@ function FlightController:engageAutoland()
 	if self.crashed then
 		return
 	end
+	if self.fm.failures.autopilotFail then
+		self:say("The autopilot has failed. Fix all (Y) repairs it")
+		return
+	end
 	local r = self.fm.result
 	if r.onGround or r.onFloats then
 		self:say("Autoland works in the air: take off first")
@@ -424,6 +428,10 @@ function FlightController:engageAutoScoop()
 	local tank = self.cfg.waterTank
 	if not tank or self.crashed then
 		self:say("Auto refill is for water bombers")
+		return
+	end
+	if self.fm.failures.autopilotFail then
+		self:say("The autopilot has failed. Fix all (Y) repairs it")
 		return
 	end
 	if self.fm.water >= tank.capacity - 1 then
@@ -535,6 +543,14 @@ function FlightController:applyHazard(plan: any): string
 			Effects.debrisPuff(pos, 1.5)
 			Effects.sparks(pos, 2)
 		end
+	end
+	if self.autopilot and (self.fm.failures.autopilotFail or self.fm.failures.pitot) then
+		self:disengageAutopilot()
+	end
+	if plan.quiet then
+		-- a systems failure: no bang, just a nudge
+		Effects.shake(0.25)
+		return plan.message
 	end
 	self.impactCount += 1 -- impact sound
 	self.impactDv = 16
@@ -1020,7 +1036,9 @@ function FlightController:updateTelemetry(cf: CFrame, v: Vector3, r: any, raw: a
 	local fm = self.fm
 	local look = cf.LookVector
 	local pitch, bank = Assist.attitude(self.env.ux, self.env.uy, self.env.uz)
-	t.ias = r.ias * Units.KTS_PER_MPS
+	-- what the airspeed indicator shows (a blocked pitot tube lies); iasTrue is real
+	t.ias = (r.iasIndicated or r.ias) * Units.KTS_PER_MPS
+	t.iasTrue = r.ias * Units.KTS_PER_MPS
 	t.mach = r.mach or 0
 	t.tas = r.tas * Units.KTS_PER_MPS
 	t.gs = Vector3.new(v.X, 0, v.Z).Magnitude * Units.KTS_PER_MPS
@@ -1053,7 +1071,8 @@ function FlightController:updateTelemetry(cf: CFrame, v: Vector3, r: any, raw: a
 	t.brake = self.ctl.brake
 	t.parkingBrake = self.ctl.parkingBrake
 	t.speedbrake = fm.speedbrakePos
-	t.trim = self.ctl.trim
+	t.trim = r.trim or self.ctl.trim -- includes a trim runaway
+	t.cabinWarning, t.hypoxia, t.surging = r.cabinWarning, r.hypoxia or 0, r.surging
 	t.assist = self.assist.mode
 	t.fuel = fm.fuel
 	t.fuelFlow = r.fuelFlow

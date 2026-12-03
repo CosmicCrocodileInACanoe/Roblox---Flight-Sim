@@ -170,11 +170,45 @@ function FlightModel.new(cfg: any, opts: any?)
 end
 
 -- Mark a failure. kind: "engine1", "engine2", "elevatorJam", "aileronJam", "rudderJam",
--- "gearStuck", "flapsJam", "fuelLeak", "leftWingDamage"
-function FlightModel:setFailure(kind: string, on: boolean)
+-- "gearStuck", "flapsJam", "fuelLeak", "leftWingDamage", plus the systems failures from
+-- the Events menu: "throttleStuck", "trimRunawayUp" / "trimRunawayDown",
+-- "speedbrakeStuck", "flapSplitLeft" / "flapSplitRight", "icing", "pitot",
+-- "autopilotFail", "depressurised", "brakeFail", "steeringFail",
+-- "reverserDeploy" (value = engine index) and "engineSurge" (value = engine index).
+-- Turning off "trimRunawayUp/Down" or "flapSplitLeft/Right" clears "trimRunaway" / "flapSplit".
+function FlightModel:setFailure(kind: string, on: boolean, value: number?)
 	local f = self.failures
 	if not on then
+		if kind == "trimRunawayUp" or kind == "trimRunawayDown" then
+			f.trimRunaway = nil
+		elseif kind == "flapSplitLeft" or kind == "flapSplitRight" then
+			f.flapSplit = nil
+		end
 		f[kind] = nil
+		return
+	end
+	if kind == "throttleStuck" then
+		f.throttleStuck = value or self.lastThrottle or 0.7
+		return
+	elseif kind == "trimRunawayUp" or kind == "trimRunawayDown" then
+		-- runs toward full nose-up (+) or nose-down (-) trim
+		f.trimRunaway = { dir = if kind == "trimRunawayUp" then 1 else -1, offset = 0 }
+		return
+	elseif kind == "flapSplitLeft" or kind == "flapSplitRight" then
+		-- the flaps on one wing stop where they are; the other side still follows the lever
+		f.flapSplit = { side = if kind == "flapSplitLeft" then -1 else 1, pos = self.flapPos }
+		return
+	elseif kind == "pitot" then
+		f.pitot = {} -- the frozen reading is captured on the next step
+		return
+	elseif kind == "depressurised" then
+		f.depressurised = { t = 0 }
+		return
+	elseif kind == "reverserDeploy" then
+		f.reverserDeploy = value or 1
+		return
+	elseif kind == "engineSurge" then
+		f.engineSurge = { index = value or 1, t = 0, calm = 0 }
 		return
 	end
 	if kind == "engine1" or kind == "engine2" then
@@ -202,6 +236,27 @@ function FlightModel:setFailure(kind: string, on: boolean)
 		Damage.hurt(self.damage, "LeftWing", 0.45, false)
 	end
 	f[kind] = true
+end
+
+FlightModel.CABIN_LIMIT_M = 3048 -- 10,000 ft
+FlightModel.HYPOXIA_ONSET_S = 40 -- time above the limit before inputs start to fade
+FlightModel.TRIM_RUNAWAY_RATE = 0.08 -- trim units per second
+FlightModel.SURGE_RECOVER_S = 3
+FlightModel.ICING = { dCl = 0.12, stallDeg = 5, dCd = 0.025 }
+
+-- Pitot tube blocked (drain hole too), static port open: the trapped total pressure
+-- stays put, so the airspeed reading no longer follows the real speed. Climbing makes
+-- it read high (it acts like an altimeter), descending makes it read low.
+-- `state` is the failure table; the first call freezes the reading. m/s in and out.
+function FlightModel.blockedPitotIas(state: any, ias: number, altitude: number): number
+	local function staticPressure(h: number): number
+		return 101325 * math.max(0.01, 1 - 2.25577e-5 * h) ^ 5.25588
+	end
+	if state.total == nil then
+		state.total = staticPressure(altitude) + 0.5 * 1.225 * ias * ias
+	end
+	local q = state.total - staticPressure(altitude)
+	return if q > 0 then math.sqrt(2 * q / 1.225) else 0
 end
 
 -- Fix all: every component back to full health and attached, every failure cleared.
@@ -281,6 +336,11 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 	r.rho, r.tas, r.ias = rho, tas, ias
 	r.alpha = math.atan2(-vay, math.max(-vaz, 0.1))
 	r.beta = if tas > 1 then math.asin(clamp(vax / tas, -1, 1)) else 0
+	r.iasIndicated = ias
+	local pitot = fails.pitot
+	if type(pitot) == "table" then
+		r.iasIndicated = FlightModel.blockedPitotIas(pitot, ias, altitude)
+	end
 
 	local anyGround = false
 	for _, g in self.gears do
@@ -310,13 +370,27 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 		self.gearExtension = clamp(self.gearExtension + (if gearCmd then rate else -rate), 0, 1)
 	end
 	-- Speedbrake
-	self.speedbrakePos += clamp(ctl.speedbrake - self.speedbrakePos, -dt, dt)
+	local sbCmd = if fails.speedbrakeStuck then 1 else ctl.speedbrake
+	self.speedbrakePos += clamp(sbCmd - self.speedbrakePos, -dt, dt)
 	-- Control surfaces (rate limited; jammed surfaces stay put)
 	local surfRate = math.rad(70) * dt * math.max(1, ctl.authority or 1)
 	local authority = clamp(ctl.authority or 1, 0.5, 2.5)
 	local elevTarget = clamp(ctl.pitch, -1, 1) * aero.elevator.maxDeflection * authority
 	local ailTarget = clamp(ctl.roll, -1, 1) * aero.aileron.maxDeflection * authority
 	local rudTarget = clamp(ctl.yaw, -1, 1) * aero.rudder.maxDeflection
+	-- Cabin pressure lost: above 10,000 ft the pilot slowly gets hypoxic and their
+	-- inputs fade. Below it they recover (twice as fast as it came on).
+	r.hypoxia, r.cabinWarning = 0, false
+	local dp = fails.depressurised
+	if type(dp) == "table" then
+		local high = env.altitude > FlightModel.CABIN_LIMIT_M
+		dp.t = if high then dp.t + dt else math.max(0, dp.t - 2 * dt)
+		local hyp = clamp((dp.t - FlightModel.HYPOXIA_ONSET_S) / 40, 0, 0.7)
+		r.hypoxia, r.cabinWarning = hyp, high
+		elevTarget *= 1 - hyp
+		ailTarget *= 1 - hyp
+		rudTarget *= 1 - hyp
+	end
 	if fails.elevatorJam then
 		elevTarget = fails.elevatorJam
 	end
@@ -329,7 +403,15 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 	self.elevator += clamp(elevTarget - self.elevator, -surfRate, surfRate)
 	self.aileron += clamp(ailTarget - self.aileron, -surfRate, surfRate)
 	self.rudder += clamp(rudTarget - self.rudder, -surfRate, surfRate)
-	local elevTotal = self.elevator + clamp(ctl.trim, -1, 1) * aero.trim.maxDeflection
+	-- Trim runaway: the stabiliser trim motor runs toward full deflection (~12 s)
+	local trim = clamp(ctl.trim, -1, 1)
+	local tr = fails.trimRunaway
+	if type(tr) == "table" then
+		tr.offset = clamp(tr.offset + tr.dir * FlightModel.TRIM_RUNAWAY_RATE * dt, -2, 2)
+		trim = clamp(trim + tr.offset, -1, 1)
+	end
+	r.trim = trim
+	local elevTotal = self.elevator + trim * aero.trim.maxDeflection
 
 	-- Accumulators
 	local fx, fy, fz, mx, my, mz = 0, 0, 0, 0, 0, 0
@@ -339,6 +421,10 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 	-- afterburners light for the take-off run and with the gear up, never on an approach
 	local reheatAllowed = anyGround or not ctl.gearDown
 	local hasFuel = self.fuel > 0
+	self.lastThrottle = ctl.throttle
+	local throttle = if type(fails.throttleStuck) == "number" then fails.throttleStuck else ctl.throttle
+	local surge = fails.engineSurge
+	r.surging = false
 	for i, e in self.engines do
 		local ecfg = cfg.engines[i]
 		local compState = Damage.state(dmg, ecfg.component)
@@ -347,9 +433,30 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 		end
 		local thrust = 0
 		if compState ~= "detached" then
-			thrust = Engine.update(e, ctl.throttle, ctl.reverse, anyGround, sigmaRho, tas, hasFuel, dt, reheatAllowed, tas / Units.speedOfSound(altitude))
+			-- an uncommanded reverser deployment opens in the air too
+			local unlocked = fails.reverserDeploy == i
+			local revCmd = ctl.reverse or unlocked
+			local revAllowed = anyGround or unlocked
+			thrust = Engine.update(e, throttle, revCmd, revAllowed, sigmaRho, tas, hasFuel, dt, reheatAllowed, tas / Units.speedOfSound(altitude))
 			if compState == "degraded" then
 				thrust *= 0.7
+			end
+			-- Compressor stall: thrust surges and sags while the throttle is up. Holding
+			-- it below 40% for 3 s lets the engine recover.
+			if type(surge) == "table" and surge.index == i and e.running then
+				surge.t += dt
+				if throttle < 0.4 then
+					surge.calm += dt
+				else
+					surge.calm = 0
+				end
+				if surge.calm >= FlightModel.SURGE_RECOVER_S then
+					fails.engineSurge = nil
+				else
+					local ph = surge.t
+					thrust *= 0.3 + 0.7 * (0.5 + 0.5 * math.sin(ph * 9.1)) * (0.5 + 0.5 * math.cos(ph * 1.7))
+					r.surging = true
+				end
 			end
 		end
 		fuelFlow += e.fuelFlow
@@ -380,6 +487,15 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 	local flapStall = math.rad(notchLerp(aero.flaps.dStallDeg, self.flapPos))
 	local flapCm = notchLerp(aero.flaps.dCm, self.flapPos)
 	local sb = self.speedbrakePos
+	local split = fails.flapSplit
+	local splitCl, splitCd, splitStall, splitCm = 0, 0, 0, 0
+	if type(split) == "table" then
+		splitCl = notchLerp(aero.flaps.dCl, split.pos)
+		splitCd = notchLerp(aero.flaps.dCd, split.pos)
+		splitStall = math.rad(notchLerp(aero.flaps.dStallDeg, split.pos))
+		splitCm = notchLerp(aero.flaps.dCm, split.pos)
+	end
+	local iced = fails.icing == true
 	local totalLift, totalDrag = 0, 0
 	local maxSigma, wingAlphaMax, stallAlpha = 0, -math.huge, 0
 	for i, p in aero.panels do
@@ -396,16 +512,31 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 		local lvz = vaz + (wx * ry - wy * rx)
 		local cl0Add, stallAdd, dCl, dCd, dCm, ind, scale = 0, 0, 0, 0, 0, 1, eff
 		if p.role == "wing" then
-			cl0Add = flapCl + sb * aero.speedbrake.dCl
-			stallAdd = flapStall
-			dCd = flapCd + sb * aero.speedbrake.dCd
-			dCm = flapCm
+			local fCl, fStall, fCd, fCm = flapCl, flapStall, flapCd, flapCm
+			if type(split) == "table" and p.side == split.side then
+				fCl, fStall, fCd, fCm = splitCl, splitStall, splitCd, splitCm
+			end
+			cl0Add = fCl + sb * aero.speedbrake.dCl
+			stallAdd = fStall
+			dCd = fCd + sb * aero.speedbrake.dCd
+			dCm = fCm
+			if iced then
+				-- rough ice on the leading edge: less lift, more drag, stalls sooner
+				local ice = FlightModel.ICING
+				cl0Add -= ice.dCl
+				stallAdd -= math.rad(ice.stallDeg)
+				dCd += ice.dCd
+			end
 			-- side -1 = left wing. Roll right (+aileron) raises left-wing lift.
 			dCl = -p.side * self.aileron * aero.aileron.clPerRad
 			ind = inducedFactor
 			scale = eff * liftBonus
 		elseif p.role == "hstab" then
 			dCl = -elevTotal * aero.elevator.clPerRad
+			if iced then
+				dCd = FlightModel.ICING.dCd * 0.5
+				scale = eff * 0.85
+			end
 		elseif p.role == "vstab" then
 			dCl = -self.rudder * aero.rudder.clPerRad
 		end
@@ -496,6 +627,9 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 	local gs = sqrt(env.vgx * env.vgx + env.vgz * env.vgz)
 	local wheelsOnGround = 0
 	local brake = if ctl.parkingBrake then 1 else clamp(ctl.brake, 0, 1)
+	if fails.brakeFail then
+		brake = 0
+	end
 	local gearActive = self.gearExtension > 0.98
 	local touchdownNow = false
 	for i, g in self.gears do
@@ -510,7 +644,7 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 		local pvy = env.vgy + (wz * px - wx * pz)
 		local pvz = env.vgz + (wx * py - wy * px)
 		local steer = 0
-		if u.steerMaxDeg > 0 then
+		if u.steerMaxDeg > 0 and not fails.steeringFail then
 			local t = clamp(gs / 35, 0, 1)
 			steer = clamp(ctl.yaw, -1, 1) * math.rad(u.steerMaxDeg + (u.steerHighSpeedDeg - u.steerMaxDeg) * t)
 		end

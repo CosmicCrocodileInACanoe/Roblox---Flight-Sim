@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 654 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 669 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `654 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `669 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -113,7 +113,23 @@ parts fall away as real debris and the aircraft flies differently:
 | Hydraulics | Gear and flaps stop moving |
 | Fuel leak | Fuel drains fast |
 | Gear collapse | One landing-gear leg folds |
+| All engines out | Bad fuel flames out every engine; relight with **I** or glide to a runway |
+| Compressor stall | One engine bangs and surges (thrust swings 30-100%). Hold the throttle under 40% for 3 s to clear it |
+| Reverser opens | One thrust reverser deploys in flight: hard yaw and drag until you throttle back (jets and turboprops with reversers only) |
+| Throttle stuck | Thrust stays where it is whatever the lever says. Use drag, or shut the engines down |
+| Trim runaway | Pitch trim runs to full nose-up or nose-down over ~12 s. Hold it with the stick |
+| Spoilers deploy | Speedbrakes come out and stay out: more drag, less lift |
+| Split flaps | Flaps on one wing jam where they are; moving the flaps now rolls the aircraft |
+| Wing icing | Less lift, more drag, stalls about 5° sooner |
+| Bad airspeed | Blocked pitot tube: the speed readout freezes, then reads high in a climb and low in a descent, with false overspeed warnings. Fly pitch and power. The autopilot drops out |
+| Cabin pressure | Above 10,000 ft for 40 s the pilot gets hypoxic: the screen darkens and stick inputs fade. Descend and it clears |
+| Autopilot fails | Autoland and auto refill disconnect and won't engage |
+| Brake failure | Wheel brakes and parking brake do nothing. Use reverse and a long runway |
+| Steering failure | Nose-wheel steering stops; steer with rudder and differential thrust |
 | Random failure | Any of the above that can still happen |
+
+Active systems failures are listed in orange at the top of the AIRFRAME panel (bottom
+right), and the HUD shows cautions for cabin altitude, engine surge and an unlocked reverser.
 
 Weather and hazards:
 

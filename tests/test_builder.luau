@@ -57,7 +57,8 @@ return { name = "Aircraft builder (mock Roblox)", run = function(T)
 			end
 		end
 		T.test(name .. ": part budget and valid sizes", function()
-			T.check(#parts < 700, "parts " .. #parts)
+			-- 700 parts, plus a little for each engine past four (the six-engine freighter)
+			T.check(#parts < 700 + 50 * math.max(0, #cfg.engines - 4), "parts " .. #parts)
 			for _, p in parts do
 				local s = p.Size
 				T.check(finite(s.X) and finite(s.Y) and finite(s.Z), p.Name .. " size not finite")

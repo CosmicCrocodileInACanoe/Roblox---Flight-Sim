@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 654 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 752 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `654 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `752 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -392,11 +392,14 @@ All of them pass the same offline flight tests.
 | Nightjar T2 | Twin-engine fighter | two canted fins, two nozzles |
 | Kestrel 72 | Regional turboprop | |
 | Rainmaker | Firefighting flying boat (amphibian) | boat hull, wingtip floats, wheels for runways; scoops 6 t of water from the sea and drops it on wildfires |
+| Skylark 90 | Regional twinjet | about 96 seats; a lighter, quicker cousin of the Meridian and the easiest jet airliner |
 | Meridian 200 | Narrow-body twin jet | |
 | Hauler 4 | Cargo freighter | four turboprops, T-tail, upswept tail with a ramp |
+| Horizon 350 | Wide-body twinjet | two giant engines, six-wheel bogies, raked wingtips; an engine failure needs a lot of rudder |
 | Atlas 400 | Four-engine jumbo | upper-deck hump |
 | Arrowstar | Supersonic-style airliner | delta wing, needle nose, four engines with afterburners (full throttle, gear up); passes Mach 2 above about 1,200 ft, held near Mach 1 right down low. The HUD shows the Mach number |
-| Celestia 800 | Double-deck superjumbo | four engines, the biggest wing in the game |
+| Celestia 800 | Double-deck superjumbo | four engines, the biggest passenger jet in the game |
+| Colossus 6 | Six-engine heavy-lift freighter | sized like the largest cargo planes ever flown: 87 m wing, 84 m body, six engines, twin tail fins, 28 main wheels. Too wide for the gate stands, so it always starts on a runway |
 
 Adding one is a data file in `src/shared/Aircraft/` plus a line in `AircraftRegistry`. The
 builder reads everything from the config's `geometry` block (see the header of

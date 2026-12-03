@@ -184,6 +184,9 @@ AudioConfig.aircraftProfile = {
 	atlas400 = "heavy",
 	arrowstar = "supersonic",
 	celestia800 = "heavy",
+	skylark90 = "turbofan",
+	horizon350 = "heavy",
+	colossus6 = "heavy",
 }
 AudioConfig.aircraftPitch = {
 	meadowlark4 = 1.08, -- small trainer: a bit higher
@@ -199,6 +202,9 @@ AudioConfig.aircraftPitch = {
 	meridian200 = 1.0,
 	atlas400 = 1.0,
 	celestia800 = 0.94,
+	skylark90 = 1.08, -- smaller fans: a bit higher
+	horizon350 = 0.9, -- two giant fans
+	colossus6 = 0.86, -- six big engines: the deepest rumble
 }
 AudioConfig.defaultProfile = "turbofan"
 

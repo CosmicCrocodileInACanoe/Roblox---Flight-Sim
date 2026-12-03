@@ -278,8 +278,16 @@ function Assist.apply(st: AssistState, raw: any, out: any, env: any, model: any,
 			local sp = model.cfg.speeds
 			local kt = (r.ias or tas) * 1.943844
 			local floor = if raw.flaps >= math.min(3, #model.cfg.aero.flaps.labels) then sp.vref * 1.02 else sp.vref * 1.25
+			-- Throttle pulled right back: the pilot wants to slow down, so the floor only
+			-- steps in just above the stall instead of quietly holding cruise power.
+			if raw.throttle < 0.05 then
+				floor = math.min(floor, sp.vref * 0.95)
+			end
 			if env.agl > 12 and kt < floor then
-				out.throttle = math.max(out.throttle, clamp((floor - kt) / 12, 0, 1))
+				-- never so much that an afterburner lights (Arrowstar): that is the pilot's call
+				local ab = model.cfg.engines[1] and model.cfg.engines[1].afterburner
+				local cap = if ab then ab.above - 0.01 else 1
+				out.throttle = math.max(out.throttle, clamp((floor - kt) / 12, 0, cap))
 			end
 			if kt > sp.vmo * 0.96 then
 				out.throttle = math.min(out.throttle, clamp(1 - (kt - sp.vmo * 0.96) / 10, 0, 1))

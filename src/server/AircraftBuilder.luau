@@ -20,6 +20,7 @@
 --   fuselage.intakes     fighter air intakes on the body sides
 --   engine.kind          "turbofan" | "turboprop" | "piston" (nose propeller) | "jet" (buried)
 --   engine.mount         "wing" (default) | "fuselage" (rear-mounted, bizjet)
+--   engine.fanBlades / ringSegments   detail per turbofan (fewer on six-engine types)
 --   wing.spoilers/strut/strake, vstab.count/spacing/cantDeg, floats, cockpit.style
 --   fuselage.boatHull    flying-boat V bottom, step, spray rails, tank doors, scoop probes
 -- Parts tagged HideInCockpit vanish in the cockpit view; CockpitOnly parts appear there,
@@ -1171,8 +1172,9 @@ local function buildTurbofan(ctx: Ctx, comp: string, index: number, p: Vector3, 
 	end
 	local lipZ = zf + R * 0.08
 	local inletLen = L * 0.26
-	torus(ctx, comp, "IntakeLip", at(lipZ), R * 0.925, R * 0.15, 12, METAL, { material = Enum.Material.Metal, reflectance = 0.15, hull = true })
-	tube(ctx, comp, "Inlet", at(lipZ + inletLen / 2), R * 0.95, R * 0.07, inletLen, 12, nac, { hull = true })
+	local seg = eg.ringSegments or 12
+	torus(ctx, comp, "IntakeLip", at(lipZ), R * 0.925, R * 0.15, seg, METAL, { material = Enum.Material.Metal, reflectance = 0.15, hull = true })
+	tube(ctx, comp, "Inlet", at(lipZ + inletLen / 2), R * 0.95, R * 0.07, inletLen, seg, nac, { hull = true })
 	-- fan face: dark case, spinner and blades
 	local fanZ = lipZ + inletLen * 0.72
 	add(ctx, comp, "FanCase", "cylinder", Vector3.new(0.04, R * 1.86, R * 1.86), CFrame.new(at(fanZ + 0.06)) * ALONG_Z, INTAKE_DARK)

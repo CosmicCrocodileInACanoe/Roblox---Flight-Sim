@@ -278,6 +278,20 @@ Note any Output errors from HazardController, HazardPanel or FlightController.
     - A normal landing, even a firm one at about 600 fpm, still breaks nothing.
     - Press Y: the fires are gone with the damage.
 
+26. **Throttle at 0% (Arrowstar).** Pick the Arrowstar, Easy mode, and fly level at about
+    250 kt. Pull the throttle to 0%: the HUD says THR 0%, the engines drop to idle and the
+    aircraft slows down. Only when it gets close to the stall does Easy mode add power,
+    and then the HUD shows the real setting with AUTO after it (for example THR  45%  AUTO).
+    The speed floor never lights the afterburners. On the runway at 0% with the brakes off,
+    the Arrowstar (and the other airliners) stays put instead of creeping forward.
+
+27. **New aircraft.** Pick each of Skylark 90, Horizon 350 and Colossus 6 and check that
+    it looks right on the runway (engines, gear and tail sitting on or under the right
+    surfaces, nothing floating), takes off, flies and lands. Colossus 6: six engines show
+    as two columns of three bars on the ENGINES panel; it is offered runway starts only
+    (its wing is too wide for the gate stands). Damage it and check the damage list
+    names its engines Engine 1 to Engine 6.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

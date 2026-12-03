@@ -49,6 +49,7 @@ local suites = {
 	require("./test_flight"),
 	require("./test_fleet"),
 	require("./test_easy"),
+	require("./test_throttle"),
 	require("./test_handling"),
 	require("./test_controls"),
 	require("./test_geometry"),

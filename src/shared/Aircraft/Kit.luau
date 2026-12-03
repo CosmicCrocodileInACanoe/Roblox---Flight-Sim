@@ -61,6 +61,7 @@ function Kit.gear(name: string, component: string, pos: { number }, o: any): any
 		retractAxis = o.retractAxis or "x", retractAngleDeg = o.retractDeg or (if nose then 95 else -85),
 		wheels = o.wheels or 1, wheelSpacing = o.wheelSpacing or 0.3,
 		fairing = o.fairing, legDiameter = o.leg, door = o.door, light = o.light, brace = o.brace,
+		rows = o.rows, rowSpacing = o.rowSpacing,
 	}
 end
 

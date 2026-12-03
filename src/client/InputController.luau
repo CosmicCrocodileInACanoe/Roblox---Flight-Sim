@@ -25,6 +25,7 @@ export type Raw = {
 	pitch: number, roll: number, yaw: number, throttle: number,
 	flaps: number, gearDown: boolean, brake: number, parkingBrake: boolean,
 	speedbrake: number, reverse: boolean, trim: number,
+	nozzle: number, -- VTOL nozzle / rotor angle wanted, 0 (flying) .. 1 (hover), in thirds
 }
 
 function InputController.new(callbacks: { [string]: () -> () })
@@ -34,7 +35,9 @@ function InputController.new(callbacks: { [string]: () -> () })
 	self.raw = {
 		pitch = 0, roll = 0, yaw = 0, throttle = 0, flaps = 1, gearDown = true,
 		brake = 0, parkingBrake = false, speedbrake = 0, reverse = false, trim = 0,
+		nozzle = 0,
 	} :: Raw
+	self.vtol = false -- the current aircraft can swing its thrust down (FlightController sets it)
 	self.maxFlaps = 5
 	self.gamepad = { lx = 0, ly = 0, lt = 0, rt = 0, lb = false, rb = false }
 	-- on-screen controls (mouse / touch): held buttons and a virtual stick
@@ -126,6 +129,11 @@ function InputController:_press(name: string)
 		raw.parkingBrake = not raw.parkingBrake
 	elseif name == "speedbrake" then
 		raw.speedbrake = if raw.speedbrake < 0.25 then 0.5 elseif raw.speedbrake < 0.75 then 1 else 0
+	elseif name == "nozzlesDown" and self.vtol then
+		-- notches: 0, 30, 60, 90 deg (as thirds of the way down)
+		raw.nozzle = math.min(3, math.floor(raw.nozzle * 3 + 0.5) + 1) / 3
+	elseif name == "nozzlesUp" and self.vtol then
+		raw.nozzle = math.max(0, math.floor(raw.nozzle * 3 + 0.5) - 1) / 3
 	end
 	local cb = self.callbacks[name]
 	if cb then

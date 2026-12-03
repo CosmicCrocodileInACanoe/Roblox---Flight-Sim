@@ -19,6 +19,8 @@
 --   fuselage.cabin       light-aircraft glazing: sloped windscreen and side windows
 --   fuselage.intakes     fighter air intakes on the body sides
 --   engine.kind          "turbofan" | "turboprop" | "piston" (nose propeller) | "jet" (buried)
+--                        | "rocket" (buried rocket motor) | "tiltrotor" (swivelling wingtip rotor)
+--   vtolNozzles          jump-jet nozzles that swing down for the hover
 --   engine.mount         "wing" (default) | "fuselage" (rear-mounted, bizjet)
 --   engine.fanBlades / ringSegments   detail per turbofan (fewer on six-engine types)
 --   wing.spoilers/strut/strake, vstab.count/spacing/cantDeg, floats, cockpit.style
@@ -1320,6 +1322,17 @@ local function buildJet(ctx: Ctx, comp: string, index: number, p: Vector3, eg: a
 	end
 	local body = rgb(ctx.cfg.geometry.livery.body)
 	add(ctx, comp, "NozzleFairing", "cylinder", Vector3.new(1.0, rn * 2.2, rn * 2.2), CFrame.new(at(-1.05)) * ALONG_Z, body, { hull = true })
+	-- eg.nacelleLength: the engine sits in its own pod (Mach 3 jets, bombers): a long
+	-- round nacelle ahead of the nozzle with a pointed intake spike in its open mouth
+	if eg.nacelleLength then
+		local L = eg.nacelleLength
+		local nr = rn * (eg.nacelleScale or 1.25)
+		local zFront = p.Z - 1.5 - L
+		ecylinder(ctx, comp, "Nacelle", at(-1.5 - L / 2), L, nr, nr, nac, { hull = true })
+		torus(ctx, comp, "IntakeLip", Vector3.new(p.X, p.Y, zFront), nr * 0.98, 0.07, 14, darker(nac, 0.15))
+		add(ctx, comp, "IntakeMouth", "cylinder", Vector3.new(0.04, nr * 1.8, nr * 1.8), CFrame.new(p.X, p.Y, zFront + 0.25) * ALONG_Z, INTAKE_DARK)
+		ellipsoid(ctx, comp, "IntakeSpike", CFrame.new(p.X, p.Y, zFront + 0.15), Vector3.new(nr * 0.55, nr * 0.55, nr * 1.6), DARK_METAL, { material = Enum.Material.Metal })
+	end
 	-- open nozzle (a ring of panels) so the turbine and glow inside show
 	tube(ctx, comp, "Exhaust", at(-0.3), rn * 0.94, 0.08, 0.75, 14, HOT_METAL, { material = Enum.Material.Metal, hull = true })
 	torus(ctx, comp, "NozzleRim", at(0.06), rn * 0.96, 0.08, 14, DARK_METAL, { material = Enum.Material.Metal })
@@ -1337,6 +1350,104 @@ local function buildJet(ctx: Ctx, comp: string, index: number, p: Vector3, eg: a
 	local _ = nac
 end
 
+-- Tiltrotor: a wingtip nacelle that swings from pointing forward (aeroplane) to pointing
+-- up (hover) about a hinge at `p`, with a big three-blade rotor on the front. The whole
+-- nacelle sits on a Motor6D "NozzleHinge" (Surface = "Nozzle"); the client turns it with
+-- the FlightModel's nozzle angle, and the rotor spins on its own FanMotor inside it.
+local function buildTiltrotor(ctx: Ctx, comp: string, index: number, p: Vector3, eg: any, nac: Color3)
+	local L, R = eg.length, eg.radius
+	-- (eg.pivotY: the nacelle's height on the wingtip, when the thrust line in the
+	-- physics sits lower so take-off power doesn't pin the nose down)
+	p = Vector3.new(p.X, eg.pivotY or p.Y, p.Z)
+	local tilt = hinge(ctx, comp, "Nozzle", p - Vector3.new(0.3, 0, 0), p + Vector3.new(0.3, 0, 0))
+	local function onTilt(part: BasePart?)
+		if part then
+			weld(tilt, part)
+		end
+	end
+	local zFront = p.Z - L * 0.62
+	onTilt(ecylinder(ctx, comp, "Nacelle", Vector3.new(p.X, p.Y, p.Z - L * 0.12), L * 0.8, R, R, nac, { noWeld = true, hull = true }))
+	onTilt(ellipsoid(ctx, comp, "NacelleNose", CFrame.new(p.X, p.Y, zFront + L * 0.1), Vector3.new(R, R, L * 0.16), nac, { noWeld = true, hull = true }))
+	onTilt(ellipsoid(ctx, comp, "NacelleTail", CFrame.new(p.X, p.Y, p.Z + L * 0.3), Vector3.new(R * 0.9, R * 0.9, L * 0.14), nac, { noWeld = true, hull = true }))
+	for _, sx in { -1, 1 } do
+		local base = Vector3.new(p.X + sx * R * 0.7, p.Y + R * 0.55, p.Z + L * 0.18)
+		onTilt(rod(ctx, comp, "Exhaust", base, base + Vector3.new(sx * 0.1, 0.18, 0.35), R * 0.35, DARK_METAL, { noWeld = true, material = Enum.Material.Metal }))
+	end
+	-- rotor: mount on the tilting nacelle, hub on a FanMotor, three long blades
+	local hubPos = Vector3.new(p.X, p.Y, zFront - 0.05)
+	local cf = CFrame.new(hubPos) * ALONG_Z
+	local mount = add(ctx, comp, "SpinMount", "block", Vector3.new(0.1, 0.1, 0.1), cf, Color3.new(), { transparency = 1, noWeld = true })
+	weld(tilt, mount)
+	local spinnerColor = if eg.spinnerColor then rgb(eg.spinnerColor) else nac
+	local hub = ellipsoid(ctx, comp, "FanHub", cf, Vector3.new(R * 0.75, R * 0.6, R * 0.6), spinnerColor, { noWeld = true })
+	local m = Instance.new("Motor6D")
+	m.Name = "FanMotor"
+	m.Part0 = mount
+	m.Part1 = hub
+	m.C0 = CFrame.new()
+	m.C1 = CFrame.new()
+	m:SetAttribute("EngineIndex", index)
+	m.Parent = mount
+	propeller(ctx, comp, hub, hubPos, eg.blades or 3, R * 0.5, eg.propRadius or 5.5, eg.bladeChord or 0.6, (eg.bladeChord or 0.6) * 0.5, 14, Color3.fromRGB(40, 42, 46), Color3.fromRGB(250, 200, 40))
+end
+
+-- Rocket motor in the tail: a cluster of bell nozzles (eg.chambers, default 1) with dark
+-- throats. The flame is the afterburner flame, which the client fades in with the thrust.
+local function buildRocket(ctx: Ctx, comp: string, index: number, p: Vector3, eg: any, nac: Color3)
+	local rn = eg.nozzleRadius or 0.4
+	local n = eg.chambers or 1
+	local offsets = if n == 1 then { { 0, 0 } } else {}
+	for k = 1, if n == 1 then 0 else n do
+		local a = 2 * math.pi * (k - 0.5) / n
+		table.insert(offsets, { math.cos(a) * rn * 1.05, math.sin(a) * rn * 1.05 })
+	end
+	local body = rgb(ctx.cfg.geometry.livery.body)
+	add(ctx, comp, "NozzleFairing", "cylinder", Vector3.new(0.8, rn * (if n == 1 then 2.3 else 4.4), rn * (if n == 1 then 2.3 else 4.4)), CFrame.new(p + Vector3.new(0, 0, -0.9)) * ALONG_Z, body, { hull = true })
+	local bell = if n == 1 then rn else rn * 0.95
+	for _, o in offsets do
+		local c = p + Vector3.new(o[1], o[2], 0)
+		-- the bell widens toward the back: three rings
+		for k, f in { 0.62, 0.8, 0.97 } do
+			add(ctx, comp, if k == 3 then "Exhaust" else "RocketBell", "cylinder", Vector3.new(0.22, bell * 2 * f, bell * 2 * f), CFrame.new(c + Vector3.new(0, 0, -0.55 + k * 0.2)) * ALONG_Z, DARK_METAL, { material = Enum.Material.Metal })
+		end
+		add(ctx, comp, "NozzleInside", "cylinder", Vector3.new(0.03, bell * 1.7, bell * 1.7), CFrame.new(c + Vector3.new(0, 0, 0.12)) * ALONG_Z, INTAKE_DARK)
+		add(ctx, comp, "Glow", "cylinder", Vector3.new(0.03, bell * 1.1, bell * 1.1), CFrame.new(c + Vector3.new(0, 0, 0.1)) * ALONG_Z, Color3.fromRGB(255, 150, 60), { material = Enum.Material.Neon, transparency = 0.4, noShadow = true })
+	end
+	-- (the turbopump "spins" with the thrust so the FanMotor bookkeeping stays the same)
+	spinAssembly(ctx, comp, index, p + Vector3.new(0, 0, -0.95), Vector3.new(0.05, rn * 0.2, rn * 0.2), DARK_METAL, { transparency = 1 })
+	local _ = nac
+end
+
+-- Jump-jet nozzles (geometry.vtolNozzles): pairs of short swivelling pipes on the body
+-- sides. Each sits on a Motor6D "NozzleHinge" (Surface = "Nozzle") so the client swings
+-- it from pointing back to pointing down with the FlightModel's nozzle angle.
+local function buildVtolNozzles(ctx: Ctx)
+	local geo = ctx.cfg.geometry
+	local comp = nil
+	for _, e in ctx.cfg.engines do
+		if e.vectored then
+			comp = e.component
+			break
+		end
+	end
+	if not geo.vtolNozzles or not comp then
+		return
+	end
+	for _, nz in geo.vtolNozzles do
+		for _, sx in { -1, 1 } do
+			local c = Vector3.new(sx * nz.x, nz.y, nz.z)
+			local hp = hinge(ctx, comp, "Nozzle", c - Vector3.new(0.12, 0, 0), c + Vector3.new(0.12, 0, 0))
+			local len = nz.length or 0.7
+			local pipe = add(ctx, comp, "VtolNozzle", "cylinder", Vector3.new(len, nz.r * 2, nz.r * 2), CFrame.new(c + Vector3.new(0, 0, len / 2)) * ALONG_Z, DARK_METAL, { noWeld = true, material = Enum.Material.Metal })
+			weld(hp, pipe)
+			local inside = add(ctx, comp, "NozzleInside", "cylinder", Vector3.new(0.03, nz.r * 1.6, nz.r * 1.6), CFrame.new(c + Vector3.new(0, 0, len + 0.01)) * ALONG_Z, INTAKE_DARK, { noWeld = true })
+			weld(hp, inside)
+			local vane = add(ctx, comp, "NozzleVane", "block", Vector3.new(0.03, nz.r * 1.5, 0.25), CFrame.new(c + Vector3.new(0, 0, len - 0.1)), HOT_METAL, { noWeld = true, material = Enum.Material.Metal })
+			weld(hp, vane)
+		end
+	end
+end
+
 local function buildEngines(ctx: Ctx)
 	local geo = ctx.cfg.geometry
 	local liv = geo.livery
@@ -1352,14 +1463,21 @@ local function buildEngines(ctx: Ctx)
 			buildPiston(ctx, comp, i, p, eg, nac)
 		elseif kind == "jet" then
 			buildJet(ctx, comp, i, p, eg, nac)
+		elseif kind == "tiltrotor" then
+			buildTiltrotor(ctx, comp, i, p, eg, nac)
+		elseif kind == "rocket" then
+			buildRocket(ctx, comp, i, p, eg, nac)
 		else
 			buildTurbofan(ctx, comp, i, p, eg, nac)
 		end
 		-- afterburner flame behind the nozzle (hidden; the client fades it in with reheat)
-		if e.afterburner and kind == "turbofan" then
-			local L, R = eg.length, eg.radius
+		local buried = kind == "jet" or kind == "rocket"
+		if (e.afterburner or e.rocket) and (kind == "turbofan" or buried) then
+			-- (a buried fighter jet or rocket: the flame comes out of its nozzle, just behind pos)
+			local L = if buried then (eg.flameLength or 4.0) / 0.9 else eg.length
+			local R = if buried then (eg.nozzleRadius or 0.45) * (if (eg.chambers or 1) > 1 then 2.6 else 1.6) else eg.radius
 			local flameLen = L * 0.9
-			local z = p.Z + L * 0.42 + flameLen / 2
+			local z = (if buried then p.Z + 0.1 else p.Z + L * 0.42) + flameLen / 2
 			local outer = ellipsoid(ctx, comp, "AfterburnerFlame", CFrame.new(p.X, p.Y, z), Vector3.new(R * 0.5, R * 0.5, flameLen / 2), Color3.fromRGB(255, 140, 50), { material = Enum.Material.Neon, transparency = 1, noShadow = true, attrs = { AfterburnerIndex = i } })
 			ellipsoid(ctx, comp, "AfterburnerCore", CFrame.new(p.X, p.Y, z - flameLen * 0.2), Vector3.new(R * 0.3, R * 0.3, flameLen * 0.3), Color3.fromRGB(255, 230, 170), { material = Enum.Material.Neon, transparency = 1, noShadow = true, attrs = { AfterburnerIndex = i } })
 			local light = Instance.new("PointLight")
@@ -1776,6 +1894,7 @@ function AircraftBuilder.build(cfg: any, cf: CFrame): Model
 	buildWings(ctx)
 	buildTail(ctx)
 	buildEngines(ctx)
+	buildVtolNozzles(ctx)
 	buildGear(ctx)
 	buildFloats(ctx)
 	buildCockpit(ctx)

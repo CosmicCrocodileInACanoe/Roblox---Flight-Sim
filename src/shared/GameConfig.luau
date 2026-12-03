@@ -115,7 +115,7 @@ GameConfig.limits = {
 	-- Ground speed, m/s. Beyond this the server resets the aircraft. It has to clear the
 	-- Arrowstar's Mach 2+ dash (about 600 m/s high up) plus a strong tailwind; at 360 the
 	-- server used to reset it at about 700 kt, long before Mach 2.
-	maxSpeed = 900,
+	maxSpeed = 2000,
 	maxTeleportStudsPerSample = 1800,
 }
 

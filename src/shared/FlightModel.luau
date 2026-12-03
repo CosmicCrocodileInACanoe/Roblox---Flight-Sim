@@ -62,13 +62,14 @@ export type Controls = {
 	trim: number, -- -1..1
 	waterDrop: boolean, -- water bomber: tank doors open
 	authority: number?, -- Free assist mode: multiplies elevator and aileron travel (default 1)
+	nozzle: number?, -- VTOL (cfg.vtol): nozzle / rotor angle wanted, 0 = forward flight .. 1 = straight down
 }
 
 function FlightModel.newControls(): Controls
 	return {
 		pitch = 0, roll = 0, yaw = 0, throttle = 0, flaps = 1, gearDown = true,
 		brake = 0, parkingBrake = false, speedbrake = 0, reverse = false, trim = 0,
-		waterDrop = false,
+		waterDrop = false, nozzle = 0,
 	}
 end
 
@@ -101,8 +102,10 @@ function FlightModel.new(cfg: any, opts: any?)
 	-- water bomber tank (cfg.waterTank), kg on board
 	self.water = if cfg.waterTank then math.clamp(o.water or 0, 0, cfg.waterTank.capacity) else 0
 	self.engines = {}
+	self.thrusts = {} -- N per engine this step (after any cross-shaft sharing)
 	for i, e in cfg.engines do
 		self.engines[i] = Engine.new(e, o.enginesRunning == true)
+		self.thrusts[i] = 0
 	end
 	self.gears = Gear.derive(cfg.gear.units, cfg.mass, Units.G)
 	local gearDown = if o.gearDown == nil then true else o.gearDown
@@ -110,6 +113,8 @@ function FlightModel.new(cfg: any, opts: any?)
 	self.gearCommand = gearDown
 	self.flapPos = o.flaps or 1
 	self.speedbrakePos = 0
+	-- VTOL: where the thrust points, 0 = straight back (forward flight) .. 1 = straight down
+	self.nozzle = if cfg.vtol then clamp(o.nozzle or 0, 0, 1) else 0
 	self.elevator = 0
 	self.aileron = 0
 	self.rudder = 0
@@ -372,6 +377,13 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 	-- Speedbrake
 	local sbCmd = if fails.speedbrakeStuck then 1 else ctl.speedbrake
 	self.speedbrakePos += clamp(sbCmd - self.speedbrakePos, -dt, dt)
+	-- VTOL nozzles (or tilting rotors) swing over cfg.vtol.travelTime from end to end
+	local vt = cfg.vtol
+	if vt then
+		local rate = dt / (vt.travelTime or 3)
+		self.nozzle += clamp(clamp(ctl.nozzle or 0, 0, 1) - self.nozzle, -rate, rate)
+	end
+	r.nozzle = self.nozzle
 	-- Control surfaces (rate limited; jammed surfaces stay put)
 	local surfRate = math.rad(70) * dt * math.max(1, ctl.authority or 1)
 	local authority = clamp(ctl.authority or 1, 0.5, 2.5)
@@ -425,6 +437,7 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 	local throttle = if type(fails.throttleStuck) == "number" then fails.throttleStuck else ctl.throttle
 	local surge = fails.engineSurge
 	r.surging = false
+	local thrusts = self.thrusts
 	for i, e in self.engines do
 		local ecfg = cfg.engines[i]
 		local compState = Damage.state(dmg, ecfg.component)
@@ -461,7 +474,33 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 		end
 		fuelFlow += e.fuelFlow
 		totalThrust += thrust
+		thrusts[i] = thrust
+	end
+	-- A tiltrotor's two rotors are joined by a cross-shaft: if one engine stops, the
+	-- other drives both rotors at half power each, so the aircraft doesn't roll over.
+	if vt and vt.crossShaft then
+		local sum, n = 0, 0
+		for i, ecfg in cfg.engines do
+			if ecfg.vectored and Damage.isAttached(dmg, ecfg.component) then
+				sum += thrusts[i]
+				n += 1
+			end
+		end
+		for i, ecfg in cfg.engines do
+			if ecfg.vectored and Damage.isAttached(dmg, ecfg.component) then
+				thrusts[i] = sum / n
+			end
+		end
+	end
+	for i, ecfg in cfg.engines do
+		local thrust = thrusts[i]
 		local ax, ay, az = ecfg.axis[1], ecfg.axis[2], ecfg.axis[3]
+		if vt and ecfg.vectored then
+			-- swing the thrust line down about the body x axis (back -> down)
+			local th = self.nozzle * math.rad(vt.maxDeg or 90)
+			local c, sn = math.cos(th), math.sin(th)
+			ay, az = ay * c - az * sn, ay * sn + az * c
+		end
 		local tx, ty, tz = ax * thrust, ay * thrust, az * thrust
 		local px, py, pz = ecfg.pos[1], ecfg.pos[2], ecfg.pos[3]
 		fx += tx
@@ -476,6 +515,28 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 	end
 	self.fuel = math.max(0, self.fuel - fuelFlow * dt)
 	r.thrust = totalThrust
+
+	-- VTOL reaction controls: with the thrust pointed down there is no airflow over the
+	-- tail, so small jets at the nose, tail and wingtips (bleed air from the engine, or
+	-- the rotors tilting and changing pitch) turn the aircraft, and damp its rotation.
+	-- They fade in with the nozzles and need the engine running.
+	r.hoverControl = 0
+	if vt then
+		local power = 0
+		for i, e in self.engines do
+			if e.running and cfg.engines[i].vectored then
+				power = math.max(power, e.n1 / 100)
+			end
+		end
+		local k = power * clamp(self.nozzle * 2, 0, 1)
+		r.hoverControl = k
+		if k > 0 then
+			local rc, rd = vt.rcs, vt.rcsDamp
+			mx += k * (rc.pitch * clamp(ctl.pitch, -1, 1) - rd.pitch * wx)
+			mz += k * (-rc.roll * clamp(ctl.roll, -1, 1) - rd.roll * wz)
+			my += k * (-rc.yaw * clamp(ctl.yaw, -1, 1) - rd.yaw * wy)
+		end
+	end
 
 	-- Aerodynamic panels ------------------------------------------------------
 	local inducedFactor, liftBonus = 1, 1
@@ -846,6 +907,11 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 	r.lift, r.drag = totalLift, totalDrag
 	r.stall = maxSigma > 0.25
 	r.stallWarning = (not r.onGround) and wingAlphaMax > stallAlpha - math.rad(2.5)
+	-- hovering on its jets (slow, nozzles down) a VTOL's wing isn't holding it up, so a
+	-- "stall" means nothing: no warning
+	if vt and self.nozzle > 0.3 and tas < 45 then
+		r.stall, r.stallWarning = false, false
+	end
 	r.wingAlpha = if wingAlphaMax == -math.huge then 0 else wingAlphaMax
 	r.stallAlpha = stallAlpha
 	r.fuelFlow = fuelFlow

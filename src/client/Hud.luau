@@ -488,6 +488,12 @@ function Hud:update(t: any, destId: string?)
 
 	-- configuration
 	self.flaps.Text = if t.flapCmd ~= t.flapLabel then string.format("FLAPS %s > %s", t.flapLabel, t.flapCmd) else string.format("FLAPS %s", t.flapLabel)
+	if t.vtol then
+		-- VTOL: where the thrust points, and HOVER while the hover help is on
+		local now, want = math.floor(t.nozzleDeg + 0.5), math.floor(t.nozzleCmdDeg + 0.5)
+		local noz = if now ~= want then string.format("%s %d>%d", t.nozzleName, now, want) else string.format("%s %d", t.nozzleName, now)
+		self.flaps.Text ..= "  " .. noz .. (if t.hovering then " HOVER" else "")
+	end
 	local gearTxt, gearCol
 	if t.gearExt >= 0.999 then
 		gearTxt, gearCol = "GEAR DOWN", GREEN

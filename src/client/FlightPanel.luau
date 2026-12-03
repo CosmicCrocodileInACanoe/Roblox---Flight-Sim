@@ -313,6 +313,9 @@ function FlightPanel.new(input: any, callbacks: { [string]: () -> () })
 	tapButton("Autoland", withKey("AUTOLAND", "autoland"), "autoland", -248)
 	tapButton("RefillWater", withKey("REFILL WATER", "refillWater"), "refillWater", -300).Visible = false
 	tapButton("AutoScoop", withKey("AUTO REFILL AT SEA", "autoScoop"), "autoScoop", -352).Visible = false
+	-- VTOL only: swing the thrust down (hover) or forward (fly), one notch per tap
+	tapButton("NozzlesDown", withKey("HOVER: THRUST DOWN", "nozzlesDown"), "nozzlesDown", -300).Visible = false
+	tapButton("NozzlesUp", withKey("FLY: THRUST FORWARD", "nozzlesUp"), "nozzlesUp", -352).Visible = false
 	return self
 end
 
@@ -373,6 +376,15 @@ function FlightPanel:update(t: any)
 		b.RefillWater.Visible = t.waterTank ~= nil
 		b.AutoScoop.Visible = t.waterTank ~= nil
 		paint(b.AutoScoop, if ap and ap.mode == "scoop" then "AUTO REFILL ON\n(tap to stop)" else withKey("AUTO REFILL AT SEA", "autoScoop"), if ap and ap.mode == "scoop" then ON else OFF)
+	end
+	if b.NozzlesDown then
+		b.NozzlesDown.Visible = t.vtol == true
+		b.NozzlesUp.Visible = t.vtol == true
+		if t.vtol then
+			local deg = math.floor((t.nozzleCmdDeg or 0) + 0.5)
+			paint(b.NozzlesDown, string.format("HOVER: THRUST DOWN\n%d deg", deg), if t.hovering then ON else OFF)
+			paint(b.NozzlesUp, withKey("FLY: THRUST FORWARD", "nozzlesUp"), OFF)
+		end
 	end
 	if b.WaterDrop then
 		b.WaterDrop.Visible = t.waterTank ~= nil

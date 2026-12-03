@@ -1,0 +1,191 @@
+--!strict
+-- Crosswind X9: original, unbranded experimental fighter built to test a wing swept
+-- FORWARD instead of back: the wingtips sit ahead of the wing roots, which keeps the
+-- ailerons working at very high angles of attack. A slim body, one afterburning jet, a
+-- single fin and small tailplanes. Twitchy, very agile and a little unstable on purpose.
+-- Body axes: x = right wing, y = up, z = toward the tail (nose -z), origin at the CoM.
+
+local function req(name: string): any
+	if script then
+		return (require :: any)((script :: any).Parent[name])
+	end
+	return (require :: any)("./" .. name)
+end
+local Kit = req("Kit")
+local rad = math.rad
+
+local config = {
+	id = "crosswindx9",
+	displayName = "Crosswind X9",
+	class = "Forward-swept wing prototype",
+	description = "Experimental jet with its wings swept forward. Rolls and turns hard even at very slow speed and reaches about Mach 1.6.",
+	unlocked = true,
+	seats = 1,
+	difficulty = 4,
+	minRunwayM = 1400,
+	handling = "fighter",
+	soundProfile = "jet",
+	assist = { easyBankDeg = 60, easyPitchUpDeg = 30, easyPitchDownDeg = -20, easyPitchRateDeg = 14, easyRollLead = 0.3, aerobatic = true },
+	mass = 7800,
+	inertia = { roll = 8000, pitch = 55000, yaw = 60000 },
+	fuel = { capacity = 1800, initial = 1400 },
+	speeds = {
+		rotate = 135,
+		v2 = 150,
+		approach = 150,
+		vref = 140,
+		cruise = 330,
+		vmo = 700,
+		flapLimits = { 999, 250, 220 },
+		gearLimit = 250,
+	},
+	aero = {
+		wingSpan = 8.3,
+		wingArea = 30,
+		meanChord = 2.4,
+		panels = Kit.panels(
+			{ area = 30, x = 2.1, y = 0.1, z = 0.4, dihedralDeg = 0, aspect = 4, oswald = 0.8, clAlpha = 4.2, cl0 = 0.15, incidenceDeg = 1.5, stallDeg = 19, stallWidthDeg = 6, cd0 = 0.009, cm0 = 0, chord = 2.3 },
+			{ area = 6, pos = { 0, 0.1, 5.6 }, aspect = 3, clAlpha = 3.4, incidenceDeg = -1, chord = 1.4, downwash = 0.7 },
+			{ area = 5.5, pos = { 0, 1.8, 5 }, aspect = 1.4, clAlpha = 2.6, chord = 2.2 }
+		),
+		bodyDrag = { x = 14, y = 20, z = 0.35 },
+		bodyDragPos = { 0, 0, -0.5 },
+		gearDragArea = 0.45,
+		extraDamping = { roll = 1, pitch = 4, yaw = 4 },
+		elevator = { maxDeflection = rad(25), clPerRad = 2.8 },
+		aileron = { maxDeflection = rad(20), clPerRad = 0.55 },
+		rudder = { maxDeflection = rad(30), clPerRad = 1.3 },
+		trim = { maxDeflection = rad(10) },
+		flaps = {
+			labels = { "UP", "TAKEOFF", "LAND" },
+			deflectionDeg = { 0, 15, 45 },
+			dCl = { 0, 0.25, 0.55 },
+			dCd = { 0, 0.012, 0.045 },
+			dStallDeg = { 0, -1, -2 },
+			dCm = { 0, -0.01, -0.02 },
+			travelTime = 2,
+		},
+		speedbrake = { dCl = 0, dCd = 0.06 },
+		groundEffect = true,
+		waveDrag = { mcrit = 0.92, peak = 0.014 },
+	},
+	engines = {
+		{ name = "Engine", component = "Engine", pos = { 0, 0, 6.6 }, axis = { 0, 0, -1 }, maxThrust = 52000, idleN1 = 24, spoolUpTau = 1.2, spoolDownTau = 0.9, startTime = 6, reverseFraction = 0, lapseSpeed = 900, ramGain = 1.8, ramDensitySpan = 0.5, ramPeakMach = 1.6, afterburner = { above = 0.95, thrustMul = 1.4, fuelMul = 3 }, fuelFlowIdle = 0.07, fuelFlowMax = 1.2 },
+	},
+	gear = {
+		retractTime = 3,
+		units = {
+			Kit.gear("NoseGear", "NoseGear", { 0, -0.85, -4.6 }, { nose = true, strut = 0.95, wheel = 0.3, travel = 0.22, steerDeg = 40, leg = 0.1 }),
+			Kit.gear("LeftMainGear", "LeftMainGear", { -1.25, -0.7, 0.9 }, { strut = 1.05, wheel = 0.38, travel = 0.32, leg = 0.12 }),
+			Kit.gear("RightMainGear", "RightMainGear", { 1.25, -0.7, 0.9 }, { strut = 1.05, wheel = 0.38, travel = 0.32, leg = 0.12 }),
+		},
+		friction = { rolling = 0.02, brake = 0.55, lateral = 0.75 },
+	},
+	components = {
+		Fuselage = Kit.comp(nil, 0, 9, 34, { 0, -0.2, 0 }),
+		ForwardFuselage = Kit.comp("Fuselage", 700, 8, 28, { 0, -0.1, -5 }),
+		AftFuselage = Kit.comp("Fuselage", 600, 7, 26, { 0, 0, 4.6 }),
+		LeftWing = Kit.comp("Fuselage", 350, 7, 24, { -2.4, 0.1, 0.2 }),
+		RightWing = Kit.comp("Fuselage", 350, 7, 24, { 2.4, 0.1, 0.2 }),
+		Engine = Kit.comp("AftFuselage", 1500, 7, 24, { 0, 0, 5 }),
+		VerticalStab = Kit.comp("AftFuselage", 110, 6, 20, { 0, 1.8, 5 }),
+		HorizontalStab = Kit.comp("AftFuselage", 90, 6, 20, { 0, 0.1, 5.6 }),
+		NoseGear = Kit.comp("ForwardFuselage", 60, 6, 17, { 0, -1.5, -4.6 }, { gear = true }),
+		LeftMainGear = Kit.comp("Fuselage", 110, 6, 19, { -1.25, -1.4, 0.9 }, { gear = true }),
+		RightMainGear = Kit.comp("Fuselage", 110, 6, 19, { 1.25, -1.4, 0.9 }, { gear = true }),
+	},
+	gearLimits = { sinkDegrade = 4.2, sinkFail = 5.8, sinkDetach = 7.5, sideSpeedFail = 8 },
+	gLimit = 7.5,
+	hullPoints = {
+		{ 0, -0.8, -5, "ForwardFuselage" },
+		{ 0, -0.8, 0, "Fuselage" },
+		{ 0, -0.6, 4.2, "AftFuselage" },
+		{ 0, -0.45, 6.4, "Engine" },
+		{ -4.1, 0.1, -0.6, "LeftWing" },
+		{ 4.1, 0.1, -0.6, "RightWing" },
+		{ 0, -0.3, -7.8, "ForwardFuselage" },
+	},
+	cameras = {
+		cockpit = { 0, 0.78, -4.6 },
+		chaseDistance = 20,
+		chaseHeight = 4,
+	},
+	geometry = {
+		fuselage = {
+			radius = 0.72,
+			halfWidth = 0.7,
+			noseZ = -8.2,
+			cabinStartZ = -6,
+			forwardSplitZ = -3,
+			aftSplitZ = 2.6,
+			cabinEndZ = 3.6,
+			tailEndZ = 6.7,
+			tailUpsweep = 0,
+			noseDrop = 0,
+			tailTipFraction = 0.62,
+			windowRows = {  },
+			doors = {  },
+			windscreen = false,
+			apu = false,
+			bellyFairing = false,
+			stripe = false,
+			noseColor = { 250, 250, 250 },
+			pitot = 0.5,
+			canopy = { z0 = -5.8, z1 = -3, y = 0.55, halfWidth = 0.4, height = 0.55, frames = { 0.2 }, frameColor = { 40, 44, 50 }, pilots = { { 0, 0.78, -4.6 } } },
+			intakes = { { x = 0.72, y = 0, z0 = -3, z1 = 0.6, w = 0.45, h = 0.75 } },
+			spine = { z0 = -3, z1 = 5, y = 0.5, halfWidth = 0.3, height = 0.25 },
+		},
+		wing = {
+			mount = "mid",
+			rootLE = { 0.7, 0.1, -1 },
+			rootChord = 3.6,
+			tipChord = 1.3,
+			span = 3.45,
+			sweepDeg = -30,
+			dihedralDeg = 0,
+			rootThickness = 0.16,
+			tipThickness = 0.06,
+			aileronStart = 0.5,
+			flapEnd = 0.45,
+			controlChord = 0.24,
+			spoilers = false,
+			wingletHeight = 0,
+		},
+		engine = { kind = "jet", nozzleRadius = 0.45, flameLength = 4 },
+		hstab = {
+			rootLE = { 0.6, 0.1, 4.8 },
+			rootChord = 1.8,
+			tipChord = 0.8,
+			span = 1.6,
+			sweepDeg = 35,
+			dihedralDeg = 0,
+			thickness = 0.1,
+			controlChord = 0.45,
+		},
+		vstab = {
+			rootLE = { 0, 0.6, 3 },
+			rootChord = 2.8,
+			tipChord = 1.2,
+			height = 2.2,
+			sweepDeg = 45,
+			thickness = 0.12,
+			controlChord = 0.3,
+		},
+		cockpit = { style = "canopy", panel = "gauges", screens = 6, halfWidth = 0.4, panelDistance = 0.75, hud = true },
+		seat = { 0, 0.1, -4.45 },
+		livery = {
+			body = { 250, 250, 250 },
+			belly = { 240, 240, 244 },
+			stripe = { 30, 70, 190 },
+			accent = { 30, 70, 190 },
+			tail = { 30, 70, 190 },
+			hstab = { 250, 250, 250 },
+			wing = { 60, 64, 72 },
+			wingStripe = { 30, 70, 190 },
+			engine = { 90, 92, 98 },
+			code = "X-9",
+		},
+	},
+}
+
+return config

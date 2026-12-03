@@ -87,7 +87,9 @@ function FlightController.new(model: Model, options: any, spawnPoint: any, remot
 	raw.speedbrake = 0
 	raw.trim = 0
 	raw.pitch, raw.roll, raw.yaw = 0, 0, 0
+	raw.nozzle = 0
 	input.maxFlaps = #cfg.aero.flaps.labels
+	input.vtol = cfg.vtol ~= nil
 	if spawnPoint.kind == "approach" then
 		self.assist.autoTrim = 0.75
 	elseif spawnPoint.kind == "air" then
@@ -356,6 +358,21 @@ function FlightController:command(name: string)
 		else
 			self:engageAutoScoop()
 		end
+	elseif name == "nozzlesDown" or name == "nozzlesUp" then
+		local vt = self.cfg.vtol
+		if not vt then
+			self:say("Only VTOL aircraft (Hoverhawk V1, Heron TR) can swing their thrust down")
+			return
+		end
+		local deg = math.floor(self.input.raw.nozzle * (vt.maxDeg or 90) + 0.5)
+		local what = if vt.crossShaft then "Rotors" else "Nozzles"
+		if deg >= (vt.maxDeg or 90) then
+			self:say(string.format("%s down %d deg: hover. Throttle middle holds the height, above climbs, below descends", what, deg))
+		elseif deg <= 0 then
+			self:say(what .. " forward: flying like a plane. Keep your speed up")
+		else
+			self:say(string.format("%s %d deg", what, deg))
+		end
 	elseif name == "refillWater" then
 		local tank = self.cfg.waterTank
 		if not tank then
@@ -412,6 +429,10 @@ function FlightController:engageAutoland()
 	end
 	if not self.fm:enginesRunning() then
 		self:say("Autoland needs the engines running")
+		return
+	end
+	if self.fm.nozzle > 0.05 then
+		self:say("Autoland flies like a plane: swing the thrust forward first (" .. (Controls.firstKey("nozzlesUp") or "5") .. ")")
 		return
 	end
 	local pos = self.core.Position
@@ -504,6 +525,9 @@ function FlightController:stepAutopilot(cf: CFrame, vWorld: Vector3, raw: any, d
 	local p = cf.Position * MPS
 	local st = { x = p.X, y = p.Y, z = p.Z, vx = vWorld.X, vy = vWorld.Y, vz = vWorld.Z, heading = Units.headingFromXZ(look.X, look.Z) }
 	Autopilot.step(ap, self.ctl, st, self.env, self.fm, dt)
+	-- the autopilot flies a VTOL as a plane: thrust forward
+	self.ctl.nozzle = 0
+	raw.nozzle = 0
 	-- keep the pilot's levers in step so nothing jumps when the autopilot lets go
 	raw.throttle = self.ctl.throttle
 	raw.flaps = self.ctl.flaps
@@ -1080,6 +1104,14 @@ function FlightController:updateTelemetry(cf: CFrame, v: Vector3, r: any, raw: a
 	end
 	t.flapLabel = self.cfg.aero.flaps.labels[math.clamp(math.floor(fm.flapPos + 0.5), 1, #self.cfg.aero.flaps.labels)]
 	t.flapCmd = self.cfg.aero.flaps.labels[self.ctl.flaps]
+	local vt = self.cfg.vtol
+	t.vtol = vt ~= nil
+	if vt then
+		t.nozzleDeg = fm.nozzle * (vt.maxDeg or 90)
+		t.nozzleCmdDeg = (self.input.raw.nozzle or 0) * (vt.maxDeg or 90)
+		t.nozzleName = if vt.crossShaft then "ROTORS" else "NOZZLES"
+		t.hovering = Assist.hovering(fm)
+	end
 	t.flapPos = fm.flapPos
 	t.gearExt = fm.gearExtension
 	t.gearCmd = fm.gearCommand
@@ -1131,6 +1163,9 @@ function FlightController:updateVisuals(dt: number)
 			angle = fm.rudder
 		elseif kind == "Spoiler" then
 			angle = -math.rad(50) * fm.speedbrakePos
+		elseif kind == "Nozzle" then
+			-- VTOL nozzles / tiltrotor nacelles: back (or forward) -> down (or up)
+			angle = fm.nozzle * math.rad(cfg.vtol and cfg.vtol.maxDeg or 90)
 		end
 		m.Transform = CFrame.Angles(angle, 0, 0)
 	end

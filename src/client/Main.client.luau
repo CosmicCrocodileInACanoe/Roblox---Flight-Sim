@@ -131,6 +131,8 @@ local input = InputController.new({
 	autoland = command("autoland"),
 	refillWater = command("refillWater"),
 	autoScoop = command("autoScoop"),
+	nozzlesDown = command("nozzlesDown"),
+	nozzlesUp = command("nozzlesUp"),
 })
 
 flightPanel = FlightPanel.new(input, {})

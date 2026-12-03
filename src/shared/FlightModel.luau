@@ -69,7 +69,7 @@ function FlightModel.newControls(): Controls
 	return {
 		pitch = 0, roll = 0, yaw = 0, throttle = 0, flaps = 1, gearDown = true,
 		brake = 0, parkingBrake = false, speedbrake = 0, reverse = false, trim = 0,
-		waterDrop = false,
+		waterDrop = false, nozzle = 0,
 	}
 end
 

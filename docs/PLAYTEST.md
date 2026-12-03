@@ -255,8 +255,18 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     about 10 s police cars, then fire trucks, then ambulances drive in (not through the
     wreck), park round it facing it with red/blue/white lights flashing, and the fire trucks
     spray water onto it. In the chase view you see them drive in from the far side of
-    the wreck, not from behind the camera. A second player sees them too. Press Y: they
-    disappear.
+    the wreck, not from behind the camera. A second player sees them too. Wait five
+    minutes: they are all still there, lights flashing, and the fire trucks give the wreck
+    a short spray every 45 s or so. Press R (or Y): they disappear.
+    Evacuation, in the same crash: about 3 s after the call the exits open on both sides
+    (two doors and an over-wing exit each side on the Meridian), each with a dark doorway,
+    the door swung out and a yellow slide that grows out to the ground. People slide down
+    one after another, walk to the back of the ambulances and wait there, then get in
+    (4 per trip). A loaded ambulance drives off, the HUD says "Ambulance away to hospital
+    with N (X of 180 taken)", and it comes back about half a minute later for more. At the
+    end: "Everyone is out: all 180 taken to hospital." Check that nobody slides down into
+    the ground or floats in the air, and say if a slide ends up on the wrong side when the
+    wreck lies on its side or upside down. Try a Sprite crash too: one person climbs out.
 
 21. **Crash into the sea.** Dive the Meridian into the sea off Harbor City. Check: the wreck
     floats (it does not drop to the seabed at once), the HUD says SINKING with a countdown,
@@ -315,6 +325,16 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     - Repeat the dive several times without Fix all: old pieces go first and the server
       stays smooth (`GameConfig.debris` caps).
     - Press Y: holes, fragments and chunks are all gone.
+    - Look closely at the pieces from the 250 kt dive: wing pieces are torn triangular
+      skin with green/grey ribs and a spar showing between top and bottom skins, body
+      pieces are curved plates with a broken frame and stringers sticking out, and the
+      nose is curved plates, not a smooth blob. Nothing is a plain block or cylinder the
+      size of the original part. Bits of skin are scattered around the main pieces.
+    - Tear an outer wing off at about 200 kt (a tip into a hill): both the torn-off piece
+      and the stub left on the plane have a ragged edge, and the plane still flies the same
+      way as before this change with the stub (the new pieces carry no mass).
+    - Check the frame rate in the seconds after a full-speed dive in the Colossus 6 and
+      report it, with and without other players nearby.
 
 29. **Throttle at 0% (Arrowstar).** Pick the Arrowstar, Easy mode, and fly level at about
     250 kt. Pull the throttle to 0%: the HUD says THR 0%, the engines drop to idle and the
@@ -330,13 +350,13 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     (its wing is too wide for the gate stands). Damage it and check the damage list
     names its engines Engine 1 to Engine 6.
 
-31. **World regions.** In the menu, step through **Airport**: there are seven, and each
+31. **World regions.** In the menu, step through **Airport**: there are 22 (item 33 covers
+    the 15 newest), and each
     region airport shows its region in brackets with a description in the tip line. For
     each of Sunreach (desert), Edelweiss Valley (mountains), Coral Cay (tropical), Lumina
     Bay (mega-city hub) and Frostholm (Arctic), start on a runway and check:
-    - The land around the airport is there once the world finishes building (it's built
-      in the second stage, so for the first few seconds after a server starts the airport
-      may stand on its own in the sea).
+    - The land around the airport is there when the flight starts (each region is built
+      the first time someone picks it or flies near it; see item 33).
     - The ground looks right for the region: sand and red mesas, meadows and pines under
       snowy rock, white beaches with turquoise shallows and palms, green hills behind a
       tall skyline, snow and dark rock with icebergs in the fjord.
@@ -346,6 +366,86 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     - The minimap shows the region and its town.
     - Look for jitter on the ground at Sunreach and Frostholm, the two airports furthest
       from the world's centre (just over 40 km). Report any shaking.
+
+32. **More weather and hazards.** In the menu, step through **Weather**: 16 weathers,
+    then Random (changes) and Rotating (cycles). Start on a runway and check:
+    - Light rain, Heavy rain, Thunderstorm, Hurricane: rain streaks fall around you on the
+      ground and stream past in flight (at 250 kt too); the sky darkens. In the
+      Thunderstorm, bolts hit the ground near you every minute or so, and now and then
+      one hits the aircraft.
+    - Snow and Blizzard: flakes drift with the wind, the picture turns cold blue, and in
+      the Blizzard "Ice is building on the wings" shows within a few minutes of flying.
+    - Hailstorm: white stones fall and small dents appear; nothing falls off.
+    - Sandstorm: brown blowing sand, an orange tint, and below 1,500 m an engine
+      eventually loses power ("Sand in the ...").
+    - Thick fog: you can barely see the runway from the threshold.
+    - Climb above about 3,000 m in any of them: the rain or snow stops.
+    - Rotating: the HUD says "The weather is changing: ..." every 3 minutes and the change
+      blends in over about 30 s. The Events panel (J) shows "Rotating weather: ..., changes
+      in m:ss". Random does the same at 2-5 minute intervals with a random pick.
+    Then try the new buttons in the Events menu (J) in the Meridian 200 at a few thousand
+    feet: Wind shear (a dark rain shaft ahead; flying under it you balloon, then sink hard,
+    and WINDSHEAR shows), Hailstorm, Severe turbulence (strong shaking and bumps for 30 s),
+    Volcanic ash (fly into the brown cloud: the engines lose power, then flame out; leave
+    the cloud and relight with I), Dust storm and Waterspout (try it over the sea and over
+    land). Clear weather ends them all. Watch for frame-rate drops with heavy rain at
+    high speed, and note any Output errors from WeatherController or HazardController.
+
+33. **Fifteen more regions, built on demand.** In the menu, step through **Airport**: there
+    are now 22. Then:
+    - Pick a far one you haven't visited on this server (for example Whitepan Salt
+      Flats) and start on a runway. Check: a message says the region is being built, and
+      the flight starts a few seconds later with the land, airport, town and trees there.
+      Note how many seconds it took.
+    - From Harbor City, fly toward Calarocca (south across the sea, about 30 km).
+      Watch the horizon: the island should already be there by the time you can make it
+      out through the haze. Report if land pops in close up.
+    - At each new region you get to, check the ground looks right for its theme: red
+      canyons and buttes (Redstone), a port city skyline (Port Meridian), olive hills and a
+      big rock (Calarocca), green fields and cliffs (Emerald Isles), little islands round a
+      turquoise lagoon (Azure Atoll), pine forest and lakes (Loonwater), white ice with
+      black peaks (Polaris), giant peaks around a high valley field (Summit Shelf), green
+      limestone towers (Jadepeak), white salt ringed by brown mountains (Whitepan), golden
+      grass with acacias and a snowy mountain (Kalara), red earth and a big red rock
+      (Redheart), jungle and muddy channels (Verdant Delta), black lava and a steaming
+      volcano (Emberfell), and wheat fields with silos (Goldfield).
+    - Take off and land on both ends at Summit Shelf (high and walled in) and Calarocca
+      (the rock beside the runway): the approaches should clear the terrain.
+    - Look for jitter at the far ring (Kalara, Whitepan, Jadepeak and Redheart, 75 to 85 km
+      out). Report any shaking, and compare it with Sunreach.
+    - Press F9 and check the server log has one "[World] built ..." line per region you
+      visited, and none for regions nobody went near.
+
+34. **Fifteen more aircraft.** Step through the aircraft in the menu: there are 35. For
+    each new one (Sunglider, Wren 172, Redline, Hoverhawk V1, Starlance F4, Gyrfalcon F2,
+    Stormcrest I25, Wraith S5, Heron TR, Nightstreak R3, Whitecrest XB, Comet XR, Crosswind
+    X9, Hushdart X, Sonicjet 55) spawn on a runway and check it looks right (wheels on the
+    ground, nothing floating or poking through, propellers and fans spinning, control surfaces
+    moving), then take off, fly a circuit and land. Things to look at in particular:
+    - Sunglider: the 72 m wing does not clip the runway edge lights badly or fall through
+      the ground; it flies at about 60 kt and gusts rock it but don't flip it.
+    - Crosswind X9: the wings sweep forward (tips ahead of the roots).
+    - Hushdart X: the engine sits on top of the body; the long nose blocks the view ahead
+      in the cockpit camera (that's intended).
+    - Comet XR: the four rocket bells glow and the flame grows with the throttle; full
+      throttle burns the fuel in a few minutes.
+    - Whitecrest XB: six exhaust flames at full throttle.
+
+35. **VTOL (Hoverhawk V1 and Heron TR).** On a runway, start the engines, press 5 three
+    times: the nozzles (Hoverhawk) or the rotors (Heron) swing down and the HUD shows
+    `NOZZLES 90` or `ROTORS 90` and `HOVER`. Push the throttle above the middle: it lifts
+    straight up. Lever in the middle: it holds height with no drift. Stick forward: it
+    creeps forward and stops when you let go. A/D or Q/E turn it on the spot. Lever below
+    the middle: it comes down gently and settles on its wheels. Then fly away: climb to
+    about 100 ft, press 4 (two thirds), let it speed up past 100 kt, press 4 again, gear up,
+    press 4 a last time: it flies like a normal plane. Slow down and press 5 in steps to
+    come back to a hover. The on-screen buttons (U) show HOVER THRUST DOWN / UP for these
+    two. In any other aircraft, 4 and 5 just show a message.
+
+36. **Top speeds.** Nightstreak R3: climb to about 11 km, full throttle: it passes Mach 3.
+    Comet XR the same. The server must not reset either of them for "impossible speed".
+    At full throttle right down low (1,000 ft) they stay below about Mach 1.5 and stay
+    steady. Watch the frame rate and that the ground streams in fast enough at Mach 3.
 
 ## C. Report back
 

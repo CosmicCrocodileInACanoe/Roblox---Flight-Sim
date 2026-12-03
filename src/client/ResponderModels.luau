@@ -1,6 +1,7 @@
 --!strict
 -- Simple, original block models for the emergency services (client only, visual only):
--- fire truck, ambulance, police car, rescue boat, ferry, helicopter and life raft.
+-- fire truck, ambulance, police car, rescue boat, ferry, helicopter and life raft, plus
+-- the passengers and the open emergency exits of an evacuation.
 --
 -- Every model has an anchored, invisible Root at road/water level (helicopter: at the
 -- cabin), facing -Z like any Roblox CFrame. All other parts are unanchored, massless,
@@ -236,6 +237,57 @@ function ResponderModels.helicopter(): (Model, BasePart)
 	part(m, root, Vector3.new(1.4, 0.25, 40), at(0, 5.8, 0), DARK, Enum.Material.Metal, nil, hub)
 	part(m, root, Vector3.new(40, 0.25, 1.4), at(0, 5.8, 0), DARK, Enum.Material.Metal, nil, hub)
 	return m, hub
+end
+
+-- A passenger on foot (about 1.75 m), root at the feet, facing -Z. `look` (0..1)
+-- picks the clothes and skin; `limp` bends the body forward a little (someone hurt).
+local PERSON_SKIN = {
+	Color3.fromRGB(255, 220, 190), Color3.fromRGB(234, 192, 158), Color3.fromRGB(198, 144, 104),
+	Color3.fromRGB(150, 100, 70), Color3.fromRGB(105, 70, 50),
+}
+local PERSON_TOP = {
+	Color3.fromRGB(200, 60, 55), Color3.fromRGB(52, 96, 170), Color3.fromRGB(235, 235, 230),
+	Color3.fromRGB(60, 140, 90), Color3.fromRGB(240, 190, 60), Color3.fromRGB(40, 40, 46),
+	Color3.fromRGB(150, 90, 160),
+}
+local PERSON_LEGS = { Color3.fromRGB(40, 52, 84), Color3.fromRGB(30, 30, 34), Color3.fromRGB(110, 100, 86) }
+function ResponderModels.person(look: number): Model
+	local m, root = newRoot("Passenger")
+	local function pick(list: { Color3 }, k: number): Color3
+		return list[1 + math.floor(((look * k) % 1) * #list) % #list]
+	end
+	local skin, top, legs = pick(PERSON_SKIN, 7.31), pick(PERSON_TOP, 13.7), pick(PERSON_LEGS, 5.3)
+	for _, side in { -1, 1 } do
+		part(m, root, Vector3.new(0.6, 3.0, 0.65), at(side * 0.42, 1.5, 0), legs)
+		part(m, root, Vector3.new(0.45, 2.2, 0.5), at(side * 1.0, 3.95, 0), if (look * 17.9) % 1 < 0.5 then skin else top)
+	end
+	part(m, root, Vector3.new(1.55, 2.35, 0.8), at(0, 4.2, 0), top)
+	part(m, root, Vector3.new(0.95, 1.0, 0.95), at(0, 5.9, 0), skin, Enum.Material.SmoothPlastic, "ball")
+	return m
+end
+
+-- An open emergency exit: the dark doorway, the door swung out, and the yellow slide.
+-- Root at the sill, facing out of the aircraft (-Z); the slide is added separately.
+function ResponderModels.exitDoor(): Model
+	local m, root = newRoot("EmergencyExit")
+	part(m, root, Vector3.new(3.4, 6.4, 0.3), at(0, 3.2, 0.2), DARK)
+	part(m, root, Vector3.new(0.3, 6.2, 3.2), at(-1.9, 3.2, -1.6), WHITE, Enum.Material.SmoothPlastic)
+	return m
+end
+
+function ResponderModels.slide(width: number, height: number, length: number): BasePart
+	local p = Instance.new("WedgePart")
+	p.Name = "EvacSlide"
+	p.Size = Vector3.new(width, math.max(0.2, height), math.max(0.5, length))
+	p.Color = YELLOW
+	p.Material = Enum.Material.Fabric
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	return p
 end
 
 -- An orange life raft with a canopy and a few people in it (root at the waterline).

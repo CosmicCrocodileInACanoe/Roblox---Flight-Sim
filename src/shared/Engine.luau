@@ -136,18 +136,25 @@ function Engine.update(e: EngineState, throttle: number, reverseCmd: boolean, re
 	local frac = 0
 	if e.running then
 		frac = Engine.thrustFraction(e.n1, idle)
+		-- a rocket throttles deep: little push in the middle of the lever, all of it at the top
+		if cfg.rocket then
+			frac = frac ^ 2.4
+		end
 	end
 	-- Thrust lapse with density and speed (high-bypass turbofan approximation).
 	-- (propellers lose thrust with speed faster: cfg.lapseSpeed ~300 m/s instead of 600)
 	-- cfg.ramGain: a supersonic intake adds ram pressure that builds from about Mach 0.6,
 	-- so a Mach 2 jet gets stronger as it speeds up (changes nothing at low speed).
 	-- Past about Mach 2 the intakes run out of margin and the gain falls away fast.
+	-- cfg.ramPeakMach (default 2): where the intakes run out of margin. A Mach 3 jet's
+	-- intakes keep giving more thrust up to Mach 3.
 	local speedFactor = math.max(0.45, 1 - airspeed / (cfg.lapseSpeed or 600))
 	if cfg.ramGain then
 		local m = mach or airspeed / 340
-		local ram = cfg.ramGain * math.max(0, math.min(m, 2) - 0.6) ^ 2
-		if m > 2 then
-			ram *= math.max(0, 1 - (m - 2) * 6)
+		local peakM = cfg.ramPeakMach or 2
+		local ram = cfg.ramGain * math.max(0, math.min(m, peakM) - 0.6) ^ 2
+		if m > peakM then
+			ram *= math.max(0, 1 - (m - peakM) * 6)
 		end
 		-- cfg.ramDensitySpan: how far the air must thin (1 - rho/rho0) before the intakes
 		-- give their full gain. The default 0.7 needs cruise altitude; a small span lets
@@ -156,6 +163,11 @@ function Engine.update(e: EngineState, throttle: number, reverseCmd: boolean, re
 		speedFactor += ram
 	end
 	local lapse = densityRatio ^ 0.75 * speedFactor
+	-- A rocket carries its own oxygen: the same push at any height and any speed (a
+	-- little more in thin air, where the nozzle expands better).
+	if cfg.rocket then
+		lapse = 1 + 0.15 * (1 - densityRatio)
+	end
 	local thrust = cfg.maxThrust * frac * lapse
 	-- Afterburner (reheat): lights with the throttle past `above`, multiplies thrust and
 	-- burns fuel several times faster. Takes about half a second to light and go out.
@@ -167,6 +179,10 @@ function Engine.update(e: EngineState, throttle: number, reverseCmd: boolean, re
 	e.afterburner += math.clamp(abTarget - e.afterburner, -dt * 2, dt * 2)
 	if ab then
 		thrust *= 1 + (ab.thrustMul - 1) * e.afterburner
+	end
+	-- a rocket's flame (and roar) follows its thrust; the client shows it as reheat
+	if cfg.rocket then
+		e.afterburner = if e.running then math.clamp((e.n1 - idle) / (100 - idle), 0, 1) else 0
 	end
 	if e.reverser > 0 then
 		thrust = thrust * (1 - e.reverser) - thrust * e.reverser * cfg.reverseFraction

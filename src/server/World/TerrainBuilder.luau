@@ -54,6 +54,33 @@ local SUBTROPIC = { Color3.fromRGB(66, 108, 56), Color3.fromRGB(74, 116, 60), Co
 local TUNDRA = Color3.fromRGB(128, 126, 100)
 local ARCTIC_ROCK = Color3.fromRGB(64, 66, 72)
 local SNOWFIELD = Color3.fromRGB(240, 244, 250)
+-- The outer ring of regions.
+local CANYON_TOP = { Color3.fromRGB(190, 112, 70), Color3.fromRGB(176, 100, 62), Color3.fromRGB(198, 124, 78) }
+local CANYON_WALL = { Color3.fromRGB(166, 76, 46), Color3.fromRGB(150, 66, 40), Color3.fromRGB(184, 92, 56), Color3.fromRGB(206, 146, 96) }
+local CANYON_FLOOR = Color3.fromRGB(120, 112, 70) -- cottonwoods and scrub along the river
+local OLIVE_HILL = { Color3.fromRGB(122, 124, 72), Color3.fromRGB(134, 128, 80), Color3.fromRGB(110, 116, 66) }
+local DRY_GRASS = Color3.fromRGB(176, 158, 104)
+local LIMESTONE = Color3.fromRGB(206, 200, 184)
+local TAIGA = { Color3.fromRGB(40, 66, 46), Color3.fromRGB(34, 58, 42), Color3.fromRGB(48, 74, 50) }
+local BOG = Color3.fromRGB(110, 112, 74)
+local PADDY = { Color3.fromRGB(120, 162, 76), Color3.fromRGB(104, 150, 70), Color3.fromRGB(138, 170, 84) }
+local KARST_GREEN = { Color3.fromRGB(56, 104, 56), Color3.fromRGB(48, 94, 52) }
+local KARST_ROCK = Color3.fromRGB(168, 166, 152)
+local SALT = Color3.fromRGB(244, 244, 238)
+local SALT_CRUST = Color3.fromRGB(226, 224, 214)
+local BARE_MOUNTAIN = { Color3.fromRGB(150, 120, 100), Color3.fromRGB(124, 104, 92), Color3.fromRGB(170, 140, 112) }
+local SAVANNA = { Color3.fromRGB(196, 170, 98), Color3.fromRGB(184, 158, 88), Color3.fromRGB(170, 152, 86) }
+local GRANITE = Color3.fromRGB(150, 140, 128)
+local RED_EARTH = { Color3.fromRGB(184, 88, 46), Color3.fromRGB(196, 100, 54), Color3.fromRGB(170, 80, 44) }
+local SPINIFEX = Color3.fromRGB(170, 150, 88)
+local MONOLITH = Color3.fromRGB(176, 78, 42)
+local MUD = Color3.fromRGB(122, 102, 72)
+local RAINFOREST = { Color3.fromRGB(34, 92, 40), Color3.fromRGB(42, 104, 44), Color3.fromRGB(30, 84, 38) }
+local BLACK_SAND = Color3.fromRGB(52, 50, 50)
+local LAVA_FIELD = { Color3.fromRGB(62, 60, 60), Color3.fromRGB(74, 70, 68), Color3.fromRGB(54, 52, 54) }
+local MOSS = { Color3.fromRGB(102, 128, 70), Color3.fromRGB(116, 138, 76) }
+local ASH = Color3.fromRGB(92, 86, 84)
+local WHEAT = { Color3.fromRGB(214, 182, 104), Color3.fromRGB(200, 168, 92), Color3.fromRGB(176, 164, 96), Color3.fromRGB(132, 142, 76) }
 
 -- Deterministic +-amount brightness wobble with a touch of warm/cool shift.
 local function jitter(c: Color3, x: number, z: number, amount: number): Color3
@@ -166,6 +193,117 @@ local function pickThemed(theme: string, h: number, slope: number, x: number, z:
 			return jitter(GLACIER_BLUE, x, z, 0.03), Enum.Material.Glacier
 		end
 		return jitter(SNOWFIELD, x, z, 0.02), Enum.Material.Snow
+	elseif theme == "canyon" then
+		if h < 6 then
+			return jitter(WET_SAND, x, z, 0.05), Enum.Material.Sand
+		end
+		if slope > 0.4 then
+			-- banded canyon walls and butte sides
+			local band = 1 + math.floor((h / 90) % #CANYON_WALL)
+			return jitter(CANYON_WALL[band], x, z, 0.04), if slope > 0.7 then Enum.Material.Sandstone else Enum.Material.Rock
+		end
+		if h < 160 then
+			return jitter(CANYON_FLOOR, x, z, 0.06), Enum.Material.Ground
+		end
+		return jitter(pick(CANYON_TOP, x / 1200, z / 1200, 11), x, z, 0.05), Enum.Material.Sandstone
+	elseif theme == "mediterranean" then
+		if h < 6 then
+			return jitter(SAND, x, z, 0.04), Enum.Material.Sand
+		end
+		if slope > 0.5 or h > 900 then
+			return jitter(LIMESTONE, x, z, 0.04), Enum.Material.Limestone
+		end
+		if WorldGen.fbm(x / 3000, z / 3000, 2, 29) > 0.2 then
+			return jitter(DRY_GRASS, x, z, 0.06), Enum.Material.Ground
+		end
+		return jitter(pick(OLIVE_HILL, x / 900, z / 900, 45), x, z, 0.06), Enum.Material.Grass
+	elseif theme == "taiga" then
+		if h < 6 then
+			return jitter(WET_SAND, x, z, 0.05), Enum.Material.Pebble
+		end
+		if slope > 0.5 then
+			return jitter(ROCK, x, z, 0.06), Enum.Material.Rock
+		end
+		if h < 30 and slope < 0.1 then
+			return jitter(BOG, x, z, 0.06), Enum.Material.Mud
+		end
+		return jitter(pick(TAIGA, x / 800, z / 800, 45), x, z, 0.07), Enum.Material.Grass
+	elseif theme == "karst" then
+		if h < 6 then
+			return jitter(MUD, x, z, 0.05), Enum.Material.Mud
+		end
+		if slope > 0.9 then
+			return jitter(KARST_ROCK, x, z, 0.06), Enum.Material.Limestone
+		end
+		if slope > 0.25 or h > 200 then
+			return jitter(pick(KARST_GREEN, x / 700, z / 700, 45), x, z, 0.07), Enum.Material.Grass
+		end
+		-- flat valley floor: a patchwork of paddies
+		return jitter(pick(PADDY, x / 1500, z / 1500, 17), x, z, 0.05), Enum.Material.Grass
+	elseif theme == "saltflat" then
+		if h < 6 then
+			return jitter(WET_SAND, x, z, 0.05), Enum.Material.Pebble
+		end
+		if slope < 0.03 and h > 900 then
+			return jitter(if WorldGen.rand(x / 1500, z / 1500, 13) > 0.5 then SALT else SALT_CRUST, x, z, 0.01), Enum.Material.Salt
+		end
+		if h > 3200 then
+			return jitter(SNOW, x, z, 0.02), Enum.Material.Snow
+		end
+		return jitter(pick(BARE_MOUNTAIN, x / 900, z / 900, 45), x, z, 0.06), if slope > 0.6 then Enum.Material.Rock else Enum.Material.Ground
+	elseif theme == "savanna" then
+		if h < 6 then
+			return jitter(SAND, x, z, 0.05), Enum.Material.Sand
+		end
+		if h > 2700 + WorldGen.rand(x / 900, z / 900, 7) * 300 then
+			return jitter(SNOW, x, z, 0.02), Enum.Material.Snow
+		end
+		if h > 1400 then
+			return jitter(ROCK:Lerp(ROCK_DARK, WorldGen.rand(x, z, 3)), x, z, 0.06), Enum.Material.Basalt
+		end
+		if h > 700 then
+			return jitter(pick(CONIFER, x / 900, z / 900, 45):Lerp(SUBTROPIC[1], 0.5), x, z, 0.06), Enum.Material.Grass -- montane forest
+		end
+		if slope > 0.35 then
+			return jitter(GRANITE, x, z, 0.06), Enum.Material.Granite
+		end
+		return jitter(pick(SAVANNA, x / 1300, z / 1300, 11), x, z, 0.06), Enum.Material.Grass
+	elseif theme == "outback" then
+		if h < 6 then
+			return jitter(SAND, x, z, 0.05), Enum.Material.Sand
+		end
+		if slope > 0.45 or h > 260 then
+			return jitter(MONOLITH, x, z, 0.04), Enum.Material.Sandstone
+		end
+		if WorldGen.fbm(x / 2500, z / 2500, 2, 31) > 0.15 then
+			return jitter(SPINIFEX, x, z, 0.06), Enum.Material.Grass
+		end
+		return jitter(pick(RED_EARTH, x / 1100, z / 1100, 11), x, z, 0.05), Enum.Material.Ground
+	elseif theme == "jungle" then
+		if h < 6 then
+			return jitter(MUD, x, z, 0.05), Enum.Material.Mud
+		end
+		if slope > 0.75 then
+			return jitter(ROCK_DARK, x, z, 0.06), Enum.Material.Rock
+		end
+		return jitter(pick(RAINFOREST, x / 700, z / 700, 45), x, z, 0.08), Enum.Material.Grass
+	elseif theme == "volcanic" then
+		if h < 6 then
+			return jitter(BLACK_SAND, x, z, 0.04), Enum.Material.Sand
+		end
+		if h > 1800 or slope > 0.5 then
+			return jitter(if h > 2300 then ASH else LAVA_ROCK, x, z, 0.06), Enum.Material.Basalt
+		end
+		if WorldGen.fbm(x / 3500, z / 3500, 2, 33) > 0.05 then
+			return jitter(pick(LAVA_FIELD, x / 900, z / 900, 45), x, z, 0.05), Enum.Material.Basalt
+		end
+		return jitter(pick(MOSS, x / 1000, z / 1000, 11), x, z, 0.06), Enum.Material.Grass
+	elseif theme == "prairie" then
+		if h < 6 then
+			return jitter(SAND, x, z, 0.05), Enum.Material.Sand
+		end
+		-- square fields of wheat, stubble and the odd green pasture
+		return jitter(pick(WHEAT, x / 1500, z / 1500, 17), x, z, 0.03), Enum.Material.Grass
 	end
 	return pickColor(h, slope, x, z)
 end
@@ -264,13 +402,25 @@ local function buildFine(folder: Instance): number
 	return buildFineGrid(folder, WorldGen.INNER, g, nx, nz, nil)
 end
 
--- Every world region's landmass (fine grid, themed palette).
-local function buildRegions(folder: Instance): number
+-- One world region's landmass (fine grid, themed palette), in its own folder under
+-- the terrain so the server can build each region when someone first heads there.
+function TerrainBuilder.buildRegion(parent: Instance, r: any): number
+	local terrain = parent:FindFirstChild("Terrain") or Instance.new("Folder")
+	terrain.Name = "Terrain"
+	terrain.Parent = parent
+	local folder = Instance.new("Folder")
+	folder.Name = "Region_" .. r.id
+	folder.Parent = terrain
+	local g, nx, nz = WorldGen.regionGrid(r)
+	return buildFineGrid(folder, r.rect, g, nx, nz, r.theme)
+end
+
+-- Every world region's landmass (the dev world build; the game builds them on demand).
+local function buildRegions(parent: Instance): number
 	local count = 0
 	for _, r in Regions.list do
 		if r.rect then
-			local g, nx, nz = WorldGen.regionGrid(r)
-			count += buildFineGrid(folder, r.rect, g, nx, nz, r.theme)
+			count += TerrainBuilder.buildRegion(parent, r)
 		end
 	end
 	return count
@@ -323,7 +473,7 @@ end
 -- water contact comes from WorldGen.meshHeight in the flight model.
 local SEA_TILE = 2048
 local SEA_SCALE = 40 -- each tile shows as about 82 x 82 km
-local SEA_TILES = 7 -- 7 x 7 tiles: about 570 km across, past every world region
+local SEA_TILES = 9 -- 9 x 9 tiles: about 735 km across, well past the outer ring of regions
 local function buildSea(folder: Instance): number
 	local span = SEA_TILE * SEA_SCALE
 	local count = 0
@@ -353,6 +503,7 @@ end
 
 -- Two stages so players can fly sooner: the detailed land around the airports and
 -- cities first, then the far ring and the open sea (built while people already fly).
+-- World regions come later still, each one when a player first heads its way.
 function TerrainBuilder.buildNear(parent: Instance): number
 	local folder = parent:FindFirstChild("Terrain") or Instance.new("Folder")
 	folder.Name = "Terrain"
@@ -364,9 +515,8 @@ function TerrainBuilder.buildFar(parent: Instance): number
 	local folder = parent:FindFirstChild("Terrain") or Instance.new("Folder")
 	folder.Name = "Terrain"
 	folder.Parent = parent
-	-- world regions first: someone may already be parked at one of their airports
-	local count = buildRegions(folder)
-	count += buildCoarse(folder)
+	-- (world regions are built on demand by RegionService)
+	local count = buildCoarse(folder)
 	local sea = Instance.new("Folder")
 	sea.Name = "Sea"
 	sea.Parent = parent
@@ -374,8 +524,9 @@ function TerrainBuilder.buildFar(parent: Instance): number
 	return count
 end
 
+-- The whole world at once, regions included (dev tools and tests).
 function TerrainBuilder.build(parent: Instance): number
-	return TerrainBuilder.buildNear(parent) + TerrainBuilder.buildFar(parent)
+	return TerrainBuilder.buildNear(parent) + TerrainBuilder.buildFar(parent) + buildRegions(parent)
 end
 
 return TerrainBuilder

@@ -31,11 +31,26 @@ Registry.types = {
 	celestia800 = req("Celestia800"),
 	colossus6 = req("Colossus6"),
 	rainmaker = req("Rainmaker"),
+	hoverhawk = req("Hoverhawk"),
+	herontr = req("HeronTR"),
+	wren172 = req("Wren172"),
+	starlancef4 = req("StarlanceF4"),
+	gyrfalconf2 = req("GyrfalconF2"),
+	stormcresti25 = req("StormcrestI25"),
+	wraiths5 = req("WraithS5"),
+	nightstreakr3 = req("NightstreakR3"),
+	whitecrestxb = req("WhitecrestXB"),
+	cometxr = req("CometXR"),
+	crosswindx9 = req("CrosswindX9"),
+	hushdartx = req("HushdartX"),
+	sonicjet55 = req("Sonicjet55"),
+	sunglider = req("Sunglider"),
+	redline = req("Redline"),
 	-- Stunts-mode placeholder; not in `order`, so the airliner fleet checks skip it.
 }
 
 -- Smallest to largest; the menu shows them in this order.
-Registry.order = { "bumble", "meadowlark4", "sprite", "ridgehopper", "puffin", "breezetwin", "silverline8", "swiftletj3", "vectorx1", "nightjart2", "kestrel72", "rainmaker", "skylark90", "meridian200", "hauler4", "horizon350", "atlas400", "arrowstar", "celestia800", "colossus6" }
+Registry.order = { "bumble", "sunglider", "meadowlark4", "wren172", "sprite", "ridgehopper", "redline", "puffin", "breezetwin", "silverline8", "swiftletj3", "vectorx1", "hoverhawk", "nightjart2", "starlancef4", "gyrfalconf2", "stormcresti25", "wraiths5", "kestrel72", "herontr", "rainmaker", "skylark90", "meridian200", "hauler4", "horizon350", "atlas400", "arrowstar", "nightstreakr3", "whitecrestxb", "cometxr", "crosswindx9", "hushdartx", "sonicjet55", "celestia800", "colossus6" }
 
 Registry.planned = {}
 

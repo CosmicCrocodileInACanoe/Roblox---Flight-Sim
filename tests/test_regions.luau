@@ -7,6 +7,8 @@ local WorldGen = require("../src/shared/WorldGen")
 local MapMath = require("../src/shared/MapMath")
 local Selection = require("../src/shared/Selection")
 local Units = require("../src/shared/Units")
+local RegionStream = require("../src/shared/RegionStream")
+local Crowd = require("../src/shared/Crowd")
 
 local function overlaps(a, b)
 	return a.minX < b.maxX and b.minX < a.maxX and a.minZ < b.maxZ and b.minZ < a.maxZ
@@ -17,16 +19,23 @@ local function inside(r, x, z)
 end
 
 return { name = "World regions", run = function(T)
-	T.test("five themed world regions besides the home coast", function()
+	T.test("twenty themed world regions besides the home coast", function()
 		local themes = {}
 		for _, r in Regions.list do
 			themes[r.theme] = true
 			T.check(#r.airports >= 1, r.id .. " has an airport")
 			T.check(r.name ~= "" and r.blurb ~= "", r.id .. " has a name and description")
 		end
-		for _, t in { "temperate", "desert", "alpine", "tropical", "metro", "arctic" } do
+		for _, t in { "temperate", "desert", "alpine", "tropical", "metro", "arctic", "canyon", "mediterranean", "taiga", "karst", "saltflat", "savanna", "outback", "jungle", "volcanic", "prairie" } do
 			T.check(themes[t], "missing theme " .. t)
 		end
+		local n = 0
+		for _, r in Regions.list do
+			if r.rect then
+				n += 1
+			end
+		end
+		T.check(n == 20, "20 regions away from home, got " .. n)
 	end)
 
 	T.test("every airport belongs to exactly one region, and region airports sit inside it", function()
@@ -140,7 +149,7 @@ return { name = "World regions", run = function(T)
 					end
 				end
 				local areaKm2 = landCells * (750 * Units.METERS_PER_STUD / 1000) ^ 2
-				T.check(areaKm2 > 25, string.format("%s: only %.0f km2 of land", r.id, areaKm2))
+				T.check(areaKm2 > (r.minLandKm2 or 25), string.format("%s: only %.0f km2 of land", r.id, areaKm2))
 				if r.theme == "alpine" then
 					T.check(peak > 4000, "the Alps need snowy peaks, top " .. peak)
 				elseif r.theme == "arctic" then
@@ -186,9 +195,21 @@ return { name = "World regions", run = function(T)
 					T.check(km > 15, string.format("%s-%s only %.0f km apart", a, b, km))
 				end
 			end
-			-- keep every airport well inside Roblox's comfortable coordinate range
-			local l = Airports.layout(a)
-			T.check(math.sqrt(l.cx ^ 2 + l.cz ^ 2) < 180000, a .. " is too far from the origin")
+		end
+	end)
+
+	T.test("every region stays in the same float precision band as the first five", function()
+		-- Roblox positions are float32. Below 2^18 = 262,144 studs on an axis the step is
+		-- 1/64 stud (under 5 mm), the same as at Sunreach's far edge, so the outer ring
+		-- of regions jitters no more than the first five did.
+		local LIMIT = 258000
+		for _, r in Regions.list do
+			local rr = r.rect
+			if rr then
+				for _, v in { rr.minX, rr.maxX, rr.minZ, rr.maxZ } do
+					T.check(math.abs(v) <= LIMIT, r.id .. " reaches past the precision band")
+				end
+			end
 		end
 	end)
 
@@ -221,6 +242,58 @@ return { name = "World regions", run = function(T)
 		for _, id in { "SUN", "LUM" } do
 			T.check(Airports.list[id].runway.widthM >= 60, id .. " is a wide-body hub")
 		end
+	end)
+
+	T.test("regions are built on demand, well before you can reach their land", function()
+		-- at Harbor City only the nearby Coral Islands are wanted, not all twenty
+		local hbr = Airports.layout("HBR")
+		local near = RegionStream.toBuild(hbr.cx, hbr.cz)
+		T.check(#near <= 2, "HBR wants " .. #near .. " regions")
+		for _, r in Regions.list do
+			if r.rect then
+				-- standing at its own airport always asks for it
+				local l = Airports.layout(r.airports[1])
+				T.check(table.find(RegionStream.toBuild(l.cx, l.cz), r.id) ~= nil, r.id .. " not built at its own airport")
+				-- its land starts at least 21 km after the build starts (it fades out inside
+				-- the rectangle, which is where the build radius is measured from)
+				local closest = math.huge
+				for x = r.rect.minX, r.rect.maxX, 750 do
+					for z = r.rect.minZ, r.rect.maxZ, 750 do
+						if WorldGen.meshHeight(x, z) > 0 then
+							closest = math.min(closest, Regions.insideDistance(r.rect, x, z))
+						end
+					end
+				end
+				local warnKm = (RegionStream.BUILD_RADIUS + closest) * Units.METERS_PER_STUD / 1000
+				T.check(warnKm >= 21, string.format("%s: only %.1f km warning", r.id, warnKm))
+			end
+		end
+		T.check(RegionStream.rectDistance({ minX = 0, maxX = 10, minZ = 0, maxZ = 10 }, 5, 5) == 0)
+		T.near(RegionStream.rectDistance({ minX = 0, maxX = 10, minZ = 0, maxZ = 10 }, 13, 14), 5, 1e-9)
+	end)
+
+	T.test("people only appear in a region once the server has built it", function()
+		local l = Airports.layout("PMR")
+		local x, z = Airports.fromRunway(l, 0, l.side * 460 * Units.STUDS_PER_METER)
+		local attrs = {}
+		local function get(name)
+			return attrs[name]
+		end
+		local function ready(zone)
+			return RegionStream.builtAt(zone.x, zone.z, get)
+		end
+		T.check(not RegionStream.builtAt(x, z, get), "not built yet")
+		T.check(RegionStream.builtAt(0, 0, get), "the home coast is always built")
+		local m = Crowd.newManager()
+		for _ = 1, 10 do
+			Crowd.update(m, 0.5, x, l.y + 20, z, nil, true, ready)
+		end
+		T.check(#m.walkers == 0, "nobody before the build")
+		attrs[RegionStream.attribute("port")] = "built"
+		for _ = 1, 10 do
+			Crowd.update(m, 0.5, x, l.y + 20, z, nil, true, ready)
+		end
+		T.check(#m.walkers > 0, "people once it is built")
 	end)
 
 	T.test("themes and sky tints", function()

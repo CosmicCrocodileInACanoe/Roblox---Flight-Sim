@@ -1,0 +1,197 @@
+--!strict
+-- Nightstreak R3: original, unbranded Mach 3 spy plane, the fastest jet in the game: a
+-- long, flat, black body with sharp chines running all the way to the nose, a thin delta
+-- wing, two huge engine pods in the middle of the wings with pointed spikes in their
+-- intakes, and two fins on top of the pods leaning inward. It climbs to the edge of space
+-- and outruns anything; slow and low down it is heavy and needs a long runway.
+-- Body axes: x = right wing, y = up, z = toward the tail (nose -z), origin at the CoM.
+
+local function req(name: string): any
+	if script then
+		return (require :: any)((script :: any).Parent[name])
+	end
+	return (require :: any)("./" .. name)
+end
+local Kit = req("Kit")
+local rad = math.rad
+
+local config = {
+	id = "nightstreakr3",
+	displayName = "Nightstreak R3",
+	class = "Mach 3 spy plane",
+	description = "The fastest jet in the game. Climb high and light the afterburners: it passes Mach 3. Needs a long runway and a gentle hand.",
+	unlocked = true,
+	seats = 2,
+	difficulty = 4,
+	minRunwayM = 2300,
+	soundProfile = "jet",
+	assist = { easyBankDeg = 40, easyPitchUpDeg = 12, easyRollLead = 1.2 },
+	mass = 55000,
+	inertia = { roll = 600000, pitch = 3400000, yaw = 3800000 },
+	fuel = { capacity = 36000, initial = 20000 },
+	speeds = {
+		rotate = 170,
+		v2 = 190,
+		approach = 180,
+		vref = 170,
+		cruise = 330,
+		vmo = 1100,
+		flapLimits = { 999, 260 },
+		gearLimit = 280,
+	},
+	aero = {
+		wingSpan = 17,
+		wingArea = 170,
+		meanChord = 11,
+		panels = Kit.panels(
+			{ area = 170, x = 3.6, y = 0, z = 1.6, dihedralDeg = 0, aspect = 1.8, oswald = 0.75, clAlpha = 3.9, cl0 = 0.2, incidenceDeg = 2, stallDeg = 18, stallWidthDeg = 6, cd0 = 0.006, cm0 = 0, chord = 11 },
+			{ area = 24, pos = { 0, 0, 12.8 }, aspect = 3, clAlpha = 3, incidenceDeg = -1.5, chord = 2.2, downwash = 0.6 },
+			{ area = 22, pos = { 0, 2.4, 12 }, aspect = 1.3, clAlpha = 2.6, chord = 4 }
+		),
+		bodyDrag = { x = 70, y = 90, z = 0.7 },
+		bodyDragPos = { 0, 0, -2 },
+		gearDragArea = 1.8,
+		extraDamping = { roll = 6000, pitch = 12000, yaw = 5000 },
+		elevator = { maxDeflection = rad(25), clPerRad = 3.6 },
+		aileron = { maxDeflection = rad(20), clPerRad = 0.16 },
+		rudder = { maxDeflection = rad(30), clPerRad = 1.4 },
+		trim = { maxDeflection = rad(13) },
+		flaps = {
+			labels = { "UP", "LAND" },
+			deflectionDeg = { 0, 8 },
+			dCl = { 0, 0.22 },
+			dCd = { 0, 0.012 },
+			dStallDeg = { 0, 0 },
+			dCm = { 0, 0 },
+			travelTime = 3,
+		},
+		speedbrake = { dCl = -0.1, dCd = 0.03 },
+		groundEffect = true,
+		waveDrag = { mcrit = 0.95, peak = 0.01 },
+	},
+	engines = {
+		{ name = "LeftEngine", component = "LeftEngine", pos = { -2.7, 0.15, 10 }, axis = { 0, 0, -1 }, maxThrust = 95000, idleN1 = 24, spoolUpTau = 2, spoolDownTau = 1.4, startTime = 10, reverseFraction = 0, lapseSpeed = 900, ramGain = 3, ramDensitySpan = 0.55, ramPeakMach = 3.3, afterburner = { above = 0.95, thrustMul = 1.6, fuelMul = 3 }, fuelFlowIdle = 0.15, fuelFlowMax = 2.6 },
+		{ name = "RightEngine", component = "RightEngine", pos = { 2.7, 0.15, 10 }, axis = { 0, 0, -1 }, maxThrust = 95000, idleN1 = 24, spoolUpTau = 2, spoolDownTau = 1.4, startTime = 10, reverseFraction = 0, lapseSpeed = 900, ramGain = 3, ramDensitySpan = 0.55, ramPeakMach = 3.3, afterburner = { above = 0.95, thrustMul = 1.6, fuelMul = 3 }, fuelFlowIdle = 0.15, fuelFlowMax = 2.6 },
+	},
+	gear = {
+		retractTime = 6,
+		units = {
+			Kit.gear("NoseGear", "NoseGear", { 0, -1, -11 }, { nose = true, strut = 1.7, wheel = 0.38, travel = 0.35, damping = 0.9, steerDeg = 55, wheels = 2, wheelSpacing = 0.45 }),
+			Kit.gear("LeftMainGear", "LeftMainGear", { -2, -0.6, 1.6 }, { strut = 2, wheel = 0.48, travel = 0.38, wheels = 3, wheelSpacing = 0.45 }),
+			Kit.gear("RightMainGear", "RightMainGear", { 2, -0.6, 1.6 }, { strut = 2, wheel = 0.48, travel = 0.38, wheels = 3, wheelSpacing = 0.45 }),
+		},
+		friction = { rolling = 0.02, brake = 0.55, lateral = 0.75 },
+	},
+	components = {
+		Fuselage = Kit.comp(nil, 0, 8, 32, { 0, -0.6, 0 }),
+		ForwardFuselage = Kit.comp("Fuselage", 4000, 7, 27, { 0, -0.4, -10 }),
+		AftFuselage = Kit.comp("Fuselage", 3000, 6, 25, { 0, -0.2, 10 }),
+		LeftWing = Kit.comp("Fuselage", 4500, 6, 21, { -4.5, 0, 4 }),
+		RightWing = Kit.comp("Fuselage", 4500, 6, 21, { 4.5, 0, 4 }),
+		LeftEngine = Kit.comp("LeftWing", 3200, 5, 18, { -2.7, 0.15, 5 }),
+		RightEngine = Kit.comp("RightWing", 3200, 5, 18, { 2.7, 0.15, 5 }),
+		VerticalStab = Kit.comp("AftFuselage", 500, 5, 17, { 0, 2.4, 12 }),
+		HorizontalStab = Kit.comp("Fuselage", 400, 5, 17, { 0, 0, 12.8 }),
+		NoseGear = Kit.comp("ForwardFuselage", 250, 6, 17, { 0, -2.4, -11 }, { gear = true }),
+		LeftMainGear = Kit.comp("LeftWing", 800, 6, 19, { -2, -2.4, 1.6 }, { gear = true }),
+		RightMainGear = Kit.comp("RightWing", 800, 6, 19, { 2, -2.4, 1.6 }, { gear = true }),
+	},
+	gearLimits = { sinkDegrade = 4.2, sinkFail = 5.8, sinkDetach = 7.4, sideSpeedFail = 8 },
+	gLimit = 3.5,
+	hullPoints = {
+		{ 0, -1, -16, "ForwardFuselage" },
+		{ 0, -1, -8, "ForwardFuselage" },
+		{ 0, -1, 0, "Fuselage" },
+		{ 0, -0.8, 8, "AftFuselage" },
+		{ 0, -0.4, 15.6, "AftFuselage" },
+		{ -2.7, -0.9, 9.6, "LeftEngine" },
+		{ 2.7, -0.9, 9.6, "RightEngine" },
+		{ -8.5, 0, 9, "LeftWing" },
+		{ 8.5, 0, 9, "RightWing" },
+	},
+	cameras = {
+		cockpit = { 0, 0.85, -11.2 },
+		chaseDistance = 48,
+		chaseHeight = 10,
+	},
+	geometry = {
+		fuselage = {
+			radius = 1,
+			halfWidth = 1.9,
+			noseZ = -19.5,
+			cabinStartZ = -13,
+			forwardSplitZ = -6,
+			aftSplitZ = 6,
+			cabinEndZ = 10,
+			tailEndZ = 16.2,
+			tailUpsweep = 0,
+			noseDrop = 0,
+			tailTipFraction = 0.5,
+			windowRows = {  },
+			doors = {  },
+			windscreen = false,
+			apu = false,
+			bellyFairing = false,
+			stripe = false,
+			noseColor = { 30, 30, 34 },
+			pitot = 0.8,
+			canopy = { z0 = -12.4, z1 = -8.4, y = 0.6, halfWidth = 0.42, height = 0.5, frames = { 0.45 }, frameColor = { 24, 24, 28 }, pilots = { { 0, 0.85, -11.2 }, { 0, 0.85, -9.3 } } },
+			spine = { z0 = -12, z1 = 14, y = 0.6, halfWidth = 0.8, height = 0.3 },
+		},
+		wing = {
+			mount = "mid",
+			rootLE = { 1, 0, -6 },
+			rootChord = 17.5,
+			tipChord = 2,
+			span = 7.5,
+			sweepDeg = 58,
+			dihedralDeg = 0,
+			rootThickness = 0.45,
+			tipThickness = 0.1,
+			aileronStart = 0.6,
+			flapEnd = 0.3,
+			controlChord = 0.12,
+			spoilers = false,
+			wingletHeight = 0,
+		},
+		engine = { kind = "jet", nozzleRadius = 0.78, flameLength = 7, nacelleLength = 11, nacelleScale = 1.35 },
+		hstab = {
+			rootLE = { 1.1, 0, 11.4 },
+			rootChord = 2.4,
+			tipChord = 2,
+			span = 6,
+			sweepDeg = 2,
+			dihedralDeg = 0,
+			thickness = 0.18,
+			controlChord = 0.75,
+		},
+		vstab = {
+			rootLE = { 0, 1.2, 8.8 },
+			rootChord = 5,
+			tipChord = 1.6,
+			height = 3,
+			sweepDeg = 45,
+			thickness = 0.2,
+			controlChord = 0.35,
+			count = 2,
+			spacing = 5.4,
+			cantDeg = -15,
+		},
+		cockpit = { style = "canopy", panel = "gauges", screens = 6, halfWidth = 0.42, panelDistance = 0.75 },
+		seat = { 0, 0.1, -11.05 },
+		livery = {
+			body = { 28, 28, 32 },
+			belly = { 24, 24, 28 },
+			stripe = { 60, 60, 66 },
+			accent = { 220, 40, 40 },
+			tail = { 28, 28, 32 },
+			hstab = { 28, 28, 32 },
+			wing = { 30, 30, 34 },
+			wingStripe = { 60, 60, 66 },
+			engine = { 34, 34, 38 },
+			code = "NS-03",
+		},
+	},
+}
+
+return config

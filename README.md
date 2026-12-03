@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 796 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 1,265 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `796 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `1265 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -139,7 +139,41 @@ Weather and hazards:
 | Lightning | A bolt and a flash, a strike on a wing or the tail, and often an engine flameout (press **I** to relight) |
 | Bird strike | A flock appears ahead and hits the nose; an engine swallows birds and loses power or fails |
 | Strong winds | 45 s of 40-55 kt crosswind with gusts and turbulence, and a downburst halfway through |
-| Clear weather | Ends the tornado, winds and birds. Damage stays until you reset with **R** |
+| Wind shear | A microburst under a rain shaft 1.8 km down your track: a burst of headwind (you balloon up), up to 16 m/s of sink in the core, then a tailwind (you lose lift). The HUD shouts WINDSHEAR as you enter. Full power, pitch up |
+| Hailstorm | 25 s of hail: stones rattle off the aircraft and leave small dents (now and then a big one). Nothing tears off |
+| Severe turbulence | 30 s of violent clear-air bumps: up to 13 m/s up and down and 6 m/s sideways |
+| Volcanic ash | A brown ash cloud ahead at your height. About 5 s inside and the engines lose power; about 11 s and they all flame out. Turn away, leave the cloud and relight with **I** |
+| Dust storm | 40 s of 30-45 kt wind with brown-out visibility and an orange sky; sand gets into the engines and costs power |
+| Waterspout | A smaller, weaker twister ahead (a dust devil if it lands on ground) |
+| Clear weather | Ends every weather event (the menu's weather stays). Damage stays until you reset with **R** |
+
+### Weather (menu)
+
+The menu's **Weather** row now has 16 weathers plus two changing modes. Rain, snow, hail,
+blowing sand and ash are drawn around the camera and stream past at any speed; fog,
+cloud cover, a darker sky and a colour cast (cold blue in snow, orange in sand) come with
+them. While you're airborne below about 3,000 m, some weathers set off their own events:
+
+| Weather | Wind | What it brings |
+| --- | --- | --- |
+| Calm, Light breeze, Crosswind 15 kt, Gusty 20G30 | 0-20 kt | As before |
+| Storm | 28 kt G14 | Rain and the odd lightning strike |
+| Overcast | 8 kt | Grey, full cloud cover |
+| Light rain | 8 kt | Drizzle |
+| Heavy rain | 14 kt | Downpour, poor visibility |
+| Thunderstorm | 24 kt G16 | Heavy rain, violent gusts, frequent lightning (about one strike in five hits you) |
+| Thick fog | 2 kt | Near-zero visibility: fly the PAPI lights |
+| Snow | 8 kt | Snowfall, occasional wing ice |
+| Blizzard | 32 kt G12 | Driving snow, whiteout, frequent wing ice |
+| Hailstorm | 18 kt G10 | Hail and hailstone dents |
+| Freezing rain | 10 kt | Rain that ices the wings quickly |
+| Sandstorm | 30 kt G12 | Brown-out, sand in the engines below 1,500 m |
+| Hurricane | 60 kt G25 | Sheets of rain, huge gusts, some lightning |
+| **Random (changes)** | | A random weather that changes to a different one every 2-5 minutes |
+| **Rotating (cycles)** | | Steps through every weather in order, a new one every 3 minutes |
+
+Changes blend in over 30 seconds, so the wind and fog never jump, and the HUD says what's
+coming. The Events panel (J) shows the current weather and the time to the next change.
 
 Resetting (R) gives you a fresh aircraft and clears every event. R works even after the
 aircraft is gone (lost at sea, say). **Fix all** (Y, or the green button top right) repairs

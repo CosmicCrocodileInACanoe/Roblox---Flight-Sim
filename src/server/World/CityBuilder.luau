@@ -13,6 +13,7 @@ local WorldGen = require(Shared.WorldGen)
 local Airports = require(Shared.Airports)
 local DetailTiles = require(Shared.DetailTiles)
 local Stunts = require(Shared.Stunts)
+local Regions = require(Shared.Regions)
 local Geometry = require(script.Parent.Geometry)
 
 local CityBuilder = {}
@@ -435,6 +436,10 @@ local function buildForests(worldFolder: Instance)
 					if near then
 						continue
 					end
+					-- world regions grow their own trees (RegionScenery)
+					if Regions.at(tx, tz) then
+						continue
+					end
 					local h = WorldGen.height(tx, tz)
 					if h < 10 or h > 2300 then
 						continue
@@ -474,6 +479,9 @@ end
 function CityBuilder.build(parent: Instance, worldFolder: Instance): (number, number, number)
 	local total, detail = 0, 0
 	for _, c in WorldGen.cities do
+		if c.region then
+			continue -- built with its world region (CityBuilder.buildRegion)
+		end
 		local _, n, dn = buildCity(c, parent)
 		total += n + dn
 		detail += dn
@@ -492,6 +500,34 @@ function CityBuilder.build(parent: Instance, worldFolder: Instance): (number, nu
 		nTiles += 1
 	end
 	return total, detail, nTiles
+end
+
+-- The town or city of one world region (its terrain must already be built). Returns
+-- (silhouette + detail part count, detail part count).
+function CityBuilder.buildRegion(regionId: string, parent: Instance, worldFolder: Instance): (number, number)
+	local total, detail = 0, 0
+	for _, c in WorldGen.cities do
+		if c.region == regionId then
+			local _, n, dn = buildCity(c, parent)
+			total += n + dn
+			detail += dn
+			local s = buildSuburbs(c, worldFolder)
+			total += s
+			detail += s
+		end
+	end
+	return total, detail
+end
+
+-- Every world region's town (dev world build).
+function CityBuilder.buildAllRegions(parent: Instance, worldFolder: Instance): number
+	local total = 0
+	for _, r in Regions.list do
+		if r.rect then
+			total += CityBuilder.buildRegion(r.id, parent, worldFolder)
+		end
+	end
+	return total
 end
 
 return CityBuilder

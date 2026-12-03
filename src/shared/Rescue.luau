@@ -222,6 +222,26 @@ function Rescue.plan(situation: string): { Unit }
 	return {}
 end
 
+-- The crews stay at a crash until its pilot respawns (R, a new flight, a new character),
+-- presses Fix all or leaves: there is no time limit. (A ditching ends sooner: the boats
+-- head home once everyone is aboard.)
+Rescue.STAY_UNTIL_RESPAWN = true
+
+-- Is a parked fire truck spraying, `arrivedFor` seconds after it got there? A long first
+-- attack while the fire burns, then short bursts every so often to damp the wreck down.
+Rescue.SPRAY_FIRST = { from = 2, to = 60 }
+Rescue.SPRAY_BURST = { every = 45, length = 10 }
+function Rescue.sprayOn(arrivedFor: number): boolean
+	local f = Rescue.SPRAY_FIRST
+	if arrivedFor < f.from then
+		return false
+	elseif arrivedFor < f.to then
+		return true
+	end
+	local b = Rescue.SPRAY_BURST
+	return (arrivedFor - f.to) % b.every >= b.every - b.length
+end
+
 -- Seconds from the call until a unit is at the scene.
 function Rescue.arrivalTime(u: Unit, distM: number?): number
 	return u.delay + (distM or u.distM) / u.speed
@@ -291,6 +311,93 @@ function Rescue.allAboardTime(units: { Unit }): number
 		end
 	end
 	return math.max(latest, Rescue.RAFT_OUT_S) + Rescue.RAFT_TRANSFER_S
+end
+
+-- Evacuation after a crash on land (client/EmergencyController draws it) ------------------
+-- The emergency exits open, slides drop to the ground, and the passengers come out, walk
+-- clear of the wreck to the ambulances and are driven off to hospital. Each ambulance
+-- takes a load, drives away, and comes back for more until everyone is gone.
+Rescue.EVAC = {
+	openS = 3, -- s after the call when the exits open
+	slideS = 1.2, -- s the slide takes to inflate
+	everyS = 0.9, -- s between people at one exit
+	slideDownS = 1.4, -- s to slide down
+	walkMps = 2.2, -- walking pace
+	maxPeople = 24, -- people drawn at most (each stands for a share of the passengers)
+	load = 4, -- people an ambulance takes per trip
+	leaveAfterS = 4, -- an ambulance with someone aboard leaves this long after the last boarded
+	awayS = 12, -- s at the hospital before it comes back
+}
+
+export type Exit = { z: number, side: number, y: number, x: number }
+
+-- Emergency exits (body metres): every door on both sides, plus over-wing exits on an
+-- airliner; a light aircraft just has its cabin door on each side.
+function Rescue.exits(cfg: any): { Exit }
+	local g = cfg and cfg.geometry and cfg.geometry.fuselage
+	local out: { Exit } = {}
+	if not g then
+		for _, side in { -1, 1 } do
+			table.insert(out, { z = 0, side = side, y = 0, x = 1.5 })
+		end
+		return out
+	end
+	local R = g.radius or 1.5
+	local x = (g.halfWidth or R) + 0.05
+	local deck = g.deck or 0
+	local floorY = -deck / 2 - R * 0.3
+	local zs: { number } = {}
+	local hasCabin = not (g.windowRows and #g.windowRows == 0)
+	if hasCabin then
+		for _, z in g.doors or { g.cabinStartZ + 1.2, g.cabinEndZ - 1.0 } do
+			table.insert(zs, z)
+		end
+		local w = cfg.geometry.wing
+		if w and R >= 1.4 and w.rootLE then
+			local zw = w.rootLE[3] + w.rootChord * 0.35
+			if zw > g.cabinStartZ + 2 and zw < g.cabinEndZ - 2 then
+				table.insert(zs, zw)
+			end
+		end
+	end
+	if #zs == 0 then
+		-- a light aircraft: out of the cabin door or canopy
+		table.insert(zs, (g.cabinStartZ + (g.forwardSplitZ or g.cabinStartZ + 1)) / 2)
+		floorY = 0
+	end
+	table.sort(zs)
+	for _, z in zs do
+		for _, side in { -1, 1 } do
+			if #out < 10 then
+				table.insert(out, { z = z, side = side, y = floorY, x = x })
+			end
+		end
+	end
+	return out
+end
+
+-- The people drawn for `passengers`, each with how many passengers they stand for.
+function Rescue.evacuees(passengers: number): { number }
+	local n = math.clamp(passengers, 1, Rescue.EVAC.maxPeople)
+	local out = {}
+	local left = passengers
+	for i = 1, n do
+		local share = math.ceil(left / (n - i + 1))
+		out[i] = share
+		left -= share
+	end
+	return out
+end
+
+-- Should a parked ambulance set off for hospital?
+function Rescue.ambulanceLeaves(aboard: number, sinceLastBoard: number, coming: number): boolean
+	if aboard <= 0 then
+		return false
+	end
+	if aboard >= Rescue.EVAC.load then
+		return true
+	end
+	return coming == 0 and sinceLastBoard >= Rescue.EVAC.leaveAfterS
 end
 
 -- One-line messages for the pilot.

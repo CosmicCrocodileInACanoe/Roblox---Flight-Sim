@@ -32,6 +32,7 @@ local remotes: Folder
 local aircraftFolder: Folder
 local debrisFolder: Folder
 local onTelemetry: ((Player, any, any) -> ())? = nil
+local regionGate: any = nil
 local onSpawned: ((Player, any, any) -> ())? = nil
 
 type PlayerState = {
@@ -344,6 +345,29 @@ function AircraftService.spawn(p: Player, rawOptions: any)
 	if not options then
 		notify(p, "Spawn request rejected.")
 		return
+	end
+	-- A world region is built the first time someone heads there: wait for it, then go.
+	if regionGate then
+		local spawnPoint = Airports.getSpawn(options.spawnId)
+		local need = { options.airport, options.destination, if spawnPoint then spawnPoint.airport else nil }
+		local pending = regionGate.pendingFor(need)
+		if pending then
+			local first = s.pendingSpawn == nil
+			s.pendingSpawn = rawOptions
+			notify(p, `Building {pending.name} for the first time on this server. Your flight starts as soon as it is ready...`)
+			if first then
+				task.spawn(function()
+					regionGate.waitFor(need)
+					local o = s.pendingSpawn
+					s.pendingSpawn = nil
+					if o ~= nil and p.Parent then
+						s.lastSpawn = -math.huge
+						AircraftService.spawn(p, o)
+					end
+				end)
+			end
+			return
+		end
 	end
 	local character = p.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -757,6 +781,10 @@ local function detachComponent(p: Player, model: Model, compName: string, cfg: a
 		local away = root.Position - origin
 		CrashService.inherit(root, v, w, origin, if away.Magnitude > 1e-3 then away.Unit else Vector3.zero, 1.5)
 	end
+	if not shatterDv then
+		-- torn, not cut: the end that was attached becomes ragged skin and broken ribs
+		CrashService.tearEdge(p, debris, root, origin, nil, v, w, origin)
+	end
 	registerDebris(p, debris)
 	CrashService.track(p, debris, Crash.profiles(cfg)[compName])
 	CrashService.fx("shards", root.Position, 2, root.AssemblyLinearVelocity, p)
@@ -961,6 +989,12 @@ end
 
 function AircraftService.setTelemetryHandler(fn: (Player, any, any) -> ())
 	onTelemetry = fn
+end
+
+-- RegionService (or anything with pendingFor / waitFor): spawns at a world region wait
+-- until the region is built.
+function AircraftService.setRegionGate(gate: any)
+	regionGate = gate
 end
 
 function AircraftService.setSpawnHandler(fn: (Player, any, any) -> ())

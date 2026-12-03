@@ -77,7 +77,18 @@ GameConfig.crash = {
 	maxSplitsPerSecond = 6, -- server, debris secondary breakups across the game
 	splitPush = 6, -- m/s separation push for a freshly split piece
 	shatterPush = 7, -- m/s scatter for the chunks of a part shattered in a fast crash
-	maxFragments = 60, -- skin panels knocked out by holes, per player (oldest go first)
+	maxFragments = 90, -- loose skin pieces (holes, torn wreckage), per player (oldest go first)
+	-- Wreckage (Shared/Wreckage): big parts that tear apart turn into torn skin shards with
+	-- ribs, spars, frames and stringers showing. These parts exist only in wreckage.
+	wreck = {
+		enabled = true,
+		perShatter = 180, -- new parts at most when one torn-off part shatters
+		edgeParts = 2, -- parts turned ragged on each side of a tear
+		minPiecesPerPart = 8,
+		maxPiecesPerPart = 28,
+		perSecond = 250, -- game-wide budget of new wreckage parts, refilled per second
+		burst = 700, -- and the most that can be spent at once
+	},
 	clientMaxShards = 60, -- client-only cosmetic shards alive at once
 	shardLifetime = 6, -- s
 	scuffDarken = 0.35, -- how much a fully dented part darkens
@@ -104,7 +115,7 @@ GameConfig.limits = {
 	-- Ground speed, m/s. Beyond this the server resets the aircraft. It has to clear the
 	-- Arrowstar's Mach 2+ dash (about 600 m/s high up) plus a strong tailwind; at 360 the
 	-- server used to reset it at about 700 kt, long before Mach 2.
-	maxSpeed = 900,
+	maxSpeed = 2000,
 	maxTeleportStudsPerSample = 1800,
 }
 
@@ -115,13 +126,8 @@ GameConfig.modes = {
 	{ id = "stunts", label = "Stunts: Ring Race" },
 }
 
-GameConfig.weather = {
-	{ id = "calm", label = "Calm", windKts = 0, windFrom = 270, gustKts = 0, turbulence = 0, fog = 0 },
-	{ id = "breeze", label = "Light breeze", windKts = 6, windFrom = 250, gustKts = 2, turbulence = 0.15, fog = 0 },
-	{ id = "crosswind", label = "Crosswind 15 kt", windKts = 15, windFrom = 0, gustKts = 4, turbulence = 0.3, fog = 0 },
-	{ id = "gusty", label = "Gusty 20G30", windKts = 20, windFrom = 300, gustKts = 10, turbulence = 0.6, fog = 0.1 },
-	{ id = "storm", label = "Storm", windKts = 28, windFrom = 200, gustKts = 14, turbulence = 1.0, fog = 0.45 },
-}
+-- Weather presets plus Random and Rotating live in Weather.luau (Weather.PRESETS,
+-- Weather.options()).
 
 GameConfig.timeOfDay = {
 	{ id = "morning", label = "Morning", clock = 7.4 },

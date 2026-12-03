@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Crash = require(Shared.Crash)
 local SoftBody = require(Shared.SoftBody)
+local Wreckage = require(Shared.Wreckage)
 local Damage = require(Shared.Damage)
 local GameConfig = require(Shared.GameConfig)
 local Registry = require(Shared.AircraftRegistry)
@@ -435,10 +436,18 @@ function CrashService.breakSection(p: Player, model: Model, cfg: any, compName: 
 	local origin = core.Position
 	local debris, anchor = carve(group, `Debris_{p.UserId}_{compName}_{section.id}`, p.UserId)
 	debris.Parent = hooks.debrisFolder
+	-- Ragged edges on both sides of the tear: torn skin and broken ribs, not a clean cut.
+	local nW = coreCF:VectorToWorldSpace(v3(section.normal))
+	local planeW = coreCF:PointToWorldSpace(v3(section.normal) * (section.offset * S))
+	CrashService.tearEdge(p, debris, anchor, planeW, nW, v, w, origin)
+	local compRoot = compModel:FindFirstChild("Root")
+	if compRoot and compRoot:IsA("BasePart") then
+		CrashService.tearEdge(p, compModel, compRoot, planeW, nW, v, w, origin)
+	end
 	pcall(function()
 		anchor:SetNetworkOwner(nil)
 	end)
-	inherit(anchor, v, w, origin, coreCF:VectorToWorldSpace(v3(section.normal)), 2.5)
+	inherit(anchor, v, w, origin, nW, 2.5)
 	hooks.registerDebris(p, debris)
 	CrashService.track(p, debris, Crash.profiles(cfg)[compName])
 	fx("shards", anchor.Position, 1.5, anchor.AssemblyLinearVelocity, p)
@@ -795,6 +804,247 @@ function CrashService.punch(owner: Player, model: Model, cfg: any, compName: str
 	return #out + 1
 end
 
+-- Wreckage ------------------------------------------------------------------------------
+-- A big part that tears apart becomes what a real airframe is made of: torn skin
+-- shards and plates, with ribs, a spar, frames and stringers showing (Shared/Wreckage).
+-- The extra parts only exist in wreckage, so the flying aircraft costs nothing more. A
+-- game-wide budget (GameConfig.crash.wreck) caps how many are made per second.
+local WC = CC.wreck
+local wreckTokens = WC.burst
+local wreckAt = os.clock()
+
+local function takeWreckBudget(want: number): number
+	local now = os.clock()
+	wreckTokens = math.min(WC.burst, wreckTokens + math.max(0, now - wreckAt) * WC.perSecond)
+	wreckAt = now
+	local n = math.max(0, math.min(want, math.floor(wreckTokens)))
+	wreckTokens -= n
+	return n
+end
+
+function CrashService._resetWreckBudgetForTest()
+	wreckTokens, wreckAt = WC.burst, os.clock()
+end
+
+local PRIMER = Color3.fromRGB(118, 140, 96) -- zinc-chromate green, inside the skin
+local BARE = Color3.fromRGB(170, 174, 180)
+local SCORCH = Color3.fromRGB(46, 42, 40)
+local KEEP_CHILD = { Fire = true, ParticleEmitter = true, PointLight = true, Smoke = true, Sound = true }
+local DROP_CHILD = { WeldConstraint = true, SpecialMesh = true }
+
+local function describe(part: BasePart): Wreckage.Desc?
+	if part:IsA("WedgePart") then
+		return { shape = "wedge", size = part.Size }
+	end
+	if not part:IsA("Part") or part:IsA("Seat") then
+		return nil
+	end
+	local shape = (part :: any).Shape
+	local shapeName = if shape then shape.Name else "Block"
+	if shapeName == "Cylinder" then
+		return { shape = "cylinder", size = part.Size }
+	elseif shapeName ~= "Block" then
+		return nil
+	end
+	local mesh = part:FindFirstChildOfClass("SpecialMesh")
+	if mesh then
+		local mt = (mesh :: any).MeshType
+		local name = if mt then mt.Name else ""
+		if name == "Sphere" then
+			return { shape = "ellipsoid", size = part.Size }
+		elseif name == "Cylinder" then
+			return { shape = "cylinder", size = part.Size }
+		end
+		return nil
+	end
+	return { shape = "block", size = part.Size }
+end
+
+-- Can this part be torn into wreckage? Big, visible, plain (no hinge, GUI or seat on it).
+function CrashService.canWreck(part: BasePart): boolean
+	if not WC.enabled or part.Name == "Root" or part.Transparency > 0.3 then
+		return false
+	end
+	if part:GetAttribute("CrashHole") or part:GetAttribute("Wreck") or not Wreckage.worthIt(part.Size, S) then
+		return false
+	end
+	for _, c in part:GetChildren() do
+		if not KEEP_CHILD[c.ClassName] and not DROP_CHILD[c.ClassName] then
+			return false
+		end
+	end
+	return describe(part) ~= nil
+end
+
+-- Replace `part` with its wreckage. New parts go where the part was (same parent),
+-- unwelded; fires and smoke move to the biggest new piece. Returns the pieces that stay
+-- together and the loose ones that should fly off alone, or nil if nothing was made.
+function CrashService.wreckPart(part: BasePart, seed: number, maxPieces: number): ({ BasePart }?, { BasePart }?)
+	local desc = describe(part)
+	if not desc or maxPieces < 3 then
+		return nil, nil
+	end
+	local list = Wreckage.fracture(desc, { seed = seed, studsPerMeter = S, maxPieces = maxPieces })
+	if #list == 0 then
+		return nil, nil
+	end
+	local cf = part.CFrame
+	local parent = part.Parent
+	local phys = part.CustomPhysicalProperties
+	local stay: { BasePart } = {}
+	local loose: { BasePart } = {}
+	local biggest: BasePart? = nil
+	local bestVol = -1
+	local r = Random.new(seed)
+	for _, pc in list do
+		local np = Instance.new(if pc.shape == "wedge" then "WedgePart" else "Part") :: BasePart
+		np.Name = if pc.role == "skin" then "WreckSkin" else "Wreck" .. string.upper(string.sub(pc.role, 1, 1)) .. string.sub(pc.role, 2)
+		np.Anchored = false
+		np.Size = Vector3.new(math.max(0.05, pc.size.X), math.max(0.05, pc.size.Y), math.max(0.05, pc.size.Z))
+		np.CFrame = cf * CFrame.fromMatrix(Vector3.new(pc.pos.X, pc.pos.Y, pc.pos.Z), Vector3.new(pc.right.X, pc.right.Y, pc.right.Z), Vector3.new(pc.up.X, pc.up.Y, pc.up.Z), Vector3.new(pc.back.X, pc.back.Y, pc.back.Z))
+		np.TopSurface = Enum.SurfaceType.Smooth
+		np.BottomSurface = Enum.SurfaceType.Smooth
+		np.CanCollide = pc.solid
+		np.CanQuery = pc.solid
+		np.CanTouch = false
+		-- (parts on a flying aircraft are massless: the core carries its mass)
+		np.Massless = part.Massless or not pc.solid
+		np.CastShadow = pc.solid
+		np.CollisionGroup = part.CollisionGroup
+		if pc.role == "skin" then
+			np.Material = part.Material
+			np.Reflectance = part.Reflectance
+			np.Color = part.Color:Lerp(SCORCH, r:NextNumber(0, 0.3))
+			if phys then
+				np.CustomPhysicalProperties = phys
+			end
+		else
+			np.Material = Enum.Material.Metal
+			np.Color = (if r:NextNumber() < 0.6 then PRIMER else BARE):Lerp(SCORCH, r:NextNumber(0, 0.25))
+		end
+		np:SetAttribute("Component", part:GetAttribute("Component"))
+		np:SetAttribute("DebrisOwner", part:GetAttribute("DebrisOwner"))
+		np:SetAttribute("Wreck", pc.role)
+		np.Parent = parent
+		if pc.loose then
+			table.insert(loose, np)
+		else
+			table.insert(stay, np)
+			local vol = np.Size.X * np.Size.Y * np.Size.Z
+			if pc.solid and vol > bestVol then
+				biggest, bestVol = np, vol
+			end
+		end
+	end
+	local holder = biggest or stay[1] or loose[1]
+	for _, c in part:GetChildren() do
+		if KEEP_CHILD[c.ClassName] and holder then
+			c.Parent = holder
+		end
+	end
+	-- the hole patches on this part go with it
+	for _, j in part:GetJoints() do
+		local other = if j.Part0 == part then j.Part1 else j.Part0
+		if other and other:GetAttribute("CrashHole") then
+			other:Destroy()
+		end
+		j:Destroy()
+	end
+	part:Destroy()
+	return stay, loose
+end
+
+-- Wreck the biggest candidates in `parts`, within `budget` new parts (and the game-wide
+-- budget). Returns the pieces made that stay, the loose ones, and how many parts went.
+function CrashService.wreckMany(parts: { BasePart }, budget: number, seed: number): ({ BasePart }, { BasePart }, number)
+	local stay: { BasePart }, loose: { BasePart } = {}, {}
+	local cands: { BasePart } = {}
+	for _, p in parts do
+		if CrashService.canWreck(p) then
+			table.insert(cands, p)
+		end
+	end
+	if #cands == 0 then
+		return stay, loose, 0
+	end
+	table.sort(cands, function(a: BasePart, b: BasePart): boolean
+		return a.Size.X * a.Size.Y * a.Size.Z > b.Size.X * b.Size.Y * b.Size.Z
+	end)
+	local allowed = takeWreckBudget(budget)
+	local per = math.clamp(math.floor(allowed / #cands), WC.minPiecesPerPart, WC.maxPiecesPerPart)
+	local done = 0
+	for i, p in cands do
+		if allowed < WC.minPiecesPerPart then
+			break
+		end
+		local s, l = CrashService.wreckPart(p, seed + i * 101, math.min(per, allowed))
+		if s and l then
+			allowed -= #s + #l
+			done += 1
+			for _, x in s do
+				table.insert(stay, x)
+			end
+			for _, x in l do
+				table.insert(loose, x)
+			end
+		end
+	end
+	wreckTokens += math.max(0, allowed) -- hand back what wasn't used
+	return stay, loose, done
+end
+
+-- Tear the edge of a break: the few plain parts of `container` nearest the break (a
+-- plane through `pointW` facing `normalW`, or just nearest `pointW`) turn into wreckage
+-- welded to `anchor`, and their loose bits fly off as fragments. Works on a flying
+-- aircraft's component as well as on a piece of debris. Returns parts wrecked.
+function CrashService.tearEdge(owner: Player, container: Instance, anchor: BasePart, pointW: Vector3, normalW: Vector3?, v: Vector3, w: Vector3, origin: Vector3): number
+	if not WC.enabled or WC.edgeParts <= 0 then
+		return 0
+	end
+	local cands: { { part: BasePart, d: number } } = {}
+	for _, d in container:GetDescendants() do
+		if d:IsA("BasePart") and d ~= anchor and CrashService.canWreck(d) then
+			-- only parts held on by plain welds to the anchor/root (not hinges)
+			local ok = true
+			for _, j in d:GetJoints() do
+				local other = if j.Part0 == d then j.Part1 else j.Part0
+				if not j:IsA("WeldConstraint") or not other or not (other == anchor or other.Name == "Root" or other:GetAttribute("CrashHole")) then
+					ok = false
+					break
+				end
+			end
+			if ok then
+				local dist = if normalW and normalW.Magnitude > 1e-6 then math.abs((d.Position - pointW):Dot(normalW.Unit)) else (d.Position - pointW).Magnitude
+				table.insert(cands, { part = d, d = dist })
+			end
+		end
+	end
+	table.sort(cands, function(a, b)
+		return a.d < b.d
+	end)
+	local pick: { BasePart } = {}
+	for i = 1, math.min(WC.edgeParts, #cands) do
+		table.insert(pick, cands[i].part)
+	end
+	if #pick == 0 then
+		return 0
+	end
+	local seed = math.floor(os.clock() * 1000) % 100000
+	local stay, loose, done = CrashService.wreckMany(pick, WC.edgeParts * WC.maxPiecesPerPart, seed)
+	for _, p in stay do
+		local wc = Instance.new("WeldConstraint")
+		wc.Name = "Weld"
+		wc.Part0 = anchor
+		wc.Part1 = p
+		wc.Parent = p
+	end
+	local away = if normalW and normalW.Magnitude > 1e-6 then normalW.Unit else Vector3.new(0, 1, 0)
+	for _, p in loose do
+		CrashService.fragment(owner, p, v, w, origin, away, 3)
+	end
+	return done
+end
+
 -- Shattering -----------------------------------------------------------------------------
 -- A part torn off in a fast crash breaks into many small chunks (Crash.shatterGroups),
 -- each its own piece of debris flying off with the momentum it had plus a scatter push.
@@ -804,9 +1054,29 @@ function CrashService.shatter(owner: Player, debris: Model, profile: Crash.Profi
 	if not anchor or debris:FindFirstChild("PilotSeat", true) then
 		return 1
 	end
+	local v, w = zeroIfNil(anchor.AssemblyLinearVelocity), zeroIfNil(anchor.AssemblyAngularVelocity)
+	local frame = anchor.CFrame
+	-- Big skins and body rings tear into sheet metal and structure first; the loose bits
+	-- fly off on their own.
+	local wrecked = 0
+	do
+		local all: { BasePart } = {}
+		for _, d in debris:GetDescendants() do
+			if d:IsA("BasePart") then
+				table.insert(all, d)
+			end
+		end
+		local seed = math.floor(os.clock() * 1000) % 100000 + #all
+		local _, loose, done = CrashService.wreckMany(all, WC.perShatter, seed)
+		wrecked = done
+		local mid = frame.Position
+		for _, p in loose do
+			local away = p.Position - mid
+			CrashService.fragment(owner, p, v, w, mid, if away.Magnitude > 1e-3 then away.Unit else Vector3.new(0, 1, 0), CC.shatterPush * 0.8)
+		end
+	end
 	local parts: { BasePart } = {}
 	local list: { Crash.ChunkPart } = {}
-	local frame = anchor.CFrame
 	for _, d in debris:GetDescendants() do
 		if d:IsA("BasePart") then
 			table.insert(parts, d)
@@ -815,10 +1085,9 @@ function CrashService.shatter(owner: Player, debris: Model, profile: Crash.Profi
 		end
 	end
 	local groups = Crash.shatterGroups(list, Crash.chunkSize(dv), maxChunks or profile.maxChunks)
-	if #groups <= 1 then
+	if #groups == 0 or (#groups <= 1 and wrecked == 0) then
 		return 1
 	end
-	local v, w = zeroIfNil(anchor.AssemblyLinearVelocity), zeroIfNil(anchor.AssemblyAngularVelocity)
 	local origin = Vector3.zero
 	for _, p in parts do
 		origin += p.Position

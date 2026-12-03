@@ -134,7 +134,7 @@ return {
 				local _, _, bb = MapMath.heightColor(WorldGen.meshHeight(l.cx, l.cz))
 				local rr = MapMath.heightColor(WorldGen.meshHeight(l.cx, l.cz))
 				T.check(rr > 100, id .. " airport drawn as water")
-				T.check(bb < 200)
+				T.check(bb <= rr + 5, id .. " airport drawn as water (blue)")
 			end
 			local sr, sg, sb = MapMath.terrainColor(300, 0.5, 0.5)
 			local fr = MapMath.terrainColor(300, 0, 0)

@@ -44,6 +44,8 @@ local suites = {
 	require("./test_systems"),
 	require("./test_damage"),
 	require("./test_crash"),
+	require("./test_wreckage"),
+	require("./test_evacuation"),
 	require("./test_softbody"),
 	require("./test_world"),
 	require("./test_regions"),
@@ -52,6 +54,8 @@ local suites = {
 	require("./test_easy"),
 	require("./test_throttle"),
 	require("./test_handling"),
+	require("./test_vtol"),
+	require("./test_speed"),
 	require("./test_controls"),
 	require("./test_geometry"),
 	require("./test_builder"),
@@ -65,6 +69,7 @@ local suites = {
 	require("./test_rescue"),
 	require("./test_responders"),
 	require("./test_hazards"),
+	require("./test_weather"),
 	require("./test_crowd"),
 }
 

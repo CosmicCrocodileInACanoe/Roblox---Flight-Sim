@@ -20,8 +20,9 @@ local FireService = require(Server.FireService)
 local TerrainBuilder = require(Server.World.TerrainBuilder)
 local AirportBuilder = require(Server.World.AirportBuilder)
 local CityBuilder = require(Server.World.CityBuilder)
-local RegionScenery = require(Server.World.RegionScenery)
 local StuntCourseBuilder = require(Server.World.StuntCourseBuilder)
+local RegionService = require(Server.RegionService)
+local Regions = require(Shared.Regions)
 
 -- Physics scale: 1 stud = 0.28 m, so real gravity is 35.02 studs/s^2.
 Workspace.Gravity = Units.GRAVITY_STUDS
@@ -138,25 +139,33 @@ airports.Name = "Airports"
 airports.Parent = world
 ReplicatedStorage:SetAttribute("WorldStage", "airports")
 for _, id in Airports.order do
-	AirportBuilder.build(id, airports)
+	-- world region airports are built with their region, when someone heads there
+	local r = Regions.byAirport[id]
+	if not (r and r.rect) then
+		AirportBuilder.build(id, airports)
+	end
 end
 -- The Stunts ring course (a few hundred parts, so it is ready before anyone can fly).
 local _, ringParts = StuntCourseBuilder.build(world)
 print(string.format("[World] airports and ring course ready in %.1fs (%d land parts, %d ring parts)", os.clock() - t0, nearParts, ringParts))
 ReplicatedStorage:SetAttribute("WorldReady", true)
 
+-- World regions: each one is built when a player first heads its way (or picks one of
+-- its airports), so a server only holds the regions its players visit.
+local scenery = Instance.new("Folder")
+scenery.Name = "Scenery"
+scenery.Parent = world
+RegionService.init(world, airports, scenery)
+AircraftService.setRegionGate(RegionService)
+
 -- Stage 2 (while people fly): the far hills, the open sea, then cities and forests.
 task.spawn(function()
 	local t1 = os.clock()
 	local farParts = TerrainBuilder.buildFar(world)
-	local scenery = Instance.new("Folder")
-	scenery.Name = "Scenery"
-	scenery.Parent = world
 	local sceneryParts, detailParts, detailTiles = CityBuilder.build(scenery, world)
-	local regionParts = RegionScenery.build(scenery)
 	print(string.format(
-		"[World] far land and world regions %d parts, scenery %d (+%d up-close detail parts in %d tiles, %d region trees and landmarks) in %.1fs more",
-		farParts, sceneryParts - (detailParts or 0), detailParts or 0, detailTiles or 0, regionParts, os.clock() - t1
+		"[World] far land %d parts, scenery %d (+%d up-close detail parts in %d tiles) in %.1fs more",
+		farParts, sceneryParts - (detailParts or 0), detailParts or 0, detailTiles or 0, os.clock() - t1
 	))
 	ReplicatedStorage:SetAttribute("WorldComplete", true)
 end)

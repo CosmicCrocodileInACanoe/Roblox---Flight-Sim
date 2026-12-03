@@ -1064,7 +1064,16 @@ function FlightController:updateTelemetry(cf: CFrame, v: Vector3, r: any, raw: a
 	t.stall, t.stallWarning = r.stall, r.stallWarning
 	t.onGround = r.onGround
 	t.inWater = r.inWater
-	t.throttle = raw.throttle
+	-- what the engines are actually given (Easy mode's speed floor can add power)
+	t.throttle = self.ctl.throttle
+	t.throttleAuto = self.ctl.throttle > raw.throttle + 0.02
+	if not self.engineIndex then
+		self.engineIndex = {}
+		for i, ecfg in self.cfg.engines do
+			self.engineIndex[ecfg.component] = i
+		end
+	end
+	t.engineIndex, t.engineCount = self.engineIndex, #self.cfg.engines
 	t.n1 = {}
 	for i, e in fm.engines do
 		t.n1[i] = { n1 = e.n1, running = e.running, starting = e.starting, failed = e.failed, reverser = e.reverser, afterburner = e.afterburner }

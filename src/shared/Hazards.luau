@@ -203,6 +203,8 @@ local function engineName(fm: any, i: number): string
 		s ..= "outer "
 	elseif string.find(comp, "Inner") then
 		s ..= "inner "
+	elseif string.find(comp, "Mid") then
+		s ..= "middle "
 	end
 	return s .. "engine"
 end

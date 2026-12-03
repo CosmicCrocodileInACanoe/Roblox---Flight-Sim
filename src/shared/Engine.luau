@@ -4,6 +4,10 @@
 
 local Engine = {}
 
+-- Ground idle as a fraction of flight idle N1 (about 1.5% of max thrust instead of 6%).
+local GROUND_IDLE = 0.5
+Engine.GROUND_IDLE = GROUND_IDLE
+
 export type EngineState = {
 	cfg: any,
 	n1: number, -- percent
@@ -106,6 +110,11 @@ function Engine.update(e: EngineState, throttle: number, reverseCmd: boolean, re
 	local target: number
 	if e.running then
 		target = idle + (100 - idle) * math.clamp(throttle, 0, 1)
+		-- Ground idle: on the ground with the lever fully back the engine settles below
+		-- flight idle, like a real jet's FADEC, so an aircraft at 0% doesn't creep away.
+		if reverseAllowed and throttle < 0.03 and e.reverser == 0 then
+			target = idle * GROUND_IDLE
+		end
 		if e.reverser > 0 and e.reverser < 1 then
 			target = idle -- hold idle while the reverser is moving
 		end

@@ -22,22 +22,22 @@ Registry.types = {
 	nightjart2 = req("NightjarT2"),
 	swiftletj3 = req("SwiftletJ3"),
 	kestrel72 = req("Kestrel72"),
+	skylark90 = req("Skylark90"),
 	meridian200 = req("Meridian200"),
+	horizon350 = req("Horizon350"),
 	hauler4 = req("Hauler4"),
 	atlas400 = req("Atlas400"),
 	arrowstar = req("Arrowstar"),
 	celestia800 = req("Celestia800"),
+	colossus6 = req("Colossus6"),
 	rainmaker = req("Rainmaker"),
 	-- Stunts-mode placeholder; not in `order`, so the airliner fleet checks skip it.
 }
 
 -- Smallest to largest; the menu shows them in this order.
-Registry.order = { "bumble", "meadowlark4", "sprite", "ridgehopper", "puffin", "breezetwin", "silverline8", "swiftletj3", "vectorx1", "nightjart2", "kestrel72", "rainmaker", "meridian200", "hauler4", "atlas400", "arrowstar", "celestia800" }
+Registry.order = { "bumble", "meadowlark4", "sprite", "ridgehopper", "puffin", "breezetwin", "silverline8", "swiftletj3", "vectorx1", "nightjart2", "kestrel72", "rainmaker", "skylark90", "meridian200", "hauler4", "horizon350", "atlas400", "arrowstar", "celestia800", "colossus6" }
 
-Registry.planned = {
-	{ id = "regionaljet", label = "Regional twinjet", milestone = 3 },
-	{ id = "widebodytwin", label = "Wide-body twinjet", milestone = 3 },
-}
+Registry.planned = {}
 
 -- The aircraft Stunts mode always uses: the fleet's own aerobatic plane when it is
 -- registered, otherwise the placeholder racer.

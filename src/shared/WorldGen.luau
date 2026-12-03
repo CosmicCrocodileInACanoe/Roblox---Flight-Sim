@@ -54,6 +54,22 @@ WorldGen.cities = {
 	{ id = "coralcay", name = "Coral Cay", x = -77000, z = 36500, flat = 2600, radius = 1200, maxHeight = 140, base = 8, style = "town", region = "tropical" },
 	{ id = "luminabay", name = "Lumina Bay", x = 50500, z = 103500, flat = 4200, radius = 3800, maxHeight = 2000, base = 8, style = "metro", region = "metro" },
 	{ id = "frostholm", name = "Frostholm", x = -94100, z = -130800, flat = 2200, radius = 1000, maxHeight = 80, base = 36, style = "town", region = "arctic" },
+	-- The outer ring of regions.
+	{ id = "redstone", name = "Redstone", x = 104400, z = -127100, flat = 2400, radius = 1000, maxHeight = 120, base = 696, style = "town", region = "canyon" },
+	{ id = "portmeridian", name = "Port Meridian", x = 128000, z = 116000, flat = 4000, radius = 3000, maxHeight = 1600, base = 8, style = "metro", region = "port" },
+	{ id = "calarocca", name = "Calarocca", x = -62000, z = 116500, flat = 3000, radius = 1100, maxHeight = 120, base = 10, style = "town", region = "mediterranean" },
+	{ id = "kilbrook", name = "Kilbrook", x = -179800, z = -1500, flat = 2400, radius = 1000, maxHeight = 110, base = 116, style = "town", region = "emerald" },
+	{ id = "azurecay", name = "Azure Cay", x = -176000, z = 102500, flat = 2400, radius = 800, maxHeight = 60, base = 6, style = "town", region = "atoll" },
+	{ id = "loonwater", name = "Loonwater", x = -191300, z = -92700, flat = 3000, radius = 900, maxHeight = 80, base = 96, style = "town", region = "taiga" },
+	{ id = "polaris", name = "Polaris Station", x = -62250, z = -225900, flat = 2200, radius = 800, maxHeight = 40, base = 396, style = "town", region = "polar" },
+	{ id = "summit", name = "Summit", x = 43000, z = -210900, flat = 2200, radius = 800, maxHeight = 60, base = 3296, style = "town", region = "summit" },
+	{ id = "jadepeak", name = "Jadepeak", x = 143200, z = -210750, flat = 2600, radius = 1100, maxHeight = 260, base = 36, style = "town", region = "karst" },
+	{ id = "whitepan", name = "Whitepan", x = 219100, z = -76000, flat = 2200, radius = 800, maxHeight = 60, base = 1096, style = "town", region = "saltflat" },
+	{ id = "kalara", name = "Kalara", x = 222000, z = 41800, flat = 2600, radius = 1100, maxHeight = 220, base = 176, style = "town", region = "savanna" },
+	{ id = "redheart", name = "Redheart", x = 206800, z = 165250, flat = 2000, radius = 800, maxHeight = 70, base = 116, style = "town", region = "outback" },
+	{ id = "verdant", name = "Verdant", x = 34100, z = 204800, flat = 2800, radius = 900, maxHeight = 90, base = 11, style = "town", region = "jungle" },
+	{ id = "emberfell", name = "Emberfell", x = -133950, z = 198400, flat = 2400, radius = 1000, maxHeight = 110, base = 76, style = "town", region = "volcanic" },
+	{ id = "goldfield", name = "Goldfield", x = -165000, z = -200000, flat = 2400, radius = 1000, maxHeight = 120, base = 256, style = "town", region = "prairie" },
 }
 
 -- Value noise -----------------------------------------------------------------
@@ -195,13 +211,25 @@ function WorldGen.regionHeight(reg: any, x: number, z: number): number
 		local bd = blobDistance(b, x, z)
 		d = math.min(d, bd)
 		if b.peak then
-			-- a cone with a soft top, rougher on its flanks
-			local t = smoothstep(1.0, 0.08, bd)
-			peak = math.max(peak, b.peak * t ^ 1.5 * (0.8 + 0.2 * WorldGen.fbm(x / 1800, z / 1800, 2, s + 9)))
+			local p
+			if b.dome then
+				-- a monolith: sheer sides and a rounded top
+				p = b.peak * smoothstep(1.0, 0.72, bd) * (1 - 0.18 * bd * bd)
+			else
+				-- a cone with a soft top, rougher on its flanks
+				local t = smoothstep(1.0, 0.08, bd)
+				p = b.peak * t ^ 1.5 * (0.8 + 0.2 * WorldGen.fbm(x / 1800, z / 1800, 2, s + 9))
+				if b.crater then
+					-- a bowl sunk into the summit
+					p -= b.peak * 0.22 * smoothstep(0.2, 0.05, bd)
+				end
+			end
+			peak = math.max(peak, p)
 		end
 	end
 	d += WorldGen.fbm(x / 6500, z / 6500, 3, s) * 0.12
-	local coast = smoothstep(1.0, 0.86, d) -- 0 at sea .. 1 just inland of the beach
+	-- 0 at sea .. 1 just inland of the beach (a sea cliff rises over a much shorter run)
+	local coast = if reg.cliffs then smoothstep(1.0, 0.96, d) else smoothstep(1.0, 0.86, d)
 	local inland = smoothstep(0.92, 0.35, d) -- 0 on the coast .. 1 in the interior
 	local relief = reg.relief or 0
 	local mountains = reg.mountains or 0
@@ -219,11 +247,66 @@ function WorldGen.regionHeight(reg: any, x: number, z: number): number
 	elseif theme == "alpine" or theme == "arctic" then
 		local ridge = 1 - math.abs(WorldGen.fbm(x / 5200, z / 5200, 4, s + 11))
 		local high = smoothstep(0.98, 0.5, d)
-		land += (ridge * ridge * 0.85 + 0.15) * mountains * high
+		if reg.icecap then
+			-- an ice cap: flat ice, with only the highest ridges poking through
+			local n = WorldGen.fbm(x / 4500, z / 4500, 3, s + 17)
+			land += smoothstep(0.3, 0.46, n) * (0.7 + 0.3 * ridge) * mountains * high
+		else
+			land += (ridge * ridge * 0.85 + 0.15) * mountains * high
+		end
 		land += WorldGen.fbm(x / 2500, z / 2500, 3, s + 12) * relief * inland
+	elseif theme == "canyon" then
+		-- a high plateau ending in cliffs at the sea, with buttes standing on it and cut by
+		-- branching canyons
+		local top = smoothstep(0.96, 0.8, d)
+		land = 4 + (reg.base or 0) * top
+		local m = WorldGen.fbm(x / 6000, z / 6000, 3, s + 7)
+		land += smoothstep(0.16, 0.24, m) * mountains * top
+		land += WorldGen.fbm(x / 2500, z / 2500, 2, s + 12) * relief * top
+		local warp = WorldGen.fbm(x / 9000, z / 9000, 2, s + 3) * 1.2
+		local c = math.abs(WorldGen.fbm(x / 5500 + warp, z / 5500, 3, s + 5))
+		local cut = smoothstep(0.17, 0.06, c) * smoothstep(0.98, 0.8, d)
+		land = land + (40 - land) * cut
+	elseif theme == "saltflat" then
+		-- a dead-flat pan high up, ringed by bare mountains with a rough coast below them
+		local pan = smoothstep(0.95, 0.7, d)
+		land = 4 + (reg.base or 0) * pan + WorldGen.fbm(x / 900, z / 900, 2, s + 4) * relief * pan
+		local ridge = 1 - math.abs(WorldGen.fbm(x / 4200, z / 4200, 4, s + 11))
+		local rim = smoothstep(0.55, 0.75, d) * smoothstep(1.0, 0.85, d)
+		land += (ridge * ridge * 0.8 + 0.2) * mountains * rim
+	elseif theme == "karst" then
+		-- flat paddies with steep limestone towers standing on them
+		land += WorldGen.fbm(x / 3000, z / 3000, 2, s + 13) * relief * inland
+		local t = WorldGen.fbm(x / 2600, z / 2600, 3, s + 7)
+		local tower = smoothstep(0.26, 0.38, t) * (0.6 + 0.4 * WorldGen.fbm(x / 1100, z / 1100, 2, s + 8) + 0.4)
+		land += tower * mountains * smoothstep(0.95, 0.6, d)
+	elseif theme == "savanna" or theme == "outback" or theme == "prairie" then
+		-- wide, gently rolling plains; granite kopjes dot the savanna
+		land += (WorldGen.fbm(x / 5000, z / 5000, 3, s + 13) * 0.5 + 0.5) * relief * inland
+		if mountains > 0 then
+			local k = WorldGen.fbm(x / 1700, z / 1700, 2, s + 7)
+			land += smoothstep(0.32, 0.45, k) * mountains * inland
+		end
+	elseif theme == "taiga" or theme == "jungle" or theme == "temperate" or theme == "volcanic" or theme == "mediterranean" then
+		-- rolling hills, with ridges in the interior
+		land += (WorldGen.fbm(x / 3000, z / 3000, 3, s + 13) * 0.5 + 0.5) * relief * inland
+		local ridge = 1 - math.abs(WorldGen.fbm(x / 5200, z / 5200, 4, s + 11))
+		land += ridge * ridge * mountains * smoothstep(0.9, 0.3, d)
+		if theme == "taiga" then
+			-- lakes: hollows in the forest that sink below the water line
+			local lake = smoothstep(0.1, 0.2, WorldGen.fbm(x / 2600, z / 2600, 2, s + 31))
+			land = land + (-30 - land) * lake * smoothstep(0.95, 0.75, d)
+		end
 	else
 		-- island and bay: low rolling hills
 		land += (WorldGen.fbm(x / 3000, z / 3000, 3, s + 13) * 0.5 + 0.5) * relief * inland
+	end
+	if reg.rivers then
+		-- winding river channels down to the sea, wider toward their mouths
+		local warp = WorldGen.fbm(x / 8000, z / 8000, 2, s + 41) * 1.5
+		local r = math.abs(WorldGen.fbm(x / 9000 + warp, z / 9000, 2, s + 43))
+		local cut = smoothstep(0.08 + 0.05 * (1 - inland), 0.03, r) * smoothstep(1.0, 0.8, d)
+		land = land + (-20 - land) * cut
 	end
 	land += peak
 	-- Valley (Alps) or fjord (Arctic) along the runway: the relief eases off toward the
@@ -239,6 +322,12 @@ function WorldGen.regionHeight(reg: any, x: number, z: number): number
 		land = floor + (land - floor) * vm
 	end
 	local h = SEA_FLOOR + (land - SEA_FLOOR) * coast
+	local lg = reg.lagoon
+	if lg then
+		-- an atoll's lagoon is shallow, not open ocean
+		local ld = math.sqrt((x - lg.x) ^ 2 + (z - lg.z) ^ 2)
+		h = math.max(h, lg.depth + (SEA_FLOOR - lg.depth) * smoothstep(lg.r * 0.8, lg.r * 1.25, ld))
+	end
 	-- Nothing reaches the edge of the region's rectangle: it fades into the open sea.
 	local edge = Regions.insideDistance(reg.rect, x, z)
 	return h * smoothstep(0, 3000, edge) + SEA_FLOOR * (1 - smoothstep(0, 3000, edge))

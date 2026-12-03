@@ -10,6 +10,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Crowd = require(Shared.Crowd)
+local RegionStream = require(Shared.RegionStream)
+
+local function getWorldAttribute(name: string): any
+	return ReplicatedStorage:GetAttribute(name)
+end
+-- people only appear in a world region once the server has built its town and airport
+local function zoneReady(zone: any): boolean
+	return RegionStream.builtAt(zone.x, zone.z, getWorldAttribute)
+end
 
 local CrowdController = {}
 CrowdController.__index = CrowdController
@@ -156,7 +165,7 @@ function CrowdController:update(dt: number)
 		self:scanDangers(p)
 	end
 	local citiesReady = ReplicatedStorage:GetAttribute("WorldComplete") == true
-	local walkers = Crowd.update(self.manager, math.min(dt, 0.1), p.X, p.Y, p.Z, self.dangers, citiesReady)
+	local walkers = Crowd.update(self.manager, math.min(dt, 0.1), p.X, p.Y, p.Z, self.dangers, citiesReady, zoneReady)
 
 	-- release rigs whose walker has gone
 	local live: { [Crowd.Walker]: boolean } = {}

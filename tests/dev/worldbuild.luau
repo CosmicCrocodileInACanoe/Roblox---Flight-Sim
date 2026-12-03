@@ -56,6 +56,7 @@ for _, id in Airports.order do load("AirportBuilder").build(id, af) end
 print("airports ok", os.clock() - t0)
 local sf = Mock.Instance.new("Folder"); sf.Parent = world
 print("cities", load("CityBuilder").build(sf, world))
+print("region towns", load("CityBuilder").buildAllRegions(sf, world))
 print("region scenery", load("RegionScenery").build(sf))
 print("waits", waits, "time", os.clock() - t0)
 

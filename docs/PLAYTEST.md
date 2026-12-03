@@ -330,13 +330,13 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     (its wing is too wide for the gate stands). Damage it and check the damage list
     names its engines Engine 1 to Engine 6.
 
-31. **World regions.** In the menu, step through **Airport**: there are seven, and each
+31. **World regions.** In the menu, step through **Airport**: there are 22 (item 32 covers
+    the 15 newest), and each
     region airport shows its region in brackets with a description in the tip line. For
     each of Sunreach (desert), Edelweiss Valley (mountains), Coral Cay (tropical), Lumina
     Bay (mega-city hub) and Frostholm (Arctic), start on a runway and check:
-    - The land around the airport is there once the world finishes building (it's built
-      in the second stage, so for the first few seconds after a server starts the airport
-      may stand on its own in the sea).
+    - The land around the airport is there when the flight starts (each region is built
+      the first time someone picks it or flies near it; see item 32).
     - The ground looks right for the region: sand and red mesas, meadows and pines under
       snowy rock, white beaches with turquoise shallows and palms, green hills behind a
       tall skyline, snow and dark rock with icebergs in the fjord.
@@ -346,6 +346,31 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     - The minimap shows the region and its town.
     - Look for jitter on the ground at Sunreach and Frostholm, the two airports furthest
       from the world's centre (just over 40 km). Report any shaking.
+
+32. **Fifteen more regions, built on demand.** In the menu, step through **Airport**: there
+    are now 22. Then:
+    - Pick a far one you haven't visited on this server (for example Whitepan Salt
+      Flats) and start on a runway. Check: a message says the region is being built, and
+      the flight starts a few seconds later with the land, airport, town and trees there.
+      Note how many seconds it took.
+    - From Harbor City, fly toward Calarocca (south across the sea, about 30 km).
+      Watch the horizon: the island should already be there by the time you can make it
+      out through the haze. Report if land pops in close up.
+    - At each new region you get to, check the ground looks right for its theme: red
+      canyons and buttes (Redstone), a port city skyline (Port Meridian), olive hills and a
+      big rock (Calarocca), green fields and cliffs (Emerald Isles), little islands round a
+      turquoise lagoon (Azure Atoll), pine forest and lakes (Loonwater), white ice with
+      black peaks (Polaris), giant peaks around a high valley field (Summit Shelf), green
+      limestone towers (Jadepeak), white salt ringed by brown mountains (Whitepan), golden
+      grass with acacias and a snowy mountain (Kalara), red earth and a big red rock
+      (Redheart), jungle and muddy channels (Verdant Delta), black lava and a steaming
+      volcano (Emberfell), and wheat fields with silos (Goldfield).
+    - Take off and land on both ends at Summit Shelf (high and walled in) and Calarocca
+      (the rock beside the runway): the approaches should clear the terrain.
+    - Look for jitter at the far ring (Kalara, Whitepan, Jadepeak and Redheart, 75 to 85 km
+      out). Report any shaking, and compare it with Sunreach.
+    - Press F9 and check the server log has one "[World] built ..." line per region you
+      visited, and none for regions nobody went near.
 
 ## C. Report back
 

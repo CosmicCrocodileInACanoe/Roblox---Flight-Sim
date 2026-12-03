@@ -20,7 +20,7 @@ for _, r in Regions.list do
 end
 LUAU
 luau tests/generated/region_cams.luau > tests/generated/region_cams.txt
-REGIONS=${*:-desert alpine tropical metro arctic}
+REGIONS=${*:-desert alpine tropical metro arctic canyon port mediterranean emerald atoll taiga polar summit karst saltflat savanna outback jungle volcanic prairie}
 for r in $REGIONS; do
 	echo "return \"$r\"" > tests/generated/region_dump.luau
 	luau tests/dev/worldbuild.luau | grep '^R ' > "$OUT/dump_$r.txt"

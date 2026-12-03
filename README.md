@@ -1,7 +1,7 @@
 # Open Skies (working title): Roblox passenger flight simulator
 
 Milestone 1 vertical slice: one original narrow-body twin jet (Meridian 200), a physics-driven
-flight model, seven airports in six world regions (see "World regions"), cities and towns, component damage with detachment
+flight model, 22 airports in 21 world regions (see "World regions"), cities and towns, component damage with detachment
 and debris, a HUD, a menu, missions with landing grades, and reset.
 
 Everything here is original. No code, models, textures, sounds or names came from FableFlight
@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 796 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 799 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `796 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `799 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -150,7 +150,7 @@ back up on its wheels.
 
 ## World regions
 
-Besides the home coast (Harbor City and Ridgeview) the world has five more landmasses
+Besides the home coast (Harbor City and Ridgeview) the world has 20 more landmasses
 across the sea, each modelled on a different kind of place around the world, with its
 own airport, town or city, terrain colours, trees and sky tint. Pick one under
 **Airport** in the menu (the row says which region it is, and the tip under the menu
@@ -165,14 +165,43 @@ between them.
 | CAY Coral Cay International | Coral Islands (tropical) | White beaches, turquoise lagoons, palm trees, a lighthouse and an old volcano |
 | LUM Lumina Bay International | Lumina Bay (mega-city hub) | An airport on reclaimed land next to a huge, dense skyline with green hills behind |
 | FRS Frostholm Fjord | Frostholm Fjords (Arctic) | Snowfields, glaciers and dark rock either side of a fjord, with icebergs in the water |
+| CYN Redstone Canyon Mesa | Redstone Canyon (canyon) | A red rock plateau ending in sea cliffs, cut by deep canyons, with buttes; the runway is on the mesa top, about 200 m up |
+| PMR Port Meridian International | Port Meridian (port city) | A second big hub: a 3,800 x 60 m runway on reclaimed land in a bay, a tall port city and green hills |
+| CLR Calarocca | Calarocca (Mediterranean) | Dry olive hills, cypresses, a white town and a huge limestone rock right beside the runway |
+| EMR Emerald Isles | Emerald Isles (green isles) | Patchwork fields, hedgerow trees and sea cliffs |
+| AZA Azure Atoll | Azure Atoll (atoll) | A ring of small coral islands around a shallow turquoise lagoon, with sea at both runway ends |
+| LWL Loonwater Lakes | Loonwater Lakes (lakes and forest) | Dark pine forest dotted with lakes around a bush town |
+| PLR Polaris Ice Station | Polaris Ice Station (ice cap) | A long ice runway on a high ice cap, with black rock peaks poking through and icebergs offshore |
+| SMT Summit Shelf | Summit Shelf (high mountains) | A field about 920 m up on a valley shelf, walled in by the biggest peaks in the game |
+| JDK Jadepeak Karst | Jadepeak Karst (karst peaks) | Steep green limestone towers rising out of flat paddies |
+| WPN Whitepan Salt Flats | Whitepan Salt Flats (salt flats) | A blinding white salt pan about 310 m up, ringed by bare mountains, with the longest runway in the game (4,500 x 60 m) |
+| KLR Kalara International | Kalara Savanna (savanna) | Golden grass, flat-topped acacias, granite outcrops and a lone snow-capped mountain |
+| RHT Redheart Outback | Redheart Outback (outback) | Flat red earth and spinifex, and one giant sandstone monolith near the strip |
+| VDL Verdant Delta | Verdant Delta (rainforest) | Dense jungle hills, muddy river channels and a strip cut out of the trees |
+| EMB Emberfell | Emberfell Isle (volcanic) | Black lava fields, green moss and a volcano with glowing lava in its crater and a steam plume |
+| GLD Goldfield Plains | Goldfield Plains (prairie) | Square wheat fields, windbreak tree rows and grain silos beside the town |
 
 The names are made up; the places are only inspired by real kinds of airport. Flying into
 a region tints the haze and light (warm dust in the desert, crisp blue air in the Alps and
 the Arctic, grey city haze over Lumina Bay) and the HUD welcomes you by name. The minimap
 shows every region in its own colours.
 
-Distances from Harbor City: Coral Cay is about 17 km away, Lumina Bay about 35 km, the
-Alps and Frostholm about 40 km and Sunreach about 55 km.
+Distances from Harbor City: Coral Cay is about 17 km away, Calarocca 30 km, Lumina Bay
+35 km, Frostholm, the Emerald Isles and the Alps about 40 km, Azure Atoll and Loonwater
+about 45 to 50 km, Sunreach, Port Meridian, Redstone Canyon and Emberfell 55 to 60 km,
+Verdant Delta, Polaris, Summit Shelf and Goldfield 60 to 65 km, and the far ring (Kalara,
+Whitepan, Jadepeak and Redheart) 75 to 85 km. Every region stays within 258,000 studs of
+the world's centre on each axis: Roblox positions there have the same precision (1/64
+stud, under 5 mm) as at Sunreach's far edge, so the new regions jitter no more than the
+first five did.
+
+**Built on demand.** A server builds a region (its land, airport, town and trees) the
+first time a player comes within 21 km of it, or picks one of its airports in the menu
+(the flight then starts as soon as the region is ready, usually within a few seconds, with
+a message saying so). Regions stay built after that. So a server only holds the regions
+its players have visited, instead of all twenty, which keeps start-up quick and part
+counts close to what they were with five regions. The ground itself is solid from the
+start (the flight model reads the height field), so flying in early is safe, just plain.
 
 ## Firefighting
 
@@ -328,6 +357,7 @@ src/shared/               Pure Luau, used by the server, the client and the test
   Grading, Mission        landing score, gate-to-gate mission state machine
   Airports, WorldGen      airport layouts, deterministic terrain height field
   Regions                 the world regions: themed landmasses, their airports, sky tints
+  RegionStream            which regions a server should build, given where players are
   Selection               what the menu offers and the server accepts: aircraft, airport, starts, routes
   Stunts                  Stunts ring course, race rules (passes, misses, penalties, medals), race tune
   Wildfire                fire sites, where dropped water lands, how much reaches a fire

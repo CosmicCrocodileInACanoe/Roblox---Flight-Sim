@@ -29,6 +29,16 @@ local INFIELD = {
 	tropical = { color = Color3.fromRGB(86, 140, 62), material = Enum.Material.Grass },
 	metro = { color = Color3.fromRGB(110, 132, 70), material = Enum.Material.Grass },
 	arctic = { color = Color3.fromRGB(236, 240, 246), material = Enum.Material.Snow },
+	canyon = { color = Color3.fromRGB(186, 118, 76), material = Enum.Material.Ground },
+	mediterranean = { color = Color3.fromRGB(170, 156, 104), material = Enum.Material.Ground },
+	taiga = { color = Color3.fromRGB(96, 116, 66), material = Enum.Material.Grass },
+	karst = { color = Color3.fromRGB(112, 156, 72), material = Enum.Material.Grass },
+	saltflat = { color = Color3.fromRGB(240, 240, 234), material = Enum.Material.Salt },
+	savanna = { color = Color3.fromRGB(190, 164, 94), material = Enum.Material.Grass },
+	outback = { color = Color3.fromRGB(190, 96, 52), material = Enum.Material.Ground },
+	jungle = { color = Color3.fromRGB(70, 128, 56), material = Enum.Material.Grass },
+	volcanic = { color = Color3.fromRGB(66, 64, 62), material = Enum.Material.Basalt },
+	prairie = { color = Color3.fromRGB(200, 172, 98), material = Enum.Material.Grass },
 }
 local WHITE = Color3.fromRGB(232, 232, 226)
 local YELLOW = Color3.fromRGB(226, 182, 46)

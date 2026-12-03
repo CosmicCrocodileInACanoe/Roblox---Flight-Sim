@@ -194,6 +194,19 @@ Bird strike: a flock flies into the nose a second or two later. Strong winds: yo
 sideways and sink in the downburst halfway through. Clear weather removes them; R resets.
 Note any Output errors from HazardController, HazardPanel or FlightController.
 
+Systems failures (the menu is wider now, with three columns of failures). At cruise in the
+Meridian 200, try each one, pressing Y (Fix all) between them, and check that the AIRFRAME
+panel lists it in orange: All engines out stops every engine and I relights them;
+Compressor stall makes the thrust and N1 swing, the HUD says ENGINE SURGE, and pulling the
+throttle under 40% for 3 s clears it; Reverser opens yaws hard toward one engine until you
+throttle back; Throttle stuck keeps N1 put when you move the throttle; Trim runaway shows
+TRIM creeping to +/-1.00 and the nose follows; Spoilers deploy shows SPDBRK 100%; Split
+flaps then F rolls the aircraft; Wing icing stalls earlier; Bad airspeed freezes the speed
+tape, then climb and it reads high; Cabin pressure at 15,000 ft shows CABIN ALTITUDE, and
+after ~40 s HYPOXIA and the screen darkens until you descend; Autopilot fails disconnects
+autoland (3) and refuses to re-engage; Brake failure (after landing) shows BRAKES FAILED
+and B does nothing; Steering failure on the ground stops the nose wheel turning.
+
 17. **Rudder and Free mode.** In the Meridian 200 at cruise in Easy mode, hold Q for 4 s:
     the nose swings left and keeps going left (a slight bank into it is fine), with no
     back-and-forth wobble. Let go: the nose eases back in about a second and the wings
@@ -277,6 +290,62 @@ Note any Output errors from HazardController, HazardPanel or FlightController.
       exploding.
     - A normal landing, even a firm one at about 600 fpm, still breaks nothing.
     - Press Y: the fires are gone with the damage.
+
+26. **People on foot.** Spawn at a Harbor City gate and look out at the terminal: ground
+    crew in orange or yellow vests walk the apron edge, and from the landside (where you
+    spawn on foot) travellers walk the plaza, some pulling suitcases. Fly low (under about
+    250 m) over Harbor City and any town: people walk the sidewalks and cross the streets,
+    sometimes stopping. Climb above about 250 m: they disappear. Taxi quickly toward the
+    crew: they run away. Check the frame rate does not drop near them (`Shift+F5`).
+
+27. **New towns.** On the home landmass there are now 13 places: Ashford (a mid-size city south-east
+    with towers), Fairfield, Riverton, Millbrook, Oakdale, Sunvale, Stonebridge and Cedar
+    Falls as well as the old ones. Fly to a few: each sits on flat ground with houses round
+    it, every town has a water tower, and country roads run out to them from the highway.
+    No town sits on an approach path.
+
+28. **Dents, holes and shattering.** In the Meridian 200, Normal mode:
+    - Clip a wingtip on a building at low speed (about 100 kt, gentle angle): dents and a
+      hole or two with torn edges bent inward, a few small panels fly off, and the wing
+      stays on. Look through a hole: you can see into or through the wing.
+    - Belly-land hard at about 150 kt: the wings and tail stay on, dented and holed; engines
+      may shear off.
+    - Dive into open ground at 250 kt or more: the plane breaks into many small pieces (not
+      a few big ones). The cockpit stays whole. Frame rate recovers after a few seconds.
+    - Repeat the dive several times without Fix all: old pieces go first and the server
+      stays smooth (`GameConfig.debris` caps).
+    - Press Y: holes, fragments and chunks are all gone.
+
+29. **Throttle at 0% (Arrowstar).** Pick the Arrowstar, Easy mode, and fly level at about
+    250 kt. Pull the throttle to 0%: the HUD says THR 0%, the engines drop to idle and the
+    aircraft slows down. Only when it gets close to the stall does Easy mode add power,
+    and then the HUD shows the real setting with AUTO after it (for example THR  45%  AUTO).
+    The speed floor never lights the afterburners. On the runway at 0% with the brakes off,
+    the Arrowstar (and the other airliners) stays put instead of creeping forward.
+
+30. **New aircraft.** Pick each of Skylark 90, Horizon 350 and Colossus 6 and check that
+    it looks right on the runway (engines, gear and tail sitting on or under the right
+    surfaces, nothing floating), takes off, flies and lands. Colossus 6: six engines show
+    as two columns of three bars on the ENGINES panel; it is offered runway starts only
+    (its wing is too wide for the gate stands). Damage it and check the damage list
+    names its engines Engine 1 to Engine 6.
+
+31. **World regions.** In the menu, step through **Airport**: there are seven, and each
+    region airport shows its region in brackets with a description in the tip line. For
+    each of Sunreach (desert), Edelweiss Valley (mountains), Coral Cay (tropical), Lumina
+    Bay (mega-city hub) and Frostholm (Arctic), start on a runway and check:
+    - The land around the airport is there once the world finishes building (it's built
+      in the second stage, so for the first few seconds after a server starts the airport
+      may stand on its own in the sea).
+    - The ground looks right for the region: sand and red mesas, meadows and pines under
+      snowy rock, white beaches with turquoise shallows and palms, green hills behind a
+      tall skyline, snow and dark rock with icebergs in the fjord.
+    - The sky tint changes as you fly in, and the HUD says "Welcome to ...".
+    - Take off and land again on both runway ends: nothing pokes through the runway, and
+      the approaches (including the valley approach at Edelweiss) clear the terrain.
+    - The minimap shows the region and its town.
+    - Look for jitter on the ground at Sunreach and Frostholm, the two airports furthest
+      from the world's centre (just over 40 km). Report any shaking.
 
 ## C. Report back
 

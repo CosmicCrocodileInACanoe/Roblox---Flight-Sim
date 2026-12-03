@@ -25,7 +25,7 @@ export type Rng = () -> number -- uniform [0, 1)
 
 export type Action = {
 	op: string, -- "engineFail" | "engineFlameout" | "detach" | "section" | "hurt" | "failure"
-	index: number?, -- engine index
+	index: number?, -- engine index (also the value for "reverserDeploy" / "engineSurge")
 	fire: boolean?,
 	component: string?,
 	section: string?,
@@ -39,6 +39,7 @@ export type Plan = {
 	id: string,
 	actions: { Action },
 	message: string,
+	quiet: boolean?, -- a systems failure: no bang, no shake
 }
 
 Hazards.FAILURES = {
@@ -50,7 +51,55 @@ Hazards.FAILURES = {
 	{ id = "hydraulics", label = "Hydraulics", hint = "Gear and flaps stop moving" },
 	{ id = "fuelLeak", label = "Fuel leak", hint = "Fuel drains fast" },
 	{ id = "gearCollapse", label = "Gear collapse", hint = "One landing-gear leg folds" },
+	{ id = "allEngines", label = "All engines out", hint = "Bad fuel flames out every engine. Relight with I, or glide to a runway" },
+	{ id = "engineSurge", label = "Compressor stall", hint = "An engine bangs and surges. Hold the throttle under 40% for 3 s to clear it" },
+	{ id = "reverser", label = "Reverser opens", hint = "One thrust reverser deploys in flight and yaws you hard. Throttle back" },
+	{ id = "throttleStuck", label = "Throttle stuck", hint = "Thrust stays where it is. Use drag, or shut the engines down (I)" },
+	{ id = "trimRunaway", label = "Trim runaway", hint = "Pitch trim runs to full nose-up or nose-down. Hold it with the stick" },
+	{ id = "spoilers", label = "Spoilers deploy", hint = "The speedbrakes come out and stay out: more drag, less lift" },
+	{ id = "flapSplit", label = "Split flaps", hint = "Flaps on one wing jam. Moving the flaps now makes it roll" },
+	{ id = "icing", label = "Wing icing", hint = "Ice on the wings: less lift, more drag and it stalls sooner. Keep speed up" },
+	{ id = "pitot", label = "Bad airspeed", hint = "A blocked pitot tube: the speed readout lies. Fly pitch and power" },
+	{ id = "depressurise", label = "Cabin pressure", hint = "Cabin pressure is lost. Get below 10,000 ft before the pilot gets hypoxic" },
+	{ id = "autopilot", label = "Autopilot fails", hint = "Autoland and auto refill disconnect and won't engage" },
+	{ id = "brakes", label = "Brake failure", hint = "Wheel brakes and parking brake stop working. Use reverse and a long runway" },
+	{ id = "steering", label = "Steering failure", hint = "Nose-wheel steering stops working. Steer with rudder and brakes" },
 }
+
+-- Short labels for the systems failures that are active, for the HUD.
+local FAILURE_LINES = {
+	{ key = "throttleStuck", text = "THROTTLE STUCK" },
+	{ key = "trimRunaway", text = "TRIM RUNAWAY" },
+	{ key = "speedbrakeStuck", text = "SPOILERS DEPLOYED" },
+	{ key = "flapSplit", text = "FLAPS SPLIT" },
+	{ key = "flapsJam", text = "FLAPS JAMMED" },
+	{ key = "gearStuck", text = "GEAR STUCK" },
+	{ key = "icing", text = "WING ICE" },
+	{ key = "pitot", text = "IAS UNRELIABLE" },
+	{ key = "depressurised", text = "CABIN PRESSURE" },
+	{ key = "autopilotFail", text = "AUTOPILOT FAIL" },
+	{ key = "brakeFail", text = "BRAKES FAILED" },
+	{ key = "steeringFail", text = "STEERING FAILED" },
+	{ key = "reverserDeploy", text = "REVERSER UNLOCKED" },
+	{ key = "engineSurge", text = "ENGINE SURGE" },
+	{ key = "fuelLeak", text = "FUEL LEAK" },
+	{ key = "elevatorJam", text = "ELEVATOR JAM" },
+	{ key = "aileronJam", text = "AILERON JAM" },
+	{ key = "rudderJam", text = "RUDDER JAM" },
+}
+
+function Hazards.failureLines(failures: { [string]: any }?): { string }
+	local out = {}
+	if not failures then
+		return out
+	end
+	for _, l in FAILURE_LINES do
+		if failures[l.key] ~= nil and failures[l.key] ~= false then
+			table.insert(out, l.text)
+		end
+	end
+	return out
+end
 
 Hazards.WEATHER = {
 	{ id = "tornado", label = "Tornado", hint = "A twister touches down ahead. Fly around it or get thrown about" },
@@ -154,6 +203,8 @@ local function engineName(fm: any, i: number): string
 		s ..= "outer "
 	elseif string.find(comp, "Inner") then
 		s ..= "inner "
+	elseif string.find(comp, "Mid") then
+		s ..= "middle "
 	end
 	return s .. "engine"
 end
@@ -264,6 +315,105 @@ function Hazards.plan(id: string, fm: any, rng: Rng): (Plan?, string?)
 		table.insert(actions, { op = "hurt", component = g, amount = downTo(fm, g, 0.05) })
 		local where = if string.find(g, "Nose") then "nose" elseif string.find(g, "Tail") then "tail" else sideWord(g) .. "main"
 		msg = `The {where} gear leg has collapsed`
+	elseif id == "allEngines" then
+		local running = Hazards.engines(fm, true)
+		if #running == 0 then
+			return nil, "No engine is running"
+		end
+		for _, i in running do
+			table.insert(actions, { op = "engineFlameout", index = i })
+		end
+		msg = if #fm.cfg.engines == 1
+			then "Fuel contamination: the engine has flamed out. Press I to relight, or glide to a runway"
+			else "Fuel contamination: all engines have flamed out. Press I to relight, or glide to a runway"
+	elseif id == "engineSurge" then
+		if fm.failures.engineSurge then
+			return nil, "An engine is already surging"
+		end
+		local i = pick(Hazards.engines(fm, true), rng)
+		if not i then
+			return nil, "No engine is running"
+		end
+		table.insert(actions, { op = "failure", kind = "engineSurge", index = i })
+		msg = `Compressor stall: the {engineName(fm, i)} is surging. Throttle below 40% to clear it`
+	elseif id == "reverser" then
+		if fm.failures.reverserDeploy then
+			return nil, "A reverser is already open"
+		end
+		local list = {}
+		for _, i in Hazards.engines(fm, true) do
+			if (fm.cfg.engines[i].reverseFraction or 0) > 0 then
+				table.insert(list, i)
+			end
+		end
+		local i = pick(list, rng)
+		if not i then
+			return nil, "This aircraft has no thrust reversers (or none running)"
+		end
+		table.insert(actions, { op = "failure", kind = "reverserDeploy", index = i })
+		msg = `The {engineName(fm, i)} reverser has deployed in flight! Throttle back and hold it straight`
+	elseif id == "throttleStuck" then
+		if fm.failures.throttleStuck then
+			return nil, "The throttle is already stuck"
+		end
+		table.insert(actions, { op = "failure", kind = "throttleStuck" })
+		msg = "Throttle stuck! Thrust won't change. Use drag, or shut the engines down with I"
+	elseif id == "trimRunaway" then
+		if fm.failures.trimRunaway then
+			return nil, "The trim is already running away"
+		end
+		local up = rng() < 0.5
+		table.insert(actions, { op = "failure", kind = if up then "trimRunawayUp" else "trimRunawayDown" })
+		msg = if up then "Trim runaway, nose UP! Push to hold the nose down" else "Trim runaway, nose DOWN! Pull to hold the nose up"
+	elseif id == "spoilers" then
+		if fm.failures.speedbrakeStuck then
+			return nil, "The spoilers are already out"
+		end
+		table.insert(actions, { op = "failure", kind = "speedbrakeStuck" })
+		msg = "Spoilers deployed and stuck out. Add power to hold speed"
+	elseif id == "flapSplit" then
+		if fm.failures.flapSplit or fm.failures.flapsJam then
+			return nil, "The flaps have already failed"
+		end
+		local left = rng() < 0.5
+		table.insert(actions, { op = "failure", kind = if left then "flapSplitLeft" else "flapSplitRight" })
+		msg = `{if left then "Left" else "Right"} flaps jammed. Moving the flaps now will roll the aircraft`
+	elseif id == "icing" then
+		if fm.failures.icing then
+			return nil, "The wings are already iced"
+		end
+		table.insert(actions, { op = "failure", kind = "icing" })
+		msg = "Ice is building on the wings. It will stall sooner: keep the speed up"
+	elseif id == "pitot" then
+		if fm.failures.pitot then
+			return nil, "The airspeed is already unreliable"
+		end
+		table.insert(actions, { op = "failure", kind = "pitot" })
+		msg = "Airspeed unreliable: the pitot tube is blocked. Fly pitch and power"
+	elseif id == "depressurise" then
+		if fm.failures.depressurised then
+			return nil, "The cabin has already lost pressure"
+		end
+		table.insert(actions, { op = "failure", kind = "depressurised" })
+		msg = "Cabin depressurisation! Descend below 10,000 ft"
+	elseif id == "autopilot" then
+		if fm.failures.autopilotFail then
+			return nil, "The autopilot has already failed"
+		end
+		table.insert(actions, { op = "failure", kind = "autopilotFail" })
+		msg = "Autopilot failure. You have control"
+	elseif id == "brakes" then
+		if fm.failures.brakeFail then
+			return nil, "The brakes have already failed"
+		end
+		table.insert(actions, { op = "failure", kind = "brakeFail" })
+		msg = "Brake failure: wheel brakes won't work. Plan a long landing roll"
+	elseif id == "steering" then
+		if fm.failures.steeringFail then
+			return nil, "Steering has already failed"
+		end
+		table.insert(actions, { op = "failure", kind = "steeringFail" })
+		msg = "Nose-wheel steering failed. Steer with rudder and brakes"
 	elseif id == "lightning" then
 		local struck = pick(Hazards.componentsOfKind(fm, "wing"), rng) or pick(Hazards.componentsOfKind(fm, "tail"), rng)
 		if struck then
@@ -301,7 +451,13 @@ function Hazards.plan(id: string, fm: any, rng: Rng): (Plan?, string?)
 	else
 		return nil, "Unknown event"
 	end
-	return { id = id, actions = actions, message = msg }, nil
+	local quiet = true
+	for _, a in actions do
+		if a.op ~= "failure" and a.op ~= "engineFlameout" then
+			quiet = false
+		end
+	end
+	return { id = id, actions = actions, message = msg, quiet = quiet }, nil
 end
 
 -- Apply a plan to a FlightModel. Damage events for the server are queued in
@@ -327,7 +483,7 @@ function Hazards.apply(fm: any, plan: Plan): { { component: string, dv: number }
 		elseif a.op == "hurt" then
 			Damage.hurt(fm.damage, a.component :: string, a.amount or 0, false)
 		elseif a.op == "failure" then
-			fm:setFailure(a.kind :: string, true)
+			fm:setFailure(a.kind :: string, true, a.index)
 		end
 		if a.dent and a.dent > 0 and a.component then
 			table.insert(dents, { component = a.component, dv = a.dent })

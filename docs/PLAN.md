@@ -109,6 +109,13 @@ and `Debris`.
   coast. Atmosphere density is 0.1 on clear days so mountains and skylines show 20+ km out.
 - The outer ring has a northern range, eastern highlands and western fells for horizon
   silhouettes, plus three towns: Pinecrest (north), Lakeview (east), Westhaven (west).
+- Eight more places: Ashford (a mid-size city on the southern plateau, towers but no spire)
+  and the towns Fairfield, Riverton, Millbrook, Oakdale, Sunvale, Stonebridge and Cedar Falls.
+  Every town has a water tower, and country roads link them to the highway.
+- **People on foot** (`Shared/Crowd`, `client/CrowdController`): sidewalk graphs round every
+  block, a plaza grid outside each terminal and an apron-edge lane for ground crew. Only
+  up to 70 walkers exist, all within about 200 m of a low camera, drawn locally (no
+  replication, no collisions). They run from aircraft moving toward them on the ground.
 - Airports and cities are flattened. Beyond each runway end the terrain is kept below a 2.5%
   surface, so a 3° final has real clearance over the hills.
 - **Harbor City International (HBR):** runway 09/27, 3,000 m, on the coast, 6 gates.

@@ -94,7 +94,7 @@ return { name = "Aircraft and airport selection", run = function(T)
 		local SPM = Units.STUDS_PER_METER
 		for _, ap in Airports.order do
 			local l = Airports.layout(ap)
-			for _, id in { "atlas400", "celestia800" } do
+			for _, id in { "atlas400", "celestia800", "horizon350", "colossus6" } do
 				local span, nose, tail = Selection.dimensions(Registry.get(id))
 				-- Two of the same jumbo side by side.
 				local spacing = Airports.list[ap].gateSpacingM

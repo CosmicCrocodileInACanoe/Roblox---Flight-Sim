@@ -1,7 +1,7 @@
 # Open Skies (working title): Roblox passenger flight simulator
 
 Milestone 1 vertical slice: one original narrow-body twin jet (Meridian 200), a physics-driven
-flight model, two airports linked by a ~25 km route, two cities, component damage with detachment
+flight model, seven airports in six world regions (see "World regions"), cities and towns, component damage with detachment
 and debris, a HUD, a menu, missions with landing grades, and reset.
 
 Everything here is original. No code, models, textures, sounds or names came from FableFlight
@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 654 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 796 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `654 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `796 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -113,7 +113,23 @@ parts fall away as real debris and the aircraft flies differently:
 | Hydraulics | Gear and flaps stop moving |
 | Fuel leak | Fuel drains fast |
 | Gear collapse | One landing-gear leg folds |
+| All engines out | Bad fuel flames out every engine; relight with **I** or glide to a runway |
+| Compressor stall | One engine bangs and surges (thrust swings 30-100%). Hold the throttle under 40% for 3 s to clear it |
+| Reverser opens | One thrust reverser deploys in flight: hard yaw and drag until you throttle back (jets and turboprops with reversers only) |
+| Throttle stuck | Thrust stays where it is whatever the lever says. Use drag, or shut the engines down |
+| Trim runaway | Pitch trim runs to full nose-up or nose-down over ~12 s. Hold it with the stick |
+| Spoilers deploy | Speedbrakes come out and stay out: more drag, less lift |
+| Split flaps | Flaps on one wing jam where they are; moving the flaps now rolls the aircraft |
+| Wing icing | Less lift, more drag, stalls about 5° sooner |
+| Bad airspeed | Blocked pitot tube: the speed readout freezes, then reads high in a climb and low in a descent, with false overspeed warnings. Fly pitch and power. The autopilot drops out |
+| Cabin pressure | Above 10,000 ft for 40 s the pilot gets hypoxic: the screen darkens and stick inputs fade. Descend and it clears |
+| Autopilot fails | Autoland and auto refill disconnect and won't engage |
+| Brake failure | Wheel brakes and parking brake do nothing. Use reverse and a long runway |
+| Steering failure | Nose-wheel steering stops; steer with rudder and differential thrust |
 | Random failure | Any of the above that can still happen |
+
+Active systems failures are listed in orange at the top of the AIRFRAME panel (bottom
+right), and the HUD shows cautions for cabin altitude, engine surge and an unlocked reverser.
 
 Weather and hazards:
 
@@ -131,6 +147,32 @@ the aircraft in place: torn-off parts go back on, dents, bends and failures disa
 every part is back to 100%. You keep your position, speed, engines and controls, and the
 flight, mission or race carries on. Only a wreck lying still on its side or roof is stood
 back up on its wheels.
+
+## World regions
+
+Besides the home coast (Harbor City and Ridgeview) the world has five more landmasses
+across the sea, each modelled on a different kind of place around the world, with its
+own airport, town or city, terrain colours, trees and sky tint. Pick one under
+**Airport** in the menu (the row says which region it is, and the tip under the menu
+describes it), or fly there: they all share one world, and Airline mode has routes
+between them.
+
+| Airport | Region | What it's like |
+| --- | --- | --- |
+| HBR Harbor City International, RDV Ridgeview Regional | Harbor Coast (home) | Farmland, forests and mountains between a coastal city and a hill town |
+| SUN Sunreach International | Sunreach Gulf (desert) | Golden dunes, red sandstone mesas, date palms and a 4,000 x 60 m runway beside a city of supertall towers |
+| ALP Edelweiss Valley | Edelweiss Alps (mountains) | A field about 560 m up in a valley walled by snowy peaks; approaches come up the valley from the sea |
+| CAY Coral Cay International | Coral Islands (tropical) | White beaches, turquoise lagoons, palm trees, a lighthouse and an old volcano |
+| LUM Lumina Bay International | Lumina Bay (mega-city hub) | An airport on reclaimed land next to a huge, dense skyline with green hills behind |
+| FRS Frostholm Fjord | Frostholm Fjords (Arctic) | Snowfields, glaciers and dark rock either side of a fjord, with icebergs in the water |
+
+The names are made up; the places are only inspired by real kinds of airport. Flying into
+a region tints the haze and light (warm dust in the desert, crisp blue air in the Alps and
+the Arctic, grey city haze over Lumina Bay) and the HUD welcomes you by name. The minimap
+shows every region in its own colours.
+
+Distances from Harbor City: Coral Cay is about 17 km away, Lumina Bay about 35 km, the
+Alps and Frostholm about 40 km and Sunreach about 55 km.
 
 ## Firefighting
 
@@ -285,6 +327,7 @@ src/shared/               Pure Luau, used by the server, the client and the test
   Crash                   crash feel: per-component profiles, dents, break points, debris breakup
   Grading, Mission        landing score, gate-to-gate mission state machine
   Airports, WorldGen      airport layouts, deterministic terrain height field
+  Regions                 the world regions: themed landmasses, their airports, sky tints
   Selection               what the menu offers and the server accepts: aircraft, airport, starts, routes
   Stunts                  Stunts ring course, race rules (passes, misses, penalties, medals), race tune
   Wildfire                fire sites, where dropped water lands, how much reaches a fire
@@ -347,6 +390,24 @@ children with it: a wing takes its engines and gear. A wrecked centre fuselage b
 plane into pieces. Outer wing sections and stabiliser tips can tear off before the whole
 wing goes, and debris splits again on hard secondary hits.
 
+**Slow vs fast crashes** (`Crash.STRENGTH.breakupDv` 22 m/s, `shatterDv` 34 m/s):
+
+- **Slow** (a hit under 22 m/s, or scraping along the ground). Wings, tailplanes and body
+  sections dent, bend and get holes but stay on, even when crushed to nothing. Engines and
+  gear can still shear off, as their mounts are built to. A slow wreck stays in one piece.
+- **Holes** (from about 8 to 10 m/s, per component `holeDv`). Small skin panels at the hit
+  fly off as fragments, leaving a real gap, and a dark hole with a scorched ring and torn
+  metal petals bent inward is fixed to the skin. Bigger hits make bigger holes, up to
+  `maxHoleRadius`, and each component takes at most `maxHoles`.
+- **Fast** (22 m/s or more). Parts tear off as before.
+- **Shattering** (34 m/s or more). A part that comes off breaks into many small chunks
+  instead of one: about 4 m pieces at 34 m/s, down to 2 m at twice that, at most
+  `maxChunks` per component. The cockpit with the pilot stays in one piece.
+
+Planes are built in smaller pieces for this: wing and tail skins are grids of panels (strips
+about 3 m wide, split front and back on wide chords) and the fuselage barrel is a row of
+rings about 3 m long.
+
 Set `breakApart = false` to keep planes in one piece. A wrecked component then stays
 attached and collapses instead: wings droop, gear folds and the fuselage sags. Parts come
 off only in truly extreme hits, at `Damage.EXTREME_FACTOR` (2.2) times their destroy speed.
@@ -392,11 +453,14 @@ All of them pass the same offline flight tests.
 | Nightjar T2 | Twin-engine fighter | two canted fins, two nozzles |
 | Kestrel 72 | Regional turboprop | |
 | Rainmaker | Firefighting flying boat (amphibian) | boat hull, wingtip floats, wheels for runways; scoops 6 t of water from the sea and drops it on wildfires |
+| Skylark 90 | Regional twinjet | about 96 seats; a lighter, quicker cousin of the Meridian and the easiest jet airliner |
 | Meridian 200 | Narrow-body twin jet | |
 | Hauler 4 | Cargo freighter | four turboprops, T-tail, upswept tail with a ramp |
+| Horizon 350 | Wide-body twinjet | two giant engines, six-wheel bogies, raked wingtips; an engine failure needs a lot of rudder |
 | Atlas 400 | Four-engine jumbo | upper-deck hump |
 | Arrowstar | Supersonic-style airliner | delta wing, needle nose, four engines with afterburners (full throttle, gear up); passes Mach 2 above about 1,200 ft, held near Mach 1 right down low. The HUD shows the Mach number |
-| Celestia 800 | Double-deck superjumbo | four engines, the biggest wing in the game |
+| Celestia 800 | Double-deck superjumbo | four engines, the biggest passenger jet in the game |
+| Colossus 6 | Six-engine heavy-lift freighter | sized like the largest cargo planes ever flown: 87 m wing, 84 m body, six engines, twin tail fins, 28 main wheels. Too wide for the gate stands, so it always starts on a runway |
 
 Adding one is a data file in `src/shared/Aircraft/` plus a line in `AircraftRegistry`. The
 builder reads everything from the config's `geometry` block (see the header of

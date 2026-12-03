@@ -495,7 +495,7 @@ local function snapshot(fc: any, aheadSec: number): any
 		reverser = rev,
 		afterburner = ab,
 		throttle = t.throttle or 0,
-		ias = t.ias or 0,
+		ias = t.iasTrue or t.ias or 0, -- wind noise follows the real speed
 		gs = t.gs or 0,
 		onGround = t.onGround == true,
 		gearExt = fm.gearExtension,

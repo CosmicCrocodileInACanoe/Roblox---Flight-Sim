@@ -46,9 +46,11 @@ local suites = {
 	require("./test_crash"),
 	require("./test_softbody"),
 	require("./test_world"),
+	require("./test_regions"),
 	require("./test_flight"),
 	require("./test_fleet"),
 	require("./test_easy"),
+	require("./test_throttle"),
 	require("./test_handling"),
 	require("./test_controls"),
 	require("./test_geometry"),
@@ -63,6 +65,7 @@ local suites = {
 	require("./test_rescue"),
 	require("./test_responders"),
 	require("./test_hazards"),
+	require("./test_crowd"),
 }
 
 for _, suite in suites do

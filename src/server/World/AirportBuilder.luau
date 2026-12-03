@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Airports = require(Shared.Airports)
 local Units = require(Shared.Units)
+local Regions = require(Shared.Regions)
 local Geometry = require(script.Parent.Geometry)
 
 local SPM = Units.STUDS_PER_METER
@@ -21,12 +22,24 @@ local SHOULDER = Color3.fromRGB(92, 90, 86)
 local RUBBER = Color3.fromRGB(26, 26, 28) -- tyre deposits in the touchdown zones
 local CONCRETE = Color3.fromRGB(168, 166, 158)
 local GRASS = Color3.fromRGB(104, 128, 66)
+local INFIELD = {
+	temperate = { color = GRASS, material = Enum.Material.Grass },
+	desert = { color = Color3.fromRGB(206, 176, 128), material = Enum.Material.Sand },
+	alpine = { color = Color3.fromRGB(100, 138, 62), material = Enum.Material.Grass },
+	tropical = { color = Color3.fromRGB(86, 140, 62), material = Enum.Material.Grass },
+	metro = { color = Color3.fromRGB(110, 132, 70), material = Enum.Material.Grass },
+	arctic = { color = Color3.fromRGB(236, 240, 246), material = Enum.Material.Snow },
+}
 local WHITE = Color3.fromRGB(232, 232, 226)
 local YELLOW = Color3.fromRGB(226, 182, 46)
 
 function AirportBuilder.build(id: string, parent: Instance): Model
 	local l = Airports.layout(id)
 	local ap = Airports.list[id]
+	-- The infield matches the region: sand in the desert, snow in the Arctic.
+	local region = Regions.byAirport[id]
+	local theme = if region then region.theme else "temperate"
+	local infield = INFIELD[theme] or INFIELD.temperate
 	local model = Instance.new("Model")
 	model.Name = "Airport_" .. id
 	model:SetAttribute("AirportId", id)
@@ -58,7 +71,7 @@ function AirportBuilder.build(id: string, parent: Instance): Model
 	-- Ground slab (grass) under the whole airport.
 	local farLat = math.abs(l.terminalFar) + 500
 	Geometry.tiledRect(frame, -hl - 900, hl + 900, lat(-side * (hw + 700)), lat(side * farLat), -0.6, 4, {
-		Name = "Grass", Color = GRASS, Material = Enum.Material.Grass,
+		Name = "Grass", Color = infield.color, Material = infield.material,
 	}, model)
 
 	-- Runway pavement (top at y).

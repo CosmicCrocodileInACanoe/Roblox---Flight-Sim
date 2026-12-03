@@ -42,15 +42,91 @@ Airports.list = {
 		gateSpacingM = 95,
 		order = 2,
 	},
+	-- World regions (see Regions.luau): each is its own landmass across the sea.
+	SUN = {
+		id = "SUN",
+		name = "Sunreach International",
+		city = "Sunreach",
+		region = "desert",
+		elevation = 44,
+		-- the longest, widest runway in the world: room for the heaviest jets
+		runway = { center = { 153000, -5500 }, heading = 165, lengthM = 4000, widthM = 60, idents = { "17", "35" } },
+		side = 1,
+		gates = 7,
+		gateSpacingM = 95,
+		order = 3,
+	},
+	ALP = {
+		id = "ALP",
+		name = "Edelweiss Valley",
+		city = "Edelweiss",
+		region = "alpine",
+		elevation = 2000, -- about 560 m up, in a valley between snowy peaks
+		runway = { center = { 15000, -126000 }, heading = 75, lengthM = 2800, widthM = 45, idents = { "08", "26" } },
+		side = 1,
+		gates = 4,
+		gateSpacingM = 95,
+		order = 4,
+	},
+	CAY = {
+		id = "CAY",
+		name = "Coral Cay International",
+		city = "Coral Cay",
+		region = "tropical",
+		elevation = 12,
+		runway = { center = { -87500, 43500 }, heading = 120, lengthM = 2700, widthM = 45, idents = { "12", "30" } },
+		side = 1,
+		gates = 4,
+		gateSpacingM = 95,
+		order = 5,
+	},
+	LUM = {
+		id = "LUM",
+		name = "Lumina Bay International",
+		city = "Lumina Bay",
+		region = "metro",
+		elevation = 12, -- on reclaimed land in the bay
+		runway = { center = { 41000, 92500 }, heading = 70, lengthM = 3800, widthM = 60, idents = { "07", "25" } },
+		side = -1,
+		gates = 7,
+		gateSpacingM = 95,
+		order = 6,
+	},
+	FRS = {
+		id = "FRS",
+		name = "Frostholm Fjord",
+		city = "Frostholm",
+		region = "arctic",
+		elevation = 40,
+		runway = { center = { -90000, -126500 }, heading = 10, lengthM = 2600, widthM = 45, idents = { "01", "19" } },
+		side = 1,
+		gates = 3,
+		gateSpacingM = 95,
+		order = 7,
+	},
 }
 
-Airports.order = { "HBR", "RDV" }
+Airports.order = { "HBR", "RDV", "SUN", "ALP", "CAY", "LUM", "FRS" }
 
--- Routes available for Airline mode (both directions).
-Airports.routes = {
-	{ from = "HBR", to = "RDV" },
-	{ from = "RDV", to = "HBR" },
+-- Routes available for Airline mode. The home pair, plus a network linking the world
+-- regions: long hauls from Harbor City and hops between neighbouring regions.
+local ROUTE_PAIRS = {
+	{ "HBR", "RDV" },
+	{ "HBR", "SUN" },
+	{ "HBR", "CAY" },
+	{ "HBR", "LUM" },
+	{ "RDV", "ALP" },
+	{ "RDV", "SUN" },
+	{ "ALP", "FRS" },
+	{ "CAY", "LUM" },
+	{ "SUN", "LUM" },
+	{ "FRS", "HBR" },
 }
+Airports.routes = {}
+for _, p in ROUTE_PAIRS do
+	table.insert(Airports.routes, { from = p[1], to = p[2] })
+	table.insert(Airports.routes, { from = p[2], to = p[1] })
+end
 
 export type Layout = {
 	id: string,

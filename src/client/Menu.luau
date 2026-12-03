@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Airports = require(Shared.Airports)
+local Regions = require(Shared.Regions)
 local GameConfig = require(Shared.GameConfig)
 local Registry = require(Shared.AircraftRegistry)
 local Assist = require(Shared.Assist)
@@ -412,7 +413,9 @@ function Menu.new(callbacks: any)
 		Parent = frame, Text = "", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 24, 1, -20),
 		Size = UDim2.fromOffset(W - 24 - 24 - 400, 46), BackgroundTransparency = 1, Font = Enum.Font.GothamMedium,
 		TextColor3 = KEY, TextSize = 16, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		TextScaled = true, -- shrinks to fit when a world region adds its description
 	})
+	make("UITextSizeConstraint", { Parent = self.tip, MaxTextSize = 16, MinTextSize = 10 })
 
 	-- Bottom buttons
 	local fly = make("TextButton", {
@@ -535,7 +538,9 @@ function Menu:refresh()
 	self:refreshCard(cfg)
 
 	local ap = Airports.list[sel.airport]
-	self.airportValue.Text = ap.name
+	local tag = Regions.tagFor(sel.airport)
+	local ai = table.find(Airports.order, sel.airport) or 1
+	self.airportValue.Text = if tag ~= "" then `{ap.name}  ({tag}, {ai} of {#Airports.order})` else ap.name
 	for _, m in GameConfig.modes do
 		if m.id == sel.mode then
 			self.modeValue.Text = m.label
@@ -587,6 +592,10 @@ function Menu:refresh()
 	end
 	if not stunts and not Selection.gateFits(cfg, sel.airport) then
 		tip ..= ` The {cfg.displayName} is too big for the gates here.`
+	end
+	local reg = Regions.byAirport[sel.airport]
+	if reg and reg.rect and not stunts then
+		tip = `{reg.name}: {reg.blurb} {tip}`
 	end
 	self.tip.Text = tip
 

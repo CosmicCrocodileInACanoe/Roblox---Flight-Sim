@@ -81,7 +81,7 @@ function HazardPanel.new(onTrigger: (string) -> ())
 	-- Menu: drops down on the right, left of the minimap.
 	local panel = make("Frame", {
 		Parent = gui, Name = "Panel", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -228, 0, 48),
-		Size = UDim2.fromOffset(300, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.fromOffset(380, 0), AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = PANEL, BackgroundTransparency = 0.08, Visible = false,
 	})
 	round(panel, 10)
@@ -103,21 +103,22 @@ function HazardPanel.new(onTrigger: (string) -> ())
 			Text = text, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Left,
 		})
 	end
-	local function grid(): Frame
+	local function grid(columns: number?, height: number?): Frame
+		local cols = columns or 2
 		local g = make("Frame", {
 			Parent = panel, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
 		})
 		make("UIGridLayout", {
-			Parent = g, CellSize = UDim2.new(0.5, -3, 0, 38), CellPadding = UDim2.fromOffset(6, 6),
+			Parent = g, CellSize = UDim2.new(1 / cols, -6 * (cols - 1) / cols, 0, height or 38), CellPadding = UDim2.fromOffset(6, 6),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		})
 		return g
 	end
-	local function eventButton(parent: Instance, id: string, text: string, color: Color3, hint: string?)
+	local function eventButton(parent: Instance, id: string, text: string, color: Color3, hint: string?, textSize: number?)
 		local b = make("TextButton", {
 			Parent = parent, Name = id, LayoutOrder = nextOrder(), BackgroundColor3 = color, Text = text,
-			Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = WHITE, TextWrapped = true, AutoButtonColor = true,
+			Font = Enum.Font.GothamBold, TextSize = textSize or 13, TextColor3 = WHITE, TextWrapped = true, AutoButtonColor = true,
 		})
 		round(b, 7)
 		b.Activated:Connect(function()
@@ -147,9 +148,9 @@ function HazardPanel.new(onTrigger: (string) -> ())
 	local fixg = grid()
 	eventButton(fixg, "fixall", "Fix all damage", FIX, "Repairs everything: dents, bends, failures and parts that broke off")
 	heading("FAILURES (break parts, change how it flies)")
-	local fg = grid()
+	local fg = grid(3, 34)
 	for _, f in Hazards.FAILURES do
-		eventButton(fg, f.id, f.label, FAIL, f.hint)
+		eventButton(fg, f.id, f.label, FAIL, f.hint, 12)
 	end
 	heading("WEATHER & HAZARDS")
 	local wg = grid()

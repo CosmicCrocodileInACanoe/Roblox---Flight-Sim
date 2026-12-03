@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Units = require(Shared.Units)
 local Airports = require(Shared.Airports)
 local Damage = require(Shared.Damage)
+local Hazards = require(Shared.Hazards)
 local Controls = require(Shared.Controls)
 
 local SPM = Units.STUDS_PER_METER
@@ -85,6 +86,11 @@ function Hud.new()
 	self.visible = true
 	self.debug = false
 	self.flight = make("Frame", { Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false })
+	-- Hypoxia (cabin pressure lost, too high for too long): the view darkens
+	self.hypoxiaShade = make("Frame", {
+		Parent = self.flight, Name = "HypoxiaShade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 0,
+	})
 	local root = self.flight
 
 	-- Speed (left)
@@ -153,8 +159,9 @@ function Hud.new()
 	local en = panel(root, UDim2.new(0, 12, 1, -12), UDim2.fromOffset(230, 128), Vector2.new(0, 1))
 	label(en, "ENGINES", UDim2.fromOffset(12, 6), UDim2.new(1, -24, 0, 14), FONT, DIM, Enum.TextXAlignment.Left, 11)
 	self.engineBars = {}
-	-- up to four engines: two tall bars for a twin, four compact ones for a jumbo
-	for i = 1, 4 do
+	-- up to six engines: two tall bars for a twin, four compact ones for a jumbo, two
+	-- columns of three for the six-engine freighter
+	for i = 1, 6 do
 		local bg = make("Frame", { Parent = en, BackgroundColor3 = Color3.fromRGB(40, 44, 50), BorderSizePixel = 0 }, { corner(4) })
 		local fill = make("Frame", { Parent = bg, Size = UDim2.fromScale(0, 1), BackgroundColor3 = GREEN, BorderSizePixel = 0 }, { corner(4) })
 		local txt = label(en, "", UDim2.new(), UDim2.fromOffset(80, 18), MONO, WHITE, Enum.TextXAlignment.Left, 14)
@@ -287,11 +294,12 @@ local SHORT = {
 	LeftMainGear = "Left main", RightMainGear = "Right main",
 	Engine = "Engine", LeftFloat = "Left float", RightFloat = "Right float",
 	LeftNoseGear = "Left nose gear", RightNoseGear = "Right nose gear",
+	LeftFwdGear = "Left fwd gear", RightFwdGear = "Right fwd gear", LeftAftGear = "Left aft gear", RightAftGear = "Right aft gear",
 }
 local DAMAGE_ORDER = { "ForwardFuselage", "Fuselage", "AftFuselage", "LeftWing", "RightWing",
-	"Engine", "LeftOuterEngine", "LeftEngine", "LeftInnerEngine", "RightInnerEngine", "RightEngine", "RightOuterEngine",
+	"Engine", "LeftOuterEngine", "LeftMidEngine", "LeftEngine", "LeftInnerEngine", "RightInnerEngine", "RightEngine", "RightMidEngine", "RightOuterEngine",
 	"LeftFloat", "RightFloat", "HorizontalStab", "VerticalStab", "NoseGear", "LeftNoseGear", "RightNoseGear", "LeftMainGear", "RightMainGear",
-	"LeftWingGear", "RightWingGear", "LeftBodyGear", "RightBodyGear" }
+	"LeftWingGear", "RightWingGear", "LeftBodyGear", "RightBodyGear", "LeftFwdGear", "RightFwdGear", "LeftAftGear", "RightAftGear" }
 local DAMAGE_RANK = {}
 for i, n in DAMAGE_ORDER do
 	DAMAGE_RANK[n] = i
@@ -427,15 +435,24 @@ function Hud:update(t: any, destId: string?)
 	end
 
 	-- engines
-	local count = math.min(#t.n1, 4)
+	local count = math.min(#t.n1, #self.engineBars)
 	if count ~= self.engineCount then
 		self.engineCount = count
 		local h, step = if count > 2 then 12 else 18, if count > 2 then 15 else 30
 		for i, b in self.engineBars do
-			local y = 24 + (i - 1) * step
 			b.bg.Visible, b.text.Visible = i <= count, i <= count
-			b.bg.Position, b.bg.Size = UDim2.fromOffset(12, y), UDim2.fromOffset(120, h)
-			b.text.Position = UDim2.fromOffset(140, y + h / 2 - 9)
+			if count > 4 then
+				-- left engines in the left column, right engines in the right one
+				local half = math.ceil(count / 2)
+				local col, row = if i <= half then 0 else 1, (i - 1) % half
+				local x, y = 12 + col * 110, 24 + row * 20
+				b.bg.Position, b.bg.Size = UDim2.fromOffset(x, y), UDim2.fromOffset(48, 12)
+				b.text.Position = UDim2.fromOffset(x + 52, y + 6 - 9)
+			else
+				local y = 24 + (i - 1) * step
+				b.bg.Position, b.bg.Size = UDim2.fromOffset(12, y), UDim2.fromOffset(120, h)
+				b.text.Position = UDim2.fromOffset(140, y + h / 2 - 9)
+			end
 		end
 	end
 	for i, b in self.engineBars do
@@ -455,7 +472,7 @@ function Hud:update(t: any, destId: string?)
 			b.text.TextColor3 = if e.failed then RED else WHITE
 		end
 	end
-	self.throttle.Text = string.format("THR %3d%%", math.floor(t.throttle * 100 + 0.5))
+	self.throttle.Text = string.format("THR %3d%%", math.floor(t.throttle * 100 + 0.5)) .. (if t.throttleAuto then "  AUTO" else "")
 	self.fuel.Text = string.format("FUEL %s kg  (%.1f kg/s)", fmtThousands(t.fuel), t.fuelFlow or 0)
 
 	-- water tank
@@ -489,6 +506,9 @@ function Hud:update(t: any, destId: string?)
 	if t.speedbrake > 0.05 then
 		brakeTxt ..= string.format("  SPDBRK %d%%", math.floor(t.speedbrake * 100))
 	end
+	if t.failures and t.failures.brakeFail then
+		brakeTxt = "BRAKES FAILED"
+	end
 	self.brakes.Text = brakeTxt
 	self.brakes.TextColor3 = if t.parkingBrake then AMBER else WHITE
 	self.trim.Text = string.format("TRIM %+.2f   G %.2f", t.trim, t.gLoad)
@@ -511,20 +531,36 @@ function Hud:update(t: any, destId: string?)
 		end
 		return (DAMAGE_RANK[a] or 99) < (DAMAGE_RANK[b] or 99)
 	end)
+	-- systems failures first (they don't show as part damage)
+	local fails = Hazards.failureLines(t.failures)
+	for k, text in fails do
+		if k > 5 then
+			table.insert(lines, string.format('<font color="#ff8a5a">+%d more failures</font>', #fails - 5))
+			break
+		end
+		table.insert(lines, string.format('<font color="#ff8a5a">%s</font>', text))
+	end
+	local partRoom = 9 - math.min(#lines, 6)
 	if #names == 0 then
 		table.insert(lines, '<font color="#5ad27a">All parts OK</font>')
 	end
 	for k, name in names do
 		local c = dmg.components[name]
-		if k > 9 then
-			table.insert(lines, string.format("+%d more", #names - 9))
+		if k > partRoom then
+			table.insert(lines, string.format("+%d more", #names - partRoom))
 			break
 		end
 		if c then
 			local col = damageColor(c.state)
 			local hex = string.format("#%02x%02x%02x", math.floor(col.R * 255), math.floor(col.G * 255), math.floor(col.B * 255))
 			local pct = if c.state == "detached" then "LOST" else string.format("%d%%", math.floor(c.health * 100 + 0.5))
-			table.insert(lines, string.format('<font color="%s">%-13s %s</font>', hex, SHORT[name] or name, pct))
+			-- engines are numbered left to right in the order the aircraft lists them
+			local label = SHORT[name] or name
+			local idx = t.engineIndex and t.engineIndex[name]
+			if idx and t.engineCount and t.engineCount > 1 then
+				label = "Engine " .. idx
+			end
+			table.insert(lines, string.format('<font color="%s">%-13s %s</font>', hex, label, pct))
 		end
 	end
 	self.damageList.Text = table.concat(lines, "\n")
@@ -546,13 +582,22 @@ function Hud:update(t: any, destId: string?)
 		warn = "PULL UP"
 	elseif t.ias > sp.vmo + 5 then
 		warn = "OVERSPEED"
+	elseif (t.hypoxia or 0) > 0 then
+		warn = "HYPOXIA  ·  DESCEND BELOW 10,000 FT NOW"
 	end
+	self.hypoxiaShade.BackgroundTransparency = 1 - math.clamp(t.hypoxia or 0, 0, 0.7) * 0.8
 	if not self.stunts and not t.onGround and t.raFt < 900 and t.gearExt < 0.99 and t.vsFpm < -300 then
 		caution = "GEAR NOT DOWN"
 	elseif t.ias > sp.flapLimits[flapIdx] + 5 and t.flapPos > 1.1 then
 		caution = "FLAP OVERSPEED: RETRACT FLAPS (V)"
 	elseif not t.onGround and t.gearExt > 0.5 and t.ias > sp.gearLimit then
 		caution = "GEAR OVERSPEED"
+	elseif t.cabinWarning then
+		caution = "CABIN ALTITUDE: DESCEND BELOW 10,000 FT"
+	elseif t.failures and t.failures.reverserDeploy and not t.onGround then
+		caution = "REVERSER UNLOCKED: THROTTLE BACK"
+	elseif t.surging then
+		caution = "ENGINE SURGE: THROTTLE BELOW 40%"
 	elseif (function()
 		for _, e in t.n1 do
 			if e.failed then

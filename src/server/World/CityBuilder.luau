@@ -246,6 +246,31 @@ local function buildCity(c: any, parent: Instance)
 			Color = Color3.fromRGB(255, 30, 30), Material = Enum.Material.Neon, Parent = model,
 		})
 	end
+	if c.style == "town" then
+		-- Landmark: a water tower on the edge of downtown, so each town has a silhouette
+		-- of its own from the air. It stands on a street corner, clear of the blocks.
+		local a = WorldGen.rand(c.x, c.z, 90) * math.pi * 2
+		local k = math.max(1, n - 1)
+		local tx = c.x + math.round(math.cos(a) * k) * pitch + pitch / 2
+		local tz = c.z + math.round(math.sin(a) * k) * pitch + pitch / 2
+		local y0 = c.base + 0.6
+		for _, o in { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } } do
+			Geometry.part({
+				Name = "TowerLeg", Size = Vector3.new(2.5, 120, 2.5), CFrame = CFrame.new(tx + o[1] * 14, y0 + 60, tz + o[2] * 14),
+				Color = Color3.fromRGB(150, 155, 160), Material = Enum.Material.Metal, Parent = model,
+			})
+		end
+		Geometry.part({
+			ClassName = "Part", Name = "WaterTank", Shape = Enum.PartType.Cylinder, Size = Vector3.new(34, 52, 52),
+			CFrame = CFrame.new(tx, y0 + 136, tz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(205, 210, 214), Material = Enum.Material.Metal, Parent = model,
+		})
+		Geometry.part({
+			ClassName = "Part", Name = "WaterTankTop", Shape = Enum.PartType.Ball, Size = Vector3.one * 52,
+			CFrame = CFrame.new(tx, y0 + 150, tz), Color = Color3.fromRGB(205, 210, 214), Material = Enum.Material.Metal, Parent = model,
+		})
+		count += 6
+	end
 	return model, count, detailCount
 end
 
@@ -308,13 +333,36 @@ local HIGHWAY = {
 	Vector3.new(44500, 0, 7600),
 }
 
-local function buildHighway(parent: Instance, worldFolder: Instance)
-	local model = Instance.new("Model")
-	model.Name = "Highway"
-	model.Parent = parent
+-- Country roads from the highway out to the towns (narrower than the highway). Points
+-- inside a downtown are skipped, so a road stops at the edge of the street grid.
+local COUNTRY_ROADS = {
+	{ Vector3.new(-30000, 0, -3600), Vector3.new(-29500, 0, -14000), Vector3.new(-28000, 0, -26000) }, -- Fairfield
+	{ Vector3.new(-9000, 0, -3600), Vector3.new(-6500, 0, -12000), Vector3.new(-5000, 0, -22000) }, -- Riverton
+	{ Vector3.new(-5000, 0, -22000), Vector3.new(-10000, 0, -32000), Vector3.new(-14000, 0, -42000) }, -- Pinecrest
+	{ Vector3.new(-28000, 0, -26000), Vector3.new(-45000, 0, -29000), Vector3.new(-62000, 0, -30000) }, -- Millbrook
+	{ Vector3.new(-62000, 0, -30000), Vector3.new(-80000, 0, -24000), Vector3.new(-96000, 0, -16000) }, -- Westhaven
+	{ Vector3.new(14000, 0, -2600), Vector3.new(13000, 0, 10000), Vector3.new(14000, 0, 22000) }, -- Oakdale
+	{ Vector3.new(14000, 0, 22000), Vector3.new(17000, 0, 30000), Vector3.new(20000, 0, 38000) }, -- Ashford
+	{ Vector3.new(20000, 0, 38000), Vector3.new(27000, 0, 43000), Vector3.new(34000, 0, 47000) }, -- Sunvale
+	{ Vector3.new(34000, 0, 47000), Vector3.new(46000, 0, 51000), Vector3.new(58000, 0, 53000) }, -- Cedar Falls
+	{ Vector3.new(47000, 0, 8500), Vector3.new(60000, 0, 11000), Vector3.new(72000, 0, 12000) }, -- Stonebridge
+	{ Vector3.new(72000, 0, 12000), Vector3.new(77000, 0, 24000), Vector3.new(80000, 0, 36000) }, -- Lakeview
+}
+
+local function inDowntown(x: number, z: number): boolean
+	for _, c in WorldGen.cities do
+		local r = c.radius + 180
+		if (x - c.x) ^ 2 + (z - c.z) ^ 2 < r * r then
+			return true
+		end
+	end
+	return false
+end
+
+local function buildRoad(route: { Vector3 }, width: number, model: Model, worldFolder: Instance): number
 	local pts = {}
-	for i = 1, #HIGHWAY - 1 do
-		local a, b = HIGHWAY[i], HIGHWAY[i + 1]
+	for i = 1, #route - 1 do
+		local a, b = route[i], route[i + 1]
 		local d = (b - a).Magnitude
 		local n = math.ceil(d / 260)
 		for k = 0, n - 1 do
@@ -322,21 +370,35 @@ local function buildHighway(parent: Instance, worldFolder: Instance)
 			table.insert(pts, p)
 		end
 	end
-	table.insert(pts, HIGHWAY[#HIGHWAY])
+	table.insert(pts, route[#route])
 	local count = 0
 	local prev: Vector3? = nil
 	for _, p in pts do
-		local gy = groundY(p.X, p.Z, worldFolder)
+		local gy = if inDowntown(p.X, p.Z) then nil else groundY(p.X, p.Z, worldFolder)
 		if gy then
 			local q = Vector3.new(p.X, math.max(gy, 2) + 1.2, p.Z)
 			if prev then
-				Geometry.segment(prev, q, 64, 2.4, { Name = "Road", Color = Color3.fromRGB(60, 62, 66), Material = Enum.Material.Asphalt, CastShadow = false }, model)
+				Geometry.segment(prev, q, width, 2.4, { Name = "Road", Color = Color3.fromRGB(60, 62, 66), Material = Enum.Material.Asphalt, CastShadow = false }, model)
 				local mid = (prev + q) / 2 + Vector3.new(0, 1.25, 0)
 				Geometry.segment(mid - (q - prev) * 0.2, mid + (q - prev) * 0.2, 1.4, 0.1, { Name = "Dash", Color = Color3.fromRGB(235, 235, 235), CanCollide = false, CanQuery = false, CastShadow = false }, tileAt(mid.X, mid.Z, mid.Y))
 				count += 2
 			end
 			prev = q
+		else
+			prev = nil
 		end
+	end
+	return count
+end
+
+local function buildHighway(parent: Instance, worldFolder: Instance)
+	local model = Instance.new("Model")
+	model.Name = "Highway"
+	model.Parent = parent
+	local count = buildRoad(HIGHWAY, 64, model, worldFolder)
+	for _, route in COUNTRY_ROADS do
+		count += buildRoad(route, 40, model, worldFolder)
+		task.wait()
 	end
 	return model, count
 end

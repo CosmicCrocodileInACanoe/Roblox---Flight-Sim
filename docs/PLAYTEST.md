@@ -347,6 +347,37 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     - Look for jitter on the ground at Sunreach and Frostholm, the two airports furthest
       from the world's centre (just over 40 km). Report any shaking.
 
+32. **Fifteen more aircraft.** Step through the aircraft in the menu: there are 35. For
+    each new one (Sunglider, Wren 172, Redline, Hoverhawk V1, Starlance F4, Gyrfalcon F2,
+    Stormcrest I25, Wraith S5, Heron TR, Nightstreak R3, Whitecrest XB, Comet XR, Crosswind
+    X9, Hushdart X, Sonicjet 55) spawn on a runway and check it looks right (wheels on the
+    ground, nothing floating or poking through, propellers and fans spinning, control surfaces
+    moving), then take off, fly a circuit and land. Things to look at in particular:
+    - Sunglider: the 72 m wing does not clip the runway edge lights badly or fall through
+      the ground; it flies at about 60 kt and gusts rock it but don't flip it.
+    - Crosswind X9: the wings sweep forward (tips ahead of the roots).
+    - Hushdart X: the engine sits on top of the body; the long nose blocks the view ahead
+      in the cockpit camera (that's intended).
+    - Comet XR: the four rocket bells glow and the flame grows with the throttle; full
+      throttle burns the fuel in a few minutes.
+    - Whitecrest XB: six exhaust flames at full throttle.
+
+33. **VTOL (Hoverhawk V1 and Heron TR).** On a runway, start the engines, press 5 three
+    times: the nozzles (Hoverhawk) or the rotors (Heron) swing down and the HUD shows
+    `NOZZLES 90` or `ROTORS 90` and `HOVER`. Push the throttle above the middle: it lifts
+    straight up. Lever in the middle: it holds height with no drift. Stick forward: it
+    creeps forward and stops when you let go. A/D or Q/E turn it on the spot. Lever below
+    the middle: it comes down gently and settles on its wheels. Then fly away: climb to
+    about 100 ft, press 4 (two thirds), let it speed up past 100 kt, press 4 again, gear up,
+    press 4 a last time: it flies like a normal plane. Slow down and press 5 in steps to
+    come back to a hover. The on-screen buttons (U) show HOVER THRUST DOWN / UP for these
+    two. In any other aircraft, 4 and 5 just show a message.
+
+34. **Top speeds.** Nightstreak R3: climb to about 11 km, full throttle: it passes Mach 3.
+    Comet XR the same. The server must not reset either of them for "impossible speed".
+    At full throttle right down low (1,000 ft) they stay below about Mach 1.5 and stay
+    steady. Watch the frame rate and that the ground streams in fast enough at Mach 3.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

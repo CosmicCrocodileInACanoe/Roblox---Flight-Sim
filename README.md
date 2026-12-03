@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 796 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 1,231 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `796 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `1231 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -73,6 +73,7 @@ Expected: `796 passed, 0 failed`. These tests do not start Roblox. (`run.sh` emb
 | P | Parking brake |
 | Z | Reverse thrust (hold, on the ground) |
 | 3 | Autoland on / off (any aircraft) |
+| 4 / 5 | VTOL only (Hoverhawk V1, Heron TR): swing the nozzles or rotors toward hover / back to forward flight, a third at a time |
 | L | Drop water (hold; Rainmaker water bomber only) |
 | 1 | Refill the water tank right away (Rainmaker) |
 | 2 | Auto refill: fly to the sea, scoop, take off and climb out (Rainmaker) |
@@ -436,22 +437,33 @@ Two more layers on top, in `src/shared/SoftBody.luau`:
 
 ## Aircraft
 
-Seventeen original, unbranded aircraft, smallest to largest (the menu shows them in this order).
-All of them pass the same offline flight tests.
+Thirty-five original, unbranded aircraft (the menu shows them in this order). All of them pass the
+same offline flight tests; the fast ones also have top-speed tests and the two VTOLs have hover tests.
+No real makers' names are used: the classic trainer, the record breakers and the prototypes are
+original designs in the style of the real thing.
 
 | Aircraft | Type | Notes |
 |---|---|---|
 | Bumble | Vintage biplane | two wings with struts and wires, open cockpit behind a small windscreen |
+| Sunglider **(new)** | Solar-powered prototype | 72 m wing (wider than a jumbo) covered in solar cells, four little electric propellers, one seat. Flies at about 60 kt and never runs out of power; gusts push it around |
 | Meadowlark 4 | Four-seat trainer | high wing with struts, fixed gear with wheel spats; the default and the gentlest |
+| Wren 172 **(new)** | Classic four-seat trainer | the familiar high-wing, fixed-gear, four-seat club trainer: steady, forgiving, big 40° flaps |
 | Sprite | Aerobatic stunt plane | rolls very fast; Easy mode still levels it when you let go |
 | Ridgehopper | STOL bush plane | giant soft tyres, big flaps, takes off in about 200 m |
+| Redline **(new)** | Unlimited air racer | the fastest propeller plane: a huge racing engine and four-blade propeller on stubby wings; about 450 kt flat out |
 | Puffin | Floatplane (amphibian) | lands and takes off on the sea, wheels in the floats for runways |
 | Breeze Twin | Light twin | two wing-mounted propellers |
 | Silverline 8 | Business jet | engines on the rear fuselage, T-tail, winglets |
 | Swiftlet J3 | Jet trainer | tandem two-seat canopy, side intakes |
 | Vector X1 | Light fighter | chin intake, bubble canopy with HUD |
+| Hoverhawk V1 **(new)** | VTOL jump jet | one big jet with four swivelling nozzles: press 5 to point them down and it takes off and lands straight up and down. See "VTOL" below |
 | Nightjar T2 | Twin-engine fighter | two canted fins, two nozzles |
+| Starlance F4 **(new)** | Mach 2 interceptor | needle body, tiny straight wing, T-tail; climbs like a rocket, lands fast |
+| Gyrfalcon F2 **(new)** | Air-superiority fighter | twin afterburning jets, twin fins; about Mach 2.5 high up |
+| Stormcrest I25 **(new)** | Mach 2.8 interceptor | huge box intakes and two enormous engines; one of the fastest jets |
+| Wraith S5 **(new)** | Stealth fighter | faceted, angled body and fins; about Mach 2 |
 | Kestrel 72 | Regional turboprop | |
+| Heron TR **(new)** | Tiltrotor VTOL | two giant rotors on the wingtips that tilt up to hover like a helicopter and forward to fly like a plane |
 | Rainmaker | Firefighting flying boat (amphibian) | boat hull, wingtip floats, wheels for runways; scoops 6 t of water from the sea and drops it on wildfires |
 | Skylark 90 | Regional twinjet | about 96 seats; a lighter, quicker cousin of the Meridian and the easiest jet airliner |
 | Meridian 200 | Narrow-body twin jet | |
@@ -459,8 +471,34 @@ All of them pass the same offline flight tests.
 | Horizon 350 | Wide-body twinjet | two giant engines, six-wheel bogies, raked wingtips; an engine failure needs a lot of rudder |
 | Atlas 400 | Four-engine jumbo | upper-deck hump |
 | Arrowstar | Supersonic-style airliner | delta wing, needle nose, four engines with afterburners (full throttle, gear up); passes Mach 2 above about 1,200 ft, held near Mach 1 right down low. The HUD shows the Mach number |
+| Nightstreak R3 **(new)** | Mach 3 spy plane | the fastest jet: black chined body, engines in the wings; passes Mach 3.3 high up, needs a long runway |
+| Whitecrest XB **(new)** | Mach 3 prototype bomber | giant white delta with six afterburning jets side by side; over Mach 3 high up |
+| Comet XR **(new)** | Rocket research plane | a rocket motor instead of a jet: same push at any height, passes Mach 3 high up and climbs like nothing else, but burns its fuel in a few minutes |
+| Crosswind X9 **(new)** | Forward-swept wing prototype | wingtips ahead of the roots; very agile, about Mach 1.6 |
+| Hushdart X **(new)** | Quiet supersonic demonstrator | an extremely long needle nose and its engine on top of the body; Mach 1.4 to 1.5 high up |
+| Sonicjet 55 **(new)** | Supersonic business jet prototype | twelve seats, delta wing, two afterburning engines at the back; about Mach 1.6 to 1.8 high up |
 | Celestia 800 | Double-deck superjumbo | four engines, the biggest passenger jet in the game |
 | Colossus 6 | Six-engine heavy-lift freighter | sized like the largest cargo planes ever flown: 87 m wing, 84 m body, six engines, twin tail fins, 28 main wheels. Too wide for the gate stands, so it always starts on a runway |
+
+### VTOL: Hoverhawk V1 and Heron TR
+
+Both take off and land straight up and down. Press **5** to swing the nozzles (Hoverhawk) or
+rotors (Heron) down a third at a time, **4** to swing them back toward forward flight; the HUD
+shows `NOZZLES` / `ROTORS` with the angle. With them fully down below about 70 kt a hover
+autopilot takes over the throttle: the throttle lever in the middle holds height, above the
+middle climbs, below it descends (gently near the ground, and it settles onto the wheels). The
+stick then asks for a slow walk forward, back or sideways and A/D or Q/E turn on the spot. To
+fly away, climb a little, press 4 once (two thirds), let it speed up, press 4 again, raise the
+gear and press 4 a last time. To land, slow down below about 120 kt, press 5 in steps, and let
+it settle. Autoland only works with the nozzles back to forward flight.
+
+### The fastest
+
+Nightstreak R3 (Mach 3.3+) and Whitecrest XB (Mach 3+) are the fastest jets, Comet XR's rocket
+passes Mach 3 high up and Stormcrest I25 nearly reaches Mach 3. Down low the air is thick and
+they all stay below about Mach 1.5; climb above 6 km and use full throttle (afterburners).
+Redline is the fastest propeller plane at about 450 kt. The server's speed sanity limit is now
+2,000 m/s so none of them is reset for going "impossibly" fast.
 
 Adding one is a data file in `src/shared/Aircraft/` plus a line in `AircraftRegistry`. The
 builder reads everything from the config's `geometry` block (see the header of

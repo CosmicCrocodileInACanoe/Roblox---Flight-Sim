@@ -8,6 +8,14 @@
 --                 engine flames out; I relights it)
 --   birds         a flock flies into the nose; an engine swallows some
 --   strong winds  45 s of 40-55 kt crosswind with gusts, turbulence and a downburst
+--   wind shear    a microburst ahead: headwind, a big downdraft, then a tailwind
+--   hailstorm     25 s of hailstones denting the airframe
+--   turbulence    30 s of violent clear-air bumps
+--   volcanic ash  an ash cloud ahead; stay in it and the engines choke, then flame out
+--   dust storm    a wall of dust: brown-out, strong wind and sand in the engines
+--   waterspout    a smaller twister (a dust devil over land)
+-- WeatherController also calls in here for the weather's own lightning, hail, icing
+-- and sand, and reads atmosphere() to thicken the fog inside dust and ash.
 -- Everything visual is local to this player. Damage reaches the server through the
 -- normal crash remotes, so torn-off parts are real debris for everyone.
 
@@ -79,6 +87,11 @@ function HazardController.new(callbacks: { notify: (string) -> () })
 	self.tornado = nil :: any
 	self.wind = nil :: any
 	self.flocks = {} :: { any }
+	self.shear = nil :: any
+	self.hail = nil :: any
+	self.turb = nil :: any
+	self.ash = nil :: any
+	self.dust = nil :: any
 	self.fires = {} :: { [string]: Instance }
 	self.time = 0
 	return self
@@ -109,6 +122,17 @@ function HazardController:clear()
 		self.tornado = nil
 	end
 	self.wind = nil
+	if self.shear then
+		self.shear.model:Destroy()
+		self.shear = nil
+	end
+	self.hail = nil
+	self.turb = nil
+	if self.ash then
+		self.ash.model:Destroy()
+		self.ash = nil
+	end
+	self.dust = nil
 	for _, f in self.flocks do
 		for _, b in f.birds do
 			b.part:Destroy()
@@ -127,8 +151,32 @@ function HazardController:windAt(pos: Vector3, t: number): Vector3
 	local tor = self.tornado
 	if tor then
 		local d = pos - tor.base
-		local k = Hazards.envelope(tor.age, Hazards.TORNADO.durationS, 6)
-		local x, y, z = Hazards.tornadoWind(d.X * MPS, d.Y * MPS, d.Z * MPS, k)
+		local k = Hazards.envelope(tor.age, tor.duration, 6) * tor.scale
+		local rs = tor.radiusScale
+		local x, y, z = Hazards.tornadoWind(d.X * MPS / rs, d.Y * MPS, d.Z * MPS / rs, k)
+		w += Vector3.new(x, y, z)
+	end
+	local mb = self.shear
+	if mb then
+		local d = pos - mb.base
+		local k = Hazards.envelope(mb.age, Hazards.MICROBURST.durationS, 8)
+		local x, y, z = Hazards.microburstWind(d.X * MPS, d.Y * MPS, d.Z * MPS, k)
+		w += Vector3.new(x, y, z)
+	end
+	local tb = self.turb
+	if tb then
+		local n1 = math.noise(tb.age * 1.7, 1.3, pos.Z / 200)
+		local n2 = math.noise(tb.age * 2.3, pos.X / 200, 6.6) * 1.6
+		local n3 = math.noise(pos.Y / 200, tb.age * 1.9, 3.9)
+		local x, y, z = Hazards.severeTurbulence(tb.age, n1, math.clamp(n2, -1, 1), n3)
+		w += Vector3.new(x, y, z)
+	end
+	local ds = self.dust
+	if ds then
+		local n1 = math.noise(ds.age * 0.4, 2.2, 0.3) * 2
+		local n2 = math.noise(ds.age * 0.9, 3.1, pos.X / 300)
+		local n3 = math.noise(ds.age * 0.8, pos.Z / 300, 7.2)
+		local x, y, z = Hazards.dustWind(ds.age, ds.dir.X, ds.dir.Z, n1, n2, n3)
 		w += Vector3.new(x, y, z)
 	end
 	local sw = self.wind
@@ -150,8 +198,8 @@ function HazardController:spin(cf: CFrame, t: number): Vector3?
 	end
 	local d = cf.Position - tor.base
 	local r = Vector3.new(d.X, 0, d.Z).Magnitude * MPS
-	local rc = Hazards.TORNADO.coreRadiusM
-	local k = math.clamp(1 - r / (rc * 2.5), 0, 1) * Hazards.envelope(tor.age, Hazards.TORNADO.durationS, 6)
+	local rc = Hazards.TORNADO.coreRadiusM * tor.radiusScale
+	local k = math.clamp(1 - r / (rc * 2.5), 0, 1) * Hazards.envelope(tor.age, tor.duration, 6) * tor.scale
 	if k <= 0 or d.Y * MPS > Hazards.TORNADO.topM then
 		return nil
 	end
@@ -169,14 +217,30 @@ function HazardController:trigger(id: string): string
 		return "The aircraft has crashed. Press R to reset"
 	end
 	if id == "clear" then
-		local any = self.tornado ~= nil or self.wind ~= nil or #self.flocks > 0
+		local any = self.tornado ~= nil or self.wind ~= nil or #self.flocks > 0 or self.shear ~= nil or self.hail ~= nil
+			or self.turb ~= nil or self.ash ~= nil or self.dust ~= nil
 		self:clear()
-		return if any then "Weather cleared. Damage stays until you reset (R)" else "No weather events to clear"
+		return if any then "Weather events cleared. Damage stays until you reset (R)" else "No weather events to clear"
 	elseif id == "random" then
 		local plan, why = Hazards.randomFailure(fc.fm, rng)
 		return if plan then fc:applyHazard(plan) else why or "Nothing left to fail"
 	elseif id == "tornado" then
-		return self:spawnTornado()
+		return self:spawnTornado(false)
+	elseif id == "waterspout" then
+		return self:spawnTornado(true)
+	elseif id == "windShear" then
+		return self:startShear()
+	elseif id == "hail" then
+		self.hail = { age = 0, timer = 0.5 }
+		return "HAILSTORM! Hailstones are hammering the aircraft"
+	elseif id == "turbulence" then
+		self.turb = { age = 0 }
+		Effects.shake(0.6)
+		return "SEVERE TURBULENCE! Slow down and hold the wings level"
+	elseif id == "volcanicAsh" then
+		return self:spawnAsh()
+	elseif id == "dustStorm" then
+		return self:startDust()
 	elseif id == "strongWind" then
 		return self:startWind()
 	elseif id == "lightning" then
@@ -194,23 +258,28 @@ end
 -- Tornado ----------------------------------------------------------------------------
 local FUNNEL_SEGMENTS = 12
 
-local function buildTornado(): (Model, { BasePart })
+-- small: a waterspout (water = true) or dust devil, a thinner and paler funnel.
+local function buildTornado(small: boolean, water: boolean): (Model, { BasePart })
 	local T = Hazards.TORNADO
+	local sc = if small then Hazards.SPOUT.radiusScale else 1
 	local m = Instance.new("Model")
-	m.Name = "Tornado"
+	m.Name = if small then (if water then "Waterspout" else "DustDevil") else "Tornado"
 	local segs = {}
 	local height = T.topM * SPM
 	local segLen = height / FUNNEL_SEGMENTS
 	for i = 1, FUNNEL_SEGMENTS do
 		local f = (i - 0.5) / FUNNEL_SEGMENTS
-		local radiusM = 14 + 230 * f ^ 2.2
+		local radiusM = (14 + 230 * f ^ 2.2) * sc
 		local p = Instance.new("Part")
 		p.Name = "Funnel" .. i
 		p.Shape = Enum.PartType.Cylinder
 		p.Size = Vector3.new(segLen * 1.05, math.min(radiusM * 2 * SPM, 2000), math.min(radiusM * 2 * SPM, 2000))
 		p.Material = Enum.Material.SmoothPlastic
-		p.Color = Color3.fromRGB(96 - i * 2, 98 - i * 2, 104 - i * 2)
-		p.Transparency = 0.3 + 0.35 * f
+		p.Color = if not small
+			then Color3.fromRGB(96 - i * 2, 98 - i * 2, 104 - i * 2)
+			elseif water then Color3.fromRGB(150 - i * 2, 162 - i * 2, 172 - i * 2)
+			else Color3.fromRGB(170 - i * 2, 140 - i * 2, 105 - i * 2)
+		p.Transparency = (if small then 0.45 else 0.3) + 0.35 * f
 		ghost(p)
 		p:SetAttribute("Y", (i - 0.5) * segLen)
 		local e = Instance.new("ParticleEmitter")
@@ -249,7 +318,7 @@ local function buildTornado(): (Model, { BasePart })
 	base:SetAttribute("Y", 20)
 	local dust = Instance.new("ParticleEmitter")
 	dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	dust.Color = ColorSequence.new(Color3.fromRGB(122, 104, 82))
+	dust.Color = ColorSequence.new(if water then Color3.fromRGB(225, 235, 240) else Color3.fromRGB(122, 104, 82))
 	dust.Size = NumberSequence.new(80, 260)
 	dust.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
 	dust.Lifetime = NumberRange.new(2, 4)
@@ -260,7 +329,7 @@ local function buildTornado(): (Model, { BasePart })
 	dust.RotSpeed = NumberRange.new(-120, 120)
 	dust.Parent = base
 	local chunks = Instance.new("ParticleEmitter")
-	chunks.Color = ColorSequence.new(Color3.fromRGB(70, 56, 44))
+	chunks.Color = ColorSequence.new(if water then Color3.fromRGB(200, 220, 235) else Color3.fromRGB(70, 56, 44))
 	chunks.Size = NumberSequence.new(4, 2)
 	chunks.Lifetime = NumberRange.new(3, 5)
 	chunks.Rate = 40
@@ -275,7 +344,7 @@ local function buildTornado(): (Model, { BasePart })
 	return m, segs
 end
 
-function HazardController:spawnTornado(): string
+function HazardController:spawnTornado(small: boolean): string
 	local fc = self.fc
 	if self.tornado then
 		self.tornado.model:Destroy()
@@ -289,8 +358,14 @@ function HazardController:spawnTornado(): string
 	local T = Hazards.TORNADO
 	local p = cf.Position + look * (T.spawnAheadM * SPM) + right * side * ((120 + rng() * 180) * SPM)
 	local base = Vector3.new(p.X, groundY(p.X, p.Z), p.Z)
-	local model, segs = buildTornado()
+	local water = WorldGen.meshHeight(p.X, p.Z) <= WorldGen.SEA_LEVEL + 0.5
+	local model, segs = buildTornado(small, water)
 	self.tornado = {
+		small = small,
+		water = water,
+		scale = if small then Hazards.SPOUT.scale else 1,
+		radiusScale = if small then Hazards.SPOUT.radiusScale else 1,
+		duration = if small then Hazards.SPOUT.durationS else T.durationS,
 		base = base,
 		vel = -right * side * (T.driftMps * SPM), -- drifts across your path
 		age = 0,
@@ -302,6 +377,10 @@ function HazardController:spawnTornado(): string
 	}
 	self:placeTornado()
 	local dir = if side > 0 then "right" else "left"
+	if small then
+		local what = if water then "WATERSPOUT" else "DUST DEVIL"
+		return `{what} ahead and to the {dir}. Steer clear!`
+	end
 	return `TORNADO ahead and to the {dir}, drifting across your path. Steer clear!`
 end
 
@@ -327,17 +406,17 @@ function HazardController:updateTornado(dt: number)
 	local fc = self.fc
 	tor.age += dt
 	local T = Hazards.TORNADO
-	if tor.age >= T.durationS then
+	if tor.age >= tor.duration then
 		tor.model:Destroy()
 		self.tornado = nil
-		self.notify("The tornado has lifted")
+		self.notify(if tor.small then (if tor.water then "The waterspout has gone" else "The dust devil has gone") else "The tornado has lifted")
 		return
 	end
 	tor.base += tor.vel * dt
 	tor.base = Vector3.new(tor.base.X, groundY(tor.base.X, tor.base.Z), tor.base.Z)
 	tor.spinAngle = (tor.spinAngle + dt * 2.5) % (math.pi * 2)
 	-- fade in and out
-	local k = Hazards.envelope(tor.age, T.durationS, 6)
+	local k = Hazards.envelope(tor.age, tor.duration, 6) * tor.scale
 	for _, p in tor.segs do
 		local e = p:FindFirstChildOfClass("ParticleEmitter")
 		if e then
@@ -350,7 +429,7 @@ function HazardController:updateTornado(dt: number)
 	end
 	local pos = fc.core.Position
 	local d = pos - tor.base
-	local r = Vector3.new(d.X, 0, d.Z).Magnitude * MPS
+	local r = Vector3.new(d.X, 0, d.Z).Magnitude * MPS / tor.radiusScale
 	if r > 12000 then
 		tor.model:Destroy()
 		self.tornado = nil
@@ -361,7 +440,7 @@ function HazardController:updateTornado(dt: number)
 	end
 	if not tor.warned and r < T.coreRadiusM * 4 then
 		tor.warned = true
-		self.notify("You're in the tornado's winds! Hold on")
+		self.notify(if tor.small then "You're in the twister's winds! Hold on" else "You're in the tornado's winds! Hold on")
 	end
 	-- debris strikes inside the debris cloud
 	local rate = Hazards.tornadoHitRate(r) * k
@@ -561,6 +640,354 @@ function HazardController:updateFlocks(dt: number)
 	end
 end
 
+-- Shared helpers for the newer hazards ---------------------------------------------------
+local function flatLook(cf: CFrame): Vector3
+	local look = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+	return if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)
+end
+
+local function emitter(parent: Instance, props: { [string]: any }): ParticleEmitter
+	local e = Instance.new("ParticleEmitter")
+	for k, v in props do
+		(e :: any)[k] = v
+	end
+	e.Parent = parent
+	return e
+end
+
+-- Wind shear (microburst) -----------------------------------------------------------------
+local function buildRainShaft(radiusM: number, heightM: number): Model
+	local m = Instance.new("Model")
+	m.Name = "Microburst"
+	local h = heightM * SPM
+	local dia = math.min(radiusM * 2 * SPM, 2000)
+	local shaft = Instance.new("Part")
+	shaft.Name = "Shaft"
+	shaft.Shape = Enum.PartType.Cylinder
+	shaft.Size = Vector3.new(math.min(h, 2048), dia, dia)
+	shaft.Material = Enum.Material.SmoothPlastic
+	shaft.Color = Color3.fromRGB(88, 94, 104)
+	shaft.Transparency = 0.55
+	ghost(shaft)
+	shaft:SetAttribute("Y", math.min(h, 2048) / 2)
+	emitter(shaft, {
+		Texture = "rbxasset://textures/particles/smoke_main.dds",
+		Color = ColorSequence.new(Color3.fromRGB(120, 126, 136)),
+		Size = NumberSequence.new(120, 260),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1) }),
+		Lifetime = NumberRange.new(2, 4),
+		Rate = 10,
+		Speed = NumberRange.new(40, 90),
+		SpreadAngle = Vector2.new(180, 180),
+	})
+	shaft.Parent = m
+	-- the outflow kicks up a ring of spray or dust where it hits the ground
+	local ring = Instance.new("Part")
+	ring.Name = "Outflow"
+	ring.Size = Vector3.new(4, 4, 4)
+	ring.Transparency = 1
+	ghost(ring)
+	ring:SetAttribute("Y", 10)
+	emitter(ring, {
+		Texture = "rbxasset://textures/particles/smoke_main.dds",
+		Color = ColorSequence.new(Color3.fromRGB(170, 172, 176)),
+		Size = NumberSequence.new(60, 220),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) }),
+		Lifetime = NumberRange.new(2, 3.5),
+		Rate = 20,
+		Speed = NumberRange.new(radiusM * SPM * 0.4, radiusM * SPM * 0.7),
+		SpreadAngle = Vector2.new(5, 180),
+		EmissionDirection = Enum.NormalId.Right,
+		RotSpeed = NumberRange.new(-60, 60),
+	})
+	ring.Parent = m
+	m.Parent = folder()
+	return m
+end
+
+function HazardController:startShear(): string
+	local fc = self.fc
+	if self.shear then
+		self.shear.model:Destroy()
+		self.shear = nil
+	end
+	local M = Hazards.MICROBURST
+	local cf = fc.core.CFrame
+	local look = flatLook(cf)
+	-- straight down your track, so you fly through headwind, sink, then tailwind
+	local p = cf.Position + look * (M.spawnAheadM * SPM)
+	local base = Vector3.new(p.X, groundY(p.X, p.Z), p.Z)
+	local model = buildRainShaft(M.radiusM * 0.6, M.baseM)
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") then
+			local y = part:GetAttribute("Y") :: number
+			part.CFrame = CFrame.new(base + Vector3.new(0, y, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+		end
+	end
+	self.shear = { base = base, age = 0, model = model, warned = false }
+	return "WIND SHEAR AHEAD! A microburst under that rain shaft. Expect a headwind, then strong sink. Add power early"
+end
+
+function HazardController:updateShear(dt: number)
+	local mb = self.shear
+	mb.age += dt
+	local M = Hazards.MICROBURST
+	if mb.age >= M.durationS then
+		mb.model:Destroy()
+		self.shear = nil
+		self.notify("The microburst has passed")
+		return
+	end
+	local fc = self.fc
+	if fc and fc.alive and not fc.crashed and not mb.warned then
+		local d = fc.core.Position - mb.base
+		if Vector3.new(d.X, 0, d.Z).Magnitude * MPS < M.radiusM * 1.3 and d.Y * MPS < M.baseM then
+			mb.warned = true
+			self.notify("WINDSHEAR! WINDSHEAR! Full power, pitch up, don't touch the flaps")
+		end
+	end
+end
+
+-- Hail ---------------------------------------------------------------------------------
+-- One hailstone hits the aircraft (from the Hailstorm event or the Hail weather).
+function HazardController:hailHit(): string?
+	local fc = self.fc
+	if not fc or not fc.alive or fc.crashed then
+		return nil
+	end
+	local plan = Hazards.plan("hail", fc.fm, rng)
+	if not plan then
+		return nil
+	end
+	Effects.shake(0.12)
+	local msg = fc:applyHazard(plan)
+	return if msg ~= "" then msg else nil
+end
+
+function HazardController:updateHail(dt: number)
+	local h = self.hail
+	h.age += dt
+	local H = Hazards.HAIL
+	if h.age >= H.durationS then
+		self.hail = nil
+		self.notify("The hail has stopped")
+		return
+	end
+	h.timer -= dt
+	if h.timer <= 0 then
+		h.timer = (0.4 + rng() * 1.2) / H.hitsPerS
+		local msg = self:hailHit()
+		if msg then
+			self.notify(msg)
+		end
+	end
+end
+
+-- Volcanic ash --------------------------------------------------------------------------
+local function buildAshCloud(centre: Vector3): Model
+	local A = Hazards.ASH
+	local m = Instance.new("Model")
+	m.Name = "AshCloud"
+	local r = A.radiusM * SPM
+	local hd = A.halfDepthM * SPM
+	for i = 1, 16 do
+		local b = Instance.new("Part")
+		b.Name = "Puff" .. i
+		b.Shape = Enum.PartType.Ball
+		local size = 1300 + rng() * 740
+		b.Size = Vector3.new(size, size, size)
+		b.Material = Enum.Material.SmoothPlastic
+		local g = 70 + math.floor(rng() * 30)
+		b.Color = Color3.fromRGB(g + 12, g + 4, g - 6)
+		b.Transparency = 0.3 + rng() * 0.25
+		ghost(b)
+		local a = rng() * math.pi * 2
+		local d = math.sqrt(rng()) * (r - size / 2)
+		b.CFrame = CFrame.new(centre + Vector3.new(math.cos(a) * d, (rng() - 0.5) * (hd * 1.4), math.sin(a) * d))
+		emitter(b, {
+			Texture = "rbxasset://textures/particles/smoke_main.dds",
+			Color = ColorSequence.new(Color3.fromRGB(96, 88, 80)),
+			Size = NumberSequence.new(size * 0.4, size * 0.7),
+			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) }),
+			Lifetime = NumberRange.new(4, 7),
+			Rate = 1.5,
+			Speed = NumberRange.new(10, 40),
+			SpreadAngle = Vector2.new(180, 180),
+			RotSpeed = NumberRange.new(-10, 10),
+		})
+		b.Parent = m
+	end
+	m.Parent = folder()
+	return m
+end
+
+function HazardController:spawnAsh(): string
+	local fc = self.fc
+	if self.ash then
+		self.ash.model:Destroy()
+		self.ash = nil
+	end
+	local A = Hazards.ASH
+	local cf = fc.core.CFrame
+	local look = flatLook(cf)
+	local p = cf.Position + look * ((A.spawnAheadM + A.radiusM) * SPM)
+	local centre = Vector3.new(p.X, cf.Position.Y, p.Z)
+	self.ash = { centre = centre, age = 0, exposure = 0, inside = false, model = buildAshCloud(centre), density = 0 }
+	return "VOLCANIC ASH CLOUD ahead at your altitude! Turn away or the engines will choke"
+end
+
+function HazardController:updateAsh(dt: number)
+	local ash = self.ash
+	ash.age += dt
+	local A = Hazards.ASH
+	if ash.age >= A.durationS then
+		ash.model:Destroy()
+		self.ash = nil
+		self.notify("The ash cloud has drifted away")
+		return
+	end
+	local fc = self.fc
+	if not fc or not fc.alive or fc.crashed then
+		ash.density = 0
+		return
+	end
+	local d = (fc.core.Position - ash.centre) * MPS
+	local dens = Hazards.ashDensity(d.X, d.Y, d.Z)
+	ash.density = dens
+	local wasInside = ash.inside
+	ash.inside = dens > 0
+	if ash.inside and not wasInside then
+		self.notify("You're in the ash! A smell of sulphur and St. Elmo's fire on the windscreen. Get out!")
+	elseif wasInside and not ash.inside then
+		self.notify("Clear of the ash. Relight any engine that flamed out with I")
+	end
+	local what
+	ash.exposure, what = Hazards.ashStep(ash.exposure, dens, dt)
+	if what == "degrade" then
+		-- every healthy engine chokes, one after another
+		local msgs = {}
+		for _ = 1, #fc.cfg.engines do
+			local plan = Hazards.plan("ashDegrade", fc.fm, rng)
+			if not plan then
+				break
+			end
+			table.insert(msgs, fc:applyHazard(plan))
+		end
+		if #msgs > 0 then
+			self.notify("Ash is choking the engines: power is dropping. Get out of the cloud!")
+		end
+	elseif what == "flameout" then
+		local plan = Hazards.plan("ashFlameout", fc.fm, rng)
+		if plan then
+			self.notify(fc:applyHazard(plan))
+		end
+	end
+end
+
+-- Dust storm ----------------------------------------------------------------------------
+function HazardController:startDust(): string
+	local cf = self.fc.core.CFrame
+	local look = flatLook(cf)
+	local a = math.rad((rng() - 0.5) * 140 + 90 * (if rng() < 0.5 then -1 else 1))
+	local dir = (CFrame.Angles(0, a, 0) * CFrame.lookAt(Vector3.zero, look)).LookVector
+	dir = Vector3.new(dir.X, 0, dir.Z).Unit
+	self.dust = { dir = dir, age = 0 }
+	local from = math.floor(Units.headingFromXZ(-dir.X, -dir.Z) + 0.5) % 360
+	return string.format("DUST STORM from %03d! Visibility is dropping fast and sand is getting into the engines", from)
+end
+
+-- Sand gets into an engine (from the Dust storm event or the Sandstorm weather).
+function HazardController:dustIngest(): string?
+	local fc = self.fc
+	if not fc or not fc.alive or fc.crashed then
+		return nil
+	end
+	local plan = Hazards.plan("dust", fc.fm, rng)
+	return if plan then fc:applyHazard(plan) else nil
+end
+
+function HazardController:updateDust(dt: number)
+	local ds = self.dust
+	ds.age += dt
+	local D = Hazards.DUST
+	if ds.age >= D.durationS then
+		self.dust = nil
+		self.notify("The dust storm has blown through")
+		return
+	end
+	local env = Hazards.envelope(ds.age, D.durationS, D.rampS)
+	if rng() < D.ingestPerS * dt * env then
+		local msg = self:dustIngest()
+		if msg then
+			self.notify(msg)
+		end
+	end
+end
+
+-- Weather-driven events (WeatherController) -------------------------------------------
+-- A lightning bolt somewhere near the aircraft, from the sky to the ground.
+function HazardController:nearbyLightning()
+	local fc = self.fc
+	if not fc or not fc.alive then
+		return
+	end
+	local cf = fc.core.CFrame
+	local a = rng() * math.pi * 2
+	local dist = (400 + rng() * 1600) * SPM
+	local p = cf.Position + Vector3.new(math.cos(a) * dist, 0, math.sin(a) * dist)
+	local gy = groundY(p.X, p.Z)
+	local top = math.max(cf.Position.Y, gy) + 900
+	bolt(Vector3.new(p.X + (rng() - 0.5) * 300, top, p.Z + (rng() - 0.5) * 300), Vector3.new(p.X, gy, p.Z))
+	flash()
+end
+
+-- Wing ice builds (Snow, Blizzard, Freezing rain). Returns the message, or nil.
+function HazardController:weatherIcing(): string?
+	local fc = self.fc
+	if not fc or not fc.alive or fc.crashed then
+		return nil
+	end
+	local plan = Hazards.plan("icing", fc.fm, rng)
+	return if plan then fc:applyHazard(plan) else nil
+end
+
+-- How the active hazards change the air you see: extra fog (0..1), extra rain/snow/hail/
+-- dust/ash (0..1 each) and a colour tint {r, g, b} with its weight. WeatherController
+-- adds this to the weather.
+function HazardController:atmosphere(): { fog: number, precip: { [string]: number }, tint: { number }?, tintK: number }
+	local out = { fog = 0, precip = {} :: { [string]: number }, tint = nil :: { number }?, tintK = 0 }
+	if self.hail then
+		local k = Hazards.envelope(self.hail.age, Hazards.HAIL.durationS, 3)
+		out.precip.hail = k
+		out.precip.rain = 0.4 * k
+		out.fog += 0.2 * k
+	end
+	if self.dust then
+		local k = Hazards.envelope(self.dust.age, Hazards.DUST.durationS, Hazards.DUST.rampS)
+		out.precip.dust = k
+		out.fog += 0.9 * k
+		out.tint = { 255, 205, 150 }
+		out.tintK = k
+	end
+	if self.ash and self.ash.density > 0 then
+		local k = self.ash.density
+		out.precip.ash = k
+		out.fog += 1.1 * k
+		out.tint = { 200, 180, 160 }
+		out.tintK = math.max(out.tintK, k)
+	end
+	if self.shear and self.fc and self.fc.alive then
+		-- rain under the shaft
+		local d = (self.fc.core.Position - self.shear.base) * MPS
+		local r = Vector3.new(d.X, 0, d.Z).Magnitude
+		local k = math.clamp(1 - r / (Hazards.MICROBURST.radiusM * 0.8), 0, 1)
+			* Hazards.envelope(self.shear.age, Hazards.MICROBURST.durationS, 8)
+		out.precip.rain = math.max(out.precip.rain or 0, k)
+		out.fog += 0.25 * k
+	end
+	return out
+end
+
 -- Engine fires: real flames on any engine that caught fire.
 function HazardController:updateFires()
 	local fc = self.fc
@@ -607,6 +1034,27 @@ function HazardController:update(dt: number)
 	if #self.flocks > 0 then
 		self:updateFlocks(dt)
 	end
+	if self.shear then
+		self:updateShear(dt)
+	end
+	if self.hail then
+		self:updateHail(dt)
+	end
+	if self.turb then
+		self.turb.age += dt
+		local env = Hazards.envelope(self.turb.age, Hazards.TURBULENCE.durationS, Hazards.TURBULENCE.rampS)
+		Effects.shake(dt * 5 * env)
+		if self.turb.age >= Hazards.TURBULENCE.durationS then
+			self.turb = nil
+			self.notify("The air is smooth again")
+		end
+	end
+	if self.ash then
+		self:updateAsh(dt)
+	end
+	if self.dust then
+		self:updateDust(dt)
+	end
 	self:updateFires()
 end
 
@@ -620,13 +1068,29 @@ function HazardController:status(): string
 			local d = fc.core.Position - self.tornado.base
 			dist = string.format(", %.1f km away", Vector3.new(d.X, 0, d.Z).Magnitude * MPS / 1000)
 		end
-		table.insert(out, string.format("Tornado %ds%s", math.ceil(Hazards.TORNADO.durationS - self.tornado.age), dist))
+		local name = if self.tornado.small then (if self.tornado.water then "Waterspout" else "Dust devil") else "Tornado"
+		table.insert(out, string.format("%s %ds%s", name, math.ceil(self.tornado.duration - self.tornado.age), dist))
 	end
 	if self.wind then
 		table.insert(out, string.format("Strong winds %ds", math.ceil(Hazards.WIND.durationS - self.wind.age)))
 	end
 	if #self.flocks > 0 then
 		table.insert(out, "Birds incoming")
+	end
+	if self.shear then
+		table.insert(out, string.format("Wind shear %ds", math.ceil(Hazards.MICROBURST.durationS - self.shear.age)))
+	end
+	if self.hail then
+		table.insert(out, string.format("Hail %ds", math.ceil(Hazards.HAIL.durationS - self.hail.age)))
+	end
+	if self.turb then
+		table.insert(out, string.format("Turbulence %ds", math.ceil(Hazards.TURBULENCE.durationS - self.turb.age)))
+	end
+	if self.ash then
+		table.insert(out, string.format("Ash cloud %ds%s", math.ceil(Hazards.ASH.durationS - self.ash.age), if self.ash.inside then " (INSIDE)" else ""))
+	end
+	if self.dust then
+		table.insert(out, string.format("Dust storm %ds", math.ceil(Hazards.DUST.durationS - self.dust.age)))
 	end
 	return if #out > 0 then table.concat(out, "  ·  ") else "No weather events active"
 end

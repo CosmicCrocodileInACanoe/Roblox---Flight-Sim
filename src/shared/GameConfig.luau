@@ -115,13 +115,8 @@ GameConfig.modes = {
 	{ id = "stunts", label = "Stunts: Ring Race" },
 }
 
-GameConfig.weather = {
-	{ id = "calm", label = "Calm", windKts = 0, windFrom = 270, gustKts = 0, turbulence = 0, fog = 0 },
-	{ id = "breeze", label = "Light breeze", windKts = 6, windFrom = 250, gustKts = 2, turbulence = 0.15, fog = 0 },
-	{ id = "crosswind", label = "Crosswind 15 kt", windKts = 15, windFrom = 0, gustKts = 4, turbulence = 0.3, fog = 0 },
-	{ id = "gusty", label = "Gusty 20G30", windKts = 20, windFrom = 300, gustKts = 10, turbulence = 0.6, fog = 0.1 },
-	{ id = "storm", label = "Storm", windKts = 28, windFrom = 200, gustKts = 14, turbulence = 1.0, fog = 0.45 },
-}
+-- Weather presets plus Random and Rotating live in Weather.luau (Weather.PRESETS,
+-- Weather.options()).
 
 GameConfig.timeOfDay = {
 	{ id = "morning", label = "Morning", clock = 7.4 },

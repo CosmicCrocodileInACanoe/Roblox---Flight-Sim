@@ -347,6 +347,30 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     - Look for jitter on the ground at Sunreach and Frostholm, the two airports furthest
       from the world's centre (just over 40 km). Report any shaking.
 
+32. **More weather and hazards.** In the menu, step through **Weather**: 16 weathers,
+    then Random (changes) and Rotating (cycles). Start on a runway and check:
+    - Light rain, Heavy rain, Thunderstorm, Hurricane: rain streaks fall around you on the
+      ground and stream past in flight (at 250 kt too); the sky darkens. In the
+      Thunderstorm, bolts hit the ground near you every minute or so, and now and then
+      one hits the aircraft.
+    - Snow and Blizzard: flakes drift with the wind, the picture turns cold blue, and in
+      the Blizzard "Ice is building on the wings" shows within a few minutes of flying.
+    - Hailstorm: white stones fall and small dents appear; nothing falls off.
+    - Sandstorm: brown blowing sand, an orange tint, and below 1,500 m an engine
+      eventually loses power ("Sand in the ...").
+    - Thick fog: you can barely see the runway from the threshold.
+    - Climb above about 3,000 m in any of them: the rain or snow stops.
+    - Rotating: the HUD says "The weather is changing: ..." every 3 minutes and the change
+      blends in over about 30 s. The Events panel (J) shows "Rotating weather: ..., changes
+      in m:ss". Random does the same at 2-5 minute intervals with a random pick.
+    Then try the new buttons in the Events menu (J) in the Meridian 200 at a few thousand
+    feet: Wind shear (a dark rain shaft ahead; flying under it you balloon, then sink hard,
+    and WINDSHEAR shows), Hailstorm, Severe turbulence (strong shaking and bumps for 30 s),
+    Volcanic ash (fly into the brown cloud: the engines lose power, then flame out; leave
+    the cloud and relight with I), Dust storm and Waterspout (try it over the sea and over
+    land). Clear weather ends them all. Watch for frame-rate drops with heavy rain at
+    high speed, and note any Output errors from WeatherController or HazardController.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

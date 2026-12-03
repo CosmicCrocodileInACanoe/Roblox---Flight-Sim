@@ -90,7 +90,7 @@ local function scan()
 		scanned = false
 		return
 	end
-	for _, d in world:GetDescendants() do
+	local function add(d: Instance)
 		if d:IsA("BasePart") then
 			if d:GetAttribute("PapiIndex") then
 				table.insert(papis, d)
@@ -98,6 +98,14 @@ local function scan()
 				table.insert(socks, d)
 			end
 		end
+	end
+	for _, d in world:GetDescendants() do
+		add(d)
+	end
+	-- world region airports are built later, when someone first flies there
+	local airports = world:FindFirstChild("Airports")
+	if airports then
+		airports.DescendantAdded:Connect(add)
 	end
 end
 

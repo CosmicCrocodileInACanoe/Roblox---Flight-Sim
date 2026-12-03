@@ -23,6 +23,14 @@ local infos: { DetailTiles.TileInfo } = {}
 local loaded: { [string]: boolean } = {}
 local accum = 0
 
+local function addTile(m: Instance)
+	local key = m:GetAttribute("TileKey")
+	if m:IsA("Model") and type(key) == "string" and not models[key] then
+		models[key] = m
+		table.insert(infos, { key = key, groundY = (m:GetAttribute("CenterY") :: number?) or 0 })
+	end
+end
+
 local function setup(): boolean
 	-- the city detail tiles are built after take-off is allowed, so wait for all of it
 	if ReplicatedStorage:GetAttribute("WorldComplete") ~= true then
@@ -38,12 +46,10 @@ local function setup(): boolean
 	dst.Parent = world
 	source, target = src, dst
 	for _, m in src:GetChildren() do
-		local key = m:GetAttribute("TileKey")
-		if m:IsA("Model") and type(key) == "string" then
-			models[key] = m
-			table.insert(infos, { key = key, groundY = (m:GetAttribute("CenterY") :: number?) or 0 })
-		end
+		addTile(m)
 	end
+	-- world regions are built later, when someone first flies there: pick up their tiles
+	src.ChildAdded:Connect(addTile)
 	return true
 end
 

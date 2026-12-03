@@ -330,12 +330,14 @@ end
 
 -- Graph nodes within SPAWN_RADIUS of (x, z), skipping places the camera is high above.
 -- citiesReady = false leaves the towns empty (the server builds them after the airports).
-function Crowd.nearbyNodes(camX: number, camY: number, camZ: number, citiesReady: boolean?): { { graph: Graph, node: number } }
+-- zoneReady(zone), when given, can hold back a zone whose buildings are not there yet (a
+-- world region the server has not built).
+function Crowd.nearbyNodes(camX: number, camY: number, camZ: number, citiesReady: boolean?, zoneReady: ((any) -> boolean)?): { { graph: Graph, node: number } }
 	local out = {}
 	local r = Crowd.SPAWN_RADIUS
 	for _, zone in Crowd.zones() do
 		local dz = math.sqrt((camX - zone.x) ^ 2 + (camZ - zone.z) ^ 2)
-		if dz < zone.reach + r and camY - zone.y < Crowd.MAX_HEIGHT and (citiesReady ~= false or zone.kind ~= "city") then
+		if dz < zone.reach + r and camY - zone.y < Crowd.MAX_HEIGHT and (citiesReady ~= false or zone.kind ~= "city") and (zoneReady == nil or zoneReady(zone)) then
 			for _, g in zone.graphs do
 				for k, n in g.nodes do
 					if (n.x - camX) ^ 2 + (n.z - camZ) ^ 2 < r * r then
@@ -352,7 +354,7 @@ local function hasNearby(w: Walker, camX: number, camY: number, camZ: number): b
 	return (w.x - camX) ^ 2 + (w.z - camZ) ^ 2 < Crowd.DESPAWN_RADIUS ^ 2 and camY - w.y < Crowd.MAX_HEIGHT
 end
 
-function Crowd.update(m: Manager, dt: number, camX: number, camY: number, camZ: number, dangers: { Danger }?, citiesReady: boolean?): { Walker }
+function Crowd.update(m: Manager, dt: number, camX: number, camY: number, camZ: number, dangers: { Danger }?, citiesReady: boolean?, zoneReady: ((any) -> boolean)?): { Walker }
 	-- drop walkers that are far behind
 	for k = #m.walkers, 1, -1 do
 		if not hasNearby(m.walkers[k], camX, camY, camZ) then
@@ -363,7 +365,7 @@ function Crowd.update(m: Manager, dt: number, camX: number, camY: number, camZ: 
 	m.scanTimer -= dt
 	if m.scanTimer <= 0 then
 		m.scanTimer = 0.5
-		local nodes = Crowd.nearbyNodes(camX, camY, camZ, citiesReady)
+		local nodes = Crowd.nearbyNodes(camX, camY, camZ, citiesReady, zoneReady)
 		if #nodes > 0 then
 			local want = 0
 			local perGraph: { [Graph]: number } = {}

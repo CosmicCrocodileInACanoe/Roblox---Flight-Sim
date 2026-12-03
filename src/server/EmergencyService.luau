@@ -4,7 +4,8 @@
 -- knows about and tells every client to send the responders (fire trucks, ambulances and
 -- police on land; rescue boats, helicopters and a ferry at sea). Each client builds and
 -- drives the vehicles itself (client/EmergencyController), so they cost the server
--- nothing and move smoothly. Fix all, Reset, a new flight or leaving sends them home.
+-- nothing and move smoothly. They stay until Fix all, Reset, a new flight, a new
+-- character or leaving sends them home.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,7 +34,8 @@ type Incident = {
 	started: number, -- os.clock()
 }
 
-local LIFETIME = 240 -- s; responders go home after this anyway
+-- No time limit: the crews stay until the pilot respawns, presses Fix all or leaves
+-- (Rescue.STAY_UNTIL_RESPAWN; AircraftService calls clear()).
 local hooks: Hooks
 local incidents: { [Player]: Incident } = {}
 local lastCall: { [Player]: number } = {}
@@ -122,11 +124,6 @@ local function onReport(p: Player, model: any, situation: any)
 		r:FireAllClients(payload(inc))
 	end
 	hooks.notify(p, Rescue.callMessage(situation))
-	task.delay(LIFETIME, function()
-		if incidents[p] == inc then
-			EmergencyService.clear(p)
-		end
-	end)
 end
 
 function EmergencyService.init(h: Hooks)

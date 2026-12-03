@@ -77,7 +77,18 @@ GameConfig.crash = {
 	maxSplitsPerSecond = 6, -- server, debris secondary breakups across the game
 	splitPush = 6, -- m/s separation push for a freshly split piece
 	shatterPush = 7, -- m/s scatter for the chunks of a part shattered in a fast crash
-	maxFragments = 60, -- skin panels knocked out by holes, per player (oldest go first)
+	maxFragments = 90, -- loose skin pieces (holes, torn wreckage), per player (oldest go first)
+	-- Wreckage (Shared/Wreckage): big parts that tear apart turn into torn skin shards with
+	-- ribs, spars, frames and stringers showing. These parts exist only in wreckage.
+	wreck = {
+		enabled = true,
+		perShatter = 180, -- new parts at most when one torn-off part shatters
+		edgeParts = 2, -- parts turned ragged on each side of a tear
+		minPiecesPerPart = 8,
+		maxPiecesPerPart = 28,
+		perSecond = 250, -- game-wide budget of new wreckage parts, refilled per second
+		burst = 700, -- and the most that can be spent at once
+	},
 	clientMaxShards = 60, -- client-only cosmetic shards alive at once
 	shardLifetime = 6, -- s
 	scuffDarken = 0.35, -- how much a fully dented part darkens

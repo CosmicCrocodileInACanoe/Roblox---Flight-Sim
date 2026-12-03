@@ -65,10 +65,11 @@ Sim.mulMtV = mulMtV
 function Sim.new(cfg, opts)
 	local self = setmetatable({}, Sim)
 	self.cfg = cfg
-	self.model = FlightModel.new(cfg, { enginesRunning = opts.enginesRunning, gearDown = opts.gearDown, flaps = opts.flaps, toughness = opts.toughness })
+	self.model = FlightModel.new(cfg, { enginesRunning = opts.enginesRunning, gearDown = opts.gearDown, flaps = opts.flaps, toughness = opts.toughness, nozzle = opts.nozzle })
 	self.env = FlightModel.newEnv(cfg)
 	self.ctl = FlightModel.newControls()
 	self.ctl.flaps = opts.flaps or 1
+	self.ctl.nozzle = opts.nozzle or 0
 	self.ctl.gearDown = if opts.gearDown == nil then true else opts.gearDown
 	self.px, self.py, self.pz = opts.x or 0, opts.y or 10, opts.z or 0
 	-- heading about world y, then pitch about body x

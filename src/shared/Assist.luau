@@ -33,6 +33,7 @@ export type AssistState = {
 	bankHold: number, -- bank (rad) to hold while the roll stick is released
 	rollSettling: boolean, -- roll stick just released, still waiting for the roll to stop
 	prevBank: number?,
+	hoverThrottle: number?, -- VTOL hover hold: slow thrust trim on top of the sums
 }
 
 function Assist.new(mode: string?): AssistState
@@ -107,6 +108,115 @@ function Assist.attitude(ux: number, uy: number, uz: number): (number, number)
 	return pitch, bank
 end
 
+-- VTOL hover help (cfg.vtol, every mode except Simulation). With the nozzles down and
+-- the aircraft slow, the wing does nothing, so:
+--   * the throttle sets the climb or descent: the middle holds the height, above it
+--     climbs, below it comes down (gently near the ground)
+--   * the stick tilts the aircraft a little to creep forward, back or sideways, and it
+--     levels itself when released
+--   * Q/E turn it on the spot
+Assist.HOVER_MAX_KT = 70
+Assist.HOVER_DEADBAND = 0.06
+
+function Assist.hovering(model: any): boolean
+	local vt = model.cfg.vtol
+	return vt ~= nil and model.nozzle > 0.4 and (model.result.ias or 0) * 1.943844 < Assist.HOVER_MAX_KT
+end
+
+-- Thrust (as a fraction of full) -> the throttle that gives it (Engine.thrustFraction
+-- turned around: idle gives 6%, then it grows as lever^1.6).
+local function throttleFor(frac: number): number
+	return clamp(math.max(0, (frac - 0.06) / 0.94) ^ (1 / 1.6), 0, 1)
+end
+
+-- Upward push (N) the vectored engines give at full throttle, at this nozzle angle and
+-- attitude (world up in body axes ux, uy, uz).
+local function hoverLift(model: any, ux: number, uy: number, uz: number): number
+	local cfg = model.cfg
+	local maxT = 0
+	for _, e in cfg.engines do
+		if e.vectored then
+			maxT += e.maxThrust
+		end
+	end
+	local th = model.nozzle * rad(cfg.vtol.maxDeg or 90)
+	local up = math.sin(th) * uy - math.cos(th) * uz
+	local sigma = (model.result.rho or 1.225) / 1.225
+	return maxT * math.max(0.15, up) * sigma ^ 0.75
+end
+
+-- Throttle that just holds the aircraft up, level, with the thrust where it is now.
+function Assist.hoverThrottle(model: any): number
+	return throttleFor(model:currentMass() * 9.80665 / hoverLift(model, 0, 1, 0))
+end
+
+function Assist.hover(st: AssistState, raw: any, out: any, env: any, model: any, dt: number, pitch: number, bank: number): any
+	local vt = model.cfg.vtol
+	local airborne = not model.result.onGround
+	-- Ground velocity in the aircraft's own level frame: forward and to the right (m/s).
+	-- (body axes: vgx right, vgz aft; level them with the attitude)
+	local fwd = -env.vgz * math.cos(pitch) - env.vgy * math.sin(pitch)
+	local right = env.vgx * math.cos(bank) + env.vgy * math.sin(bank)
+	-- The stick asks for a gentle speed over the ground (up to 8 m/s forward or back,
+	-- 6 m/s sideways); released, it holds the spot. The aircraft tilts to get there.
+	-- With the thrust only partly down (a transition) it just holds the attitude, so the
+	-- forward push can build speed.
+	local hold = clamp((model.nozzle - 0.8) / 0.2, 0, 1)
+	local fwdT, rightT = -raw.pitch * 8, raw.roll * 6
+	local tiltMax = rad(12)
+	local pitchT = rad(vt.hoverPitchDeg or 0) - clamp((fwdT - fwd * hold) * rad(2.5), -tiltMax, tiltMax)
+	local bankT = clamp((rightT - right * hold) * rad(2.5), -tiltMax, tiltMax)
+	if airborne then
+		out.pitch = clamp((pitchT - pitch) * 3.0 - env.wx * 2.0, -1, 1)
+		out.roll = clamp((bankT - bank) * 3.0 + env.wz * 2.0, -1, 1)
+		-- Q/E: turn on the spot at up to 25 deg/s
+		local yawRate = -env.wy
+		out.yaw = clamp((raw.yaw * rad(25) - yawRate) * 3.0, -1, 1)
+	end
+	-- Throttle: climb / hold / descend. The lever's middle (with a little dead band)
+	-- holds the height; the ends climb or come down at up to vtol.hoverClimb m/s.
+	local lever = raw.throttle - 0.5
+	local db = Assist.HOVER_DEADBAND
+	local climb = vt.hoverClimb or 5
+	local vsT = 0
+	if lever > db then
+		vsT = (lever - db) / (0.5 - db) * climb
+	elseif lever < -db then
+		vsT = (lever + db) / (0.5 - db) * climb
+	end
+	-- come down more gently the nearer the ground (about 1 m/s at the touchdown)
+	vsT = math.max(vsT, -math.max(0.9, env.agl * 0.25))
+	local vs = env.vgx * env.ux + env.vgy * env.uy + env.vgz * env.uz
+	if not airborne and vsT <= 0 then
+		-- sitting on the ground with the lever at or below the middle: idle
+		st.hoverThrottle = 0
+		out.throttle = math.min(raw.throttle, 0.05)
+		return out
+	end
+	-- Ask for the push that gives the wanted vertical acceleration (plus a slow trim for
+	-- what the sum misses: drag, ground effect, the wing starting to lift).
+	-- (it only learns while the climb rate is nearly right, so a big change in the
+	-- lever doesn't wind it up)
+	local err = vsT - vs
+	local trim = clamp((st.hoverThrottle or 0) + (if math.abs(err) < 1 then err * 0.05 * dt else 0), -0.12, 0.12)
+	st.hoverThrottle = trim
+	-- The engine takes a moment to spool, so overdrive the lever while the thrust it
+	-- makes is still short of (or past) what's needed.
+	local aT = clamp((vsT - vs) * 0.7, -2.5, 3)
+	local lift = hoverLift(model, env.ux, env.uy, env.uz)
+	local need = model:currentMass() * (9.80665 + aT) / lift
+	local have = 0
+	for i, e in model.engines do
+		if model.cfg.engines[i].vectored then
+			have += math.max(0, e.thrust)
+		end
+	end
+	local th = model.nozzle * rad(vt.maxDeg or 90)
+	have *= math.max(0.15, math.sin(th) * env.uy - math.cos(th) * env.uz) / lift
+	out.throttle = throttleFor(need + trim + (need - have) * 0.8)
+	return out
+end
+
 -- raw: pilot controls (FlightModel.Controls shape). out: controls table written in place.
 function Assist.apply(st: AssistState, raw: any, out: any, env: any, model: any, dt: number)
 	-- copy everything through first
@@ -117,6 +227,7 @@ function Assist.apply(st: AssistState, raw: any, out: any, env: any, model: any,
 	out.trim = raw.trim
 	out.waterDrop = raw.waterDrop == true
 	out.authority = 1
+	out.nozzle = raw.nozzle or 0
 
 	if st.mode == "simulation" then
 		st.autoTrim = raw.trim
@@ -130,6 +241,11 @@ function Assist.apply(st: AssistState, raw: any, out: any, env: any, model: any,
 	local airborne = not r.onGround and env.agl > 3
 	local pitch, bank = Assist.attitude(env.ux, env.uy, env.uz)
 	local tas = math.max(r.tas, 1)
+
+	if Assist.hovering(model) then
+		return Assist.hover(st, raw, out, env, model, dt, pitch, bank)
+	end
+	st.hoverThrottle = nil
 
 	-- Auto-trim: with the stick neutral, null the pitch rate that is not explained by a
 	-- coordinated turn. Trim moves slowly; a proportional term damps immediately.

@@ -363,6 +363,24 @@ children with it: a wing takes its engines and gear. A wrecked centre fuselage b
 plane into pieces. Outer wing sections and stabiliser tips can tear off before the whole
 wing goes, and debris splits again on hard secondary hits.
 
+**Slow vs fast crashes** (`Crash.STRENGTH.breakupDv` 22 m/s, `shatterDv` 34 m/s):
+
+- **Slow** (a hit under 22 m/s, or scraping along the ground). Wings, tailplanes and body
+  sections dent, bend and get holes but stay on, even when crushed to nothing. Engines and
+  gear can still shear off, as their mounts are built to. A slow wreck stays in one piece.
+- **Holes** (from about 8 to 10 m/s, per component `holeDv`). Small skin panels at the hit
+  fly off as fragments, leaving a real gap, and a dark hole with a scorched ring and torn
+  metal petals bent inward is fixed to the skin. Bigger hits make bigger holes, up to
+  `maxHoleRadius`, and each component takes at most `maxHoles`.
+- **Fast** (22 m/s or more). Parts tear off as before.
+- **Shattering** (34 m/s or more). A part that comes off breaks into many small chunks
+  instead of one: about 4 m pieces at 34 m/s, down to 2 m at twice that, at most
+  `maxChunks` per component. The cockpit with the pilot stays in one piece.
+
+Planes are built in smaller pieces for this: wing and tail skins are grids of panels (strips
+about 3 m wide, split front and back on wide chords) and the fuselage barrel is a row of
+rings about 3 m long.
+
 Set `breakApart = false` to keep planes in one piece. A wrecked component then stays
 attached and collapses instead: wings droop, gear folds and the fuselage sags. Parts come
 off only in truly extreme hits, at `Damage.EXTREME_FACTOR` (2.2) times their destroy speed.

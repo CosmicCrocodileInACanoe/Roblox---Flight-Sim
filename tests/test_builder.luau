@@ -57,7 +57,8 @@ return { name = "Aircraft builder (mock Roblox)", run = function(T)
 			end
 		end
 		T.test(name .. ": part budget and valid sizes", function()
-			T.check(#parts < 700, "parts " .. #parts)
+			-- skins are split into panels so crashes break planes into small pieces
+			T.check(#parts < 1000, "parts " .. #parts)
 			for _, p in parts do
 				local s = p.Size
 				T.check(finite(s.X) and finite(s.Y) and finite(s.Z), p.Name .. " size not finite")

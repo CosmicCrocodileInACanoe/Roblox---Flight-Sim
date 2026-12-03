@@ -142,7 +142,7 @@ function FlightModel.new(cfg: any, opts: any?)
 		self.gLimit = cfg.gLimit * (1 + (tough - 1) * 0.5)
 	end
 	self.damageComps = comps
-	self.damageOpts = { breakApart = o.breakApart == true, wreckDv = strength.wreckDv * crashTough }
+	self.damageOpts = { breakApart = o.breakApart == true, wreckDv = strength.wreckDv * crashTough, breakupDv = strength.breakupDv * crashTough }
 	self.damage = Damage.new(comps, self.damageOpts)
 	self.failures = {} :: { [string]: any }
 	self.mass = cfg.mass

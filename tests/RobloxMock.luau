@@ -184,6 +184,9 @@ instMeta.__index = function(self, k)
 	if v ~= nil then
 		return v
 	end
+	if k == "Position" and props.CFrame then
+		return props.CFrame.Position
+	end
 	-- a child by name (Roblox lets you index children by name)
 	for _, c in rawget(self, "__children") do
 		if c.Name == k then
@@ -276,6 +279,21 @@ function Inst.SetAttribute(self, k, v)
 end
 function Inst.GetAttribute(self, k)
 	return self.__attrs[k]
+end
+-- Joints (welds, motors) attached to this part, found anywhere in its top ancestor.
+function Inst.GetJoints(self)
+	local top = self
+	while top.Parent do
+		top = top.Parent
+	end
+	local out = {}
+	for _, d in Inst.GetDescendants(top) do
+		local cls = d.ClassName
+		if (cls == "WeldConstraint" or cls == "Motor6D" or cls == "Weld") and (d.Part0 == self or d.Part1 == self) then
+			table.insert(out, d)
+		end
+	end
+	return out
 end
 function Inst.Destroy(self)
 	self.Parent = nil

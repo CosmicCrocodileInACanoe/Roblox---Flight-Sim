@@ -566,6 +566,330 @@ local function stepPieces(dt: number)
 	end
 end
 
+-- Holes --------------------------------------------------------------------------------
+-- A slower hit punches a hole: small skin panels at the contact fly off as fragments
+-- (a real gap you can see into), and a dark hole ringed with torn metal petals bent
+-- inward is fixed to the skin that was hit, so it stays with that part if it later
+-- breaks off. Holes are capped per component (Crash profile maxHoles).
+local fragmentModels: { [Player]: Model } = {}
+
+local function zeroIfNil(v: Vector3?): Vector3
+	return if v and finiteV(v) then v else Vector3.zero
+end
+
+-- A panel welded only to its component root, with nothing hanging off it (no control
+-- surface, window GUI, fire or hole patch), can be knocked out on its own.
+local function isLoosePanel(part: BasePart): boolean
+	if part:GetAttribute("CrashHole") or part.Transparency > 0.5 then
+		return false
+	end
+	for _, c in part:GetChildren() do
+		if not c:IsA("WeldConstraint") then
+			return false
+		end
+	end
+	local joints = part:GetJoints()
+	if #joints == 0 then
+		return false
+	end
+	for _, j in joints do
+		if not j:IsA("WeldConstraint") then
+			return false
+		end
+		local other = if j.Part0 == part then j.Part1 else j.Part0
+		if not other or other.Name ~= "Root" then
+			return false
+		end
+	end
+	return true
+end
+
+-- Throw one part off the aircraft as a free fragment (its own tiny assembly).
+function CrashService.fragment(owner: Player, part: BasePart, v: Vector3, w: Vector3, origin: Vector3, away: Vector3, pushMps: number)
+	for _, j in part:GetJoints() do
+		j:Destroy()
+	end
+	local model = fragmentModels[owner]
+	if not model or not model.Parent then
+		model = Instance.new("Model")
+		model.Name = `Fragments_{owner.UserId}`
+		model:SetAttribute("DebrisOwner", owner.UserId)
+		model.Parent = hooks.debrisFolder
+		fragmentModels[owner] = model
+		hooks.registerDebris(owner, model)
+	end
+	part.CanCollide = true
+	part.CanQuery = true
+	part.Parent = model
+	prepareDebrisPart(part, owner.UserId)
+	part.Massless = false
+	local kids = model:GetChildren()
+	if #kids > CC.maxFragments then
+		kids[1]:Destroy() -- oldest first
+	end
+	pcall(function()
+		part:SetNetworkOwner(nil)
+	end)
+	local r = part.Position - origin
+	local nv = Crash.inheritVelocity({ v.X, v.Y, v.Z }, { w.X, w.Y, w.Z }, { r.X, r.Y, r.Z }, { away.X, away.Y, away.Z }, pushMps * S)
+	local vel = v3(nv)
+	if finiteV(vel) then
+		part.AssemblyLinearVelocity = vel
+		part.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 12
+	end
+end
+
+local function visualPart(name: string, color: Color3, material: Enum.Material?): BasePart
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = false
+	p.Massless = true
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Material = material or Enum.Material.Metal
+	p.Color = color
+	p:SetAttribute("CrashHole", true)
+	return p
+end
+
+-- Build the hole patch on `part`: world position and outward surface normal, radius in
+-- studs. Returns the parts made (all visual only, welded to `part`).
+function CrashService.makeHole(part: BasePart, posW: Vector3, normalW: Vector3, radius: number, seed: number): { BasePart }
+	local out: { BasePart } = {}
+	local n = if normalW.Magnitude > 1e-6 then normalW.Unit else Vector3.new(0, 1, 0)
+	local helper = if math.abs(n.Y) < 0.9 then Vector3.new(0, 1, 0) else Vector3.new(1, 0, 0)
+	local t1 = n:Cross(helper).Unit
+	local t2 = n:Cross(t1).Unit
+	local parent = part.Parent
+	local skin = part.Color
+	local function attach(p: BasePart)
+		p:SetAttribute("Component", part:GetAttribute("Component"))
+		p.Parent = parent
+		local wc = Instance.new("WeldConstraint")
+		wc.Name = "Weld"
+		wc.Part0 = part
+		wc.Part1 = p
+		wc.Parent = p
+		table.insert(out, p)
+	end
+	-- the dark opening: a thin disc (Roblox cylinders run along their X axis)
+	local core = visualPart("Hole", Color3.fromRGB(16, 14, 14), Enum.Material.SmoothPlastic)
+	;(core :: Part).Shape = Enum.PartType.Cylinder
+	core.Size = Vector3.new(0.06, radius * 2, radius * 2)
+	core.CFrame = CFrame.fromMatrix(posW + n * 0.03, n, t1, t2)
+	attach(core)
+	-- scorched ring around it
+	local ring = visualPart("HoleScorch", skin:Lerp(Color3.fromRGB(30, 26, 24), 0.7), Enum.Material.CorrodedMetal)
+	;(ring :: Part).Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.05, radius * 2.7, radius * 2.7)
+	ring.CFrame = CFrame.fromMatrix(posW + n * 0.02, n, t1, t2)
+	attach(ring)
+	-- torn petals: skin-coloured strips from the rim, bent in through the hole
+	local petalColor = skin:Lerp(Color3.fromRGB(70, 70, 74), 0.35)
+	for _, pt in Crash.holePetals(radius, seed) do
+		local radial = t1 * math.cos(pt.angle) + t2 * math.sin(pt.angle)
+		local tangent = n:Cross(radial).Unit
+		local dir = -radial * math.cos(pt.bend) - n * math.sin(pt.bend)
+		local len = math.max(0.2, pt.length)
+		local rim = posW + radial * radius + n * 0.03
+		local up = dir:Cross(tangent).Unit
+		local petal = visualPart("HolePetal", petalColor)
+		petal.Size = Vector3.new(math.max(0.2, radius * 2 * math.pi / 8 * 0.7), 0.06, len)
+		petal.CFrame = CFrame.fromMatrix(rim + dir * (len / 2), tangent, up, -dir)
+		attach(petal)
+	end
+	return out
+end
+
+function CrashService.punch(owner: Player, model: Model, cfg: any, compName: string, pointM: Vector3, dirBody: Vector3, dv: number, toughness: number?): number
+	local core = model.PrimaryPart
+	local compModel = model:FindFirstChild(compName)
+	if not core or not compModel then
+		return 0
+	end
+	local profile = Crash.profiles(cfg, toughness)[compName]
+	local radiusM = if profile then Crash.holeRadius(profile, dv) else 0
+	local key = "Holes_" .. compName
+	local holes = (model:GetAttribute(key) :: number?) or 0
+	if radiusM <= 0 or holes >= profile.maxHoles then
+		return 0
+	end
+	local coreCF = core.CFrame
+	local pointW = coreCF:PointToWorldSpace(pointM * S)
+	local dirW = coreCF:VectorToWorldSpace(dirBody)
+	if dirW.Magnitude < 1e-3 then
+		dirW = core.Position - pointW
+	end
+	dirW = if dirW.Magnitude > 1e-6 then dirW.Unit else Vector3.new(0, -1, 0)
+	-- Find the skin: cast from just outside the contact along the push.
+	local hitPart: BasePart? = nil
+	local hitPos, normal = pointW, -dirW
+	local Workspace = game:GetService("Workspace") :: any
+	if Workspace and Workspace.Raycast then
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { compModel }
+		local hit = Workspace:Raycast(pointW - dirW * (3 * S), dirW * (6 * S), params)
+		if hit and hit.Instance:IsA("BasePart") and not hit.Instance:GetAttribute("CrashHole") then
+			hitPart, hitPos, normal = hit.Instance :: BasePart, hit.Position, hit.Normal
+		end
+	end
+	local parts = componentParts(compModel)
+	if not hitPart then
+		local best = math.huge
+		for _, p in parts do
+			if p.CanCollide and not p:GetAttribute("CrashHole") then
+				local d = (p.Position - pointW).Magnitude
+				if d < best then
+					hitPart, best = p, d
+				end
+			end
+		end
+		if hitPart then
+			hitPos = pointW
+		end
+	end
+	if not hitPart then
+		return 0
+	end
+	model:SetAttribute(key, holes + 1)
+	-- Knock out the small panels inside the hole.
+	local list: { Crash.PanelPart } = {}
+	local byId: { [number]: BasePart } = {}
+	for i, p in parts do
+		local lp = coreCF:PointToObjectSpace(p.Position) * MPS
+		byId[i] = p
+		local sz = p.Size
+		table.insert(list, { id = i, pos = { lp.X, lp.Y, lp.Z }, size = math.max(sz.X, sz.Y, sz.Z) * MPS, loose = isLoosePanel(p) })
+	end
+	local hitLocal = coreCF:PointToObjectSpace(hitPos) * MPS
+	local out = Crash.punchPanels(list, { hitLocal.X, hitLocal.Y, hitLocal.Z }, radiusM, 1 + math.floor(radiusM * 1.5))
+	local v, w = zeroIfNil(core.AssemblyLinearVelocity), zeroIfNil(core.AssemblyAngularVelocity)
+	local punched: { [BasePart]: boolean } = {}
+	for _, id in out do
+		local part = byId[id]
+		punched[part] = true
+		CrashService.fragment(owner, part, v, w, core.Position, normal + dirW * 0.5, 3 + dv * 0.15)
+	end
+	-- The patch goes on the skin that was hit, or the nearest panel left around the gap.
+	local target: BasePart? = if punched[hitPart] then nil else hitPart
+	if not target then
+		local best = math.huge
+		for _, p in parts do
+			if not punched[p] and p.CanCollide and not p:GetAttribute("CrashHole") then
+				local d = (p.Position - hitPos).Magnitude
+				if d < best then
+					target, best = p, d
+				end
+			end
+		end
+	end
+	if target then
+		local seed = math.floor(os.clock() * 1000) % 100000 + holes * 31
+		CrashService.makeHole(target, hitPos, normal, radiusM * S, seed)
+	end
+	return #out + 1
+end
+
+-- Shattering -----------------------------------------------------------------------------
+-- A part torn off in a fast crash breaks into many small chunks (Crash.shatterGroups),
+-- each its own piece of debris flying off with the momentum it had plus a scatter push.
+-- The cockpit (with the pilot's seat) stays in one piece. Returns the number of pieces.
+function CrashService.shatter(owner: Player, debris: Model, profile: Crash.Profile, dv: number, maxChunks: number?): number
+	local anchor = debris.PrimaryPart
+	if not anchor or debris:FindFirstChild("PilotSeat", true) then
+		return 1
+	end
+	local parts: { BasePart } = {}
+	local list: { Crash.ChunkPart } = {}
+	local frame = anchor.CFrame
+	for _, d in debris:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(parts, d)
+			local lp = frame:PointToObjectSpace(d.Position) * MPS
+			table.insert(list, { id = #parts, pos = { lp.X, lp.Y, lp.Z }, solid = d.CanCollide and not d:GetAttribute("CrashHole") })
+		end
+	end
+	local groups = Crash.shatterGroups(list, Crash.chunkSize(dv), maxChunks or profile.maxChunks)
+	if #groups <= 1 then
+		return 1
+	end
+	local v, w = zeroIfNil(anchor.AssemblyLinearVelocity), zeroIfNil(anchor.AssemblyAngularVelocity)
+	local origin = Vector3.zero
+	for _, p in parts do
+		origin += p.Position
+	end
+	origin /= #parts
+	-- Cut every joint inside the piece, then weld each chunk to its own anchor.
+	for _, p in parts do
+		for _, j in p:GetJoints() do
+			if j.Name ~= "SeatWeld" then
+				j:Destroy()
+			end
+		end
+	end
+	local push = CC.shatterPush * math.clamp(dv / Crash.STRENGTH.shatterDv, 1, 2)
+	for gi, ids in groups do
+		local best, bestVol = parts[ids[1]], -1
+		local centre = Vector3.zero
+		for _, id in ids do
+			local p = parts[id]
+			centre += p.Position
+			local vol = p.Size.X * p.Size.Y * p.Size.Z
+			if p.CanCollide and vol > bestVol then
+				best, bestVol = p, vol
+			end
+		end
+		centre /= #ids
+		local m = debris
+		if gi > 1 then
+			m = Instance.new("Model")
+			m.Name = `{debris.Name}_{gi}`
+			m:SetAttribute("DebrisOwner", owner.UserId)
+		end
+		for _, id in ids do
+			local p = parts[id]
+			if gi > 1 then
+				p.Parent = m
+			end
+			prepareDebrisPart(p, owner.UserId)
+			if p ~= best then
+				local wc = Instance.new("WeldConstraint")
+				wc.Name = "Weld"
+				wc.Part0 = best
+				wc.Part1 = p
+				wc.Parent = p
+			end
+		end
+		best.Massless = false
+		m.PrimaryPart = best
+		if gi > 1 then
+			m.Parent = hooks.debrisFolder
+		end
+		pcall(function()
+			best:SetNetworkOwner(nil)
+		end)
+		local away = centre - origin
+		inherit(best, v, w, origin, if away.Magnitude > 1e-3 then away.Unit else Vector3.new(0, 1, 0), push * (0.6 + math.random() * 0.8))
+		if gi > 1 then
+			hooks.registerDebris(owner, m)
+			CrashService.track(owner, m, profile, 0)
+		end
+	end
+	local tracked = pieces[debris]
+	if tracked then
+		tracked.state.integrity = 0
+		tracked.state.parts = #groups[1]
+	end
+	fx("shards", origin, 3, v, nil)
+	fx("sparks", origin, 3, nil, nil)
+	return #groups
+end
+
 -- Remotes -----------------------------------------------------------------------------
 local function validAircraft(p: Player, model: any, compName: any): (Model?, any)
 	if typeof(model) ~= "Instance" or model ~= hooks.getAircraft(p) or type(compName) ~= "string" then
@@ -614,6 +938,7 @@ local function onReportImpact(p: Player, model: any, compName: any, point: any, 
 	local tough = Crash.crashToughness((m:GetAttribute("Toughness") :: number?) or 1)
 	local moved = CrashService.crumple(m, cfg, compName, point, unitDir, d)
 	moved += CrashService.bend(m, cfg, compName, point, unitDir, d, tough)
+	moved += CrashService.punch(p, m, cfg, compName, point, unitDir, d, tough)
 	if compName == "Fuselage" and math.abs(unitDir.Y) > 0.4 then
 		-- A hard belly/roof hit on the centre bends the whole airframe: nose and tail sag
 		-- (or lift) the opposite way to the push.
@@ -672,7 +997,11 @@ local function onReportSection(p: Player, model: any, compName: any, sectionId: 
 		end
 	end
 	m:SetAttribute(key, true)
-	CrashService.breakSection(p, m, cfg, compName, section)
+	local debris = CrashService.breakSection(p, m, cfg, compName, section)
+	local d = plausibleDv(p, dv)
+	if debris and cause ~= "event" and d and Crash.shouldShatter(d) then
+		CrashService.shatter(p, debris, profile, d, math.max(2, math.ceil(profile.maxChunks * section.lost)))
+	end
 end
 
 function CrashService.init(h: Hooks)
@@ -683,6 +1012,7 @@ function CrashService.init(h: Hooks)
 	Players.PlayerRemoving:Connect(function(p)
 		crumpleBudget[p] = nil
 		lastEventSection[p] = nil
+		fragmentModels[p] = nil
 		for model, piece in pieces do
 			if piece.owner == p then
 				pieces[model] = nil
@@ -778,6 +1108,11 @@ end
 function CrashService.burns(compName: string): boolean
 	local kind = Crash.kind(compName)
 	return kind == "engine" or kind == "wing" or kind == "fuselage"
+end
+
+-- Tests (mock Roblox) set the hooks without connecting remotes.
+function CrashService._setHooksForTest(h: any)
+	hooks = h
 end
 
 -- Exposed for AircraftService when a whole component detaches.

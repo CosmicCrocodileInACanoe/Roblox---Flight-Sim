@@ -240,6 +240,209 @@ return { name = "Crash physics (dents, break points, breakup)", run = function(T
 		T.check(Damage.state(d2, "RightWing") == "detached", "break-apart on: big hit takes it")
 		T.check(Damage.effectiveness(d2, "RightWing") == 0)
 	end)
+	T.test("slow crashes dent and hole; fast ones tear wings, tails and body sections off", function()
+		local opts = { breakApart = true, breakupDv = Crash.STRENGTH.breakupDv }
+		local d = Damage.new(cfg.components, opts)
+		for _ = 1, 6 do
+			Damage.applyImpact(d, "RightWing", 18) -- slow, but enough to wreck it
+		end
+		T.check(Damage.isAttached(d, "RightWing"), "a slow crash leaves the wing on")
+		T.check(Damage.isCollapsed(d, "RightWing"), "crushed and collapsed in place")
+		Damage.applyImpact(d, "RightWing", 30)
+		T.check(Damage.state(d, "RightWing") == "detached", "a fast hit then tears it off")
+		-- engines still shear off their pylons in a slow crash, as real ones are built to
+		local d2 = Damage.new(cfg.components, opts)
+		Damage.applyImpact(d2, "LeftEngine", 18)
+		T.check(Damage.state(d2, "LeftEngine") == "detached", "engine shears off")
+		T.check(Damage.isAttached(d2, "LeftWing"), "wing stays")
+		-- scraping along the ground wears parts down but never tears them off
+		local d3 = Damage.new(cfg.components, opts)
+		for _ = 1, 4000 do
+			Damage.applyScrape(d3, "LeftWing", 60, 0.1)
+		end
+		T.check(Damage.isAttached(d3, "LeftWing"), "scraped wing stays on")
+		-- a slow wreck stays in one piece; a fast one breaks the airframe up
+		local d4 = Damage.new(cfg.components, opts)
+		Damage.applyImpact(d4, "Fuselage", 21)
+		Damage.applyImpact(d4, "Fuselage", 21)
+		Damage.applyImpact(d4, "Fuselage", 21)
+		T.check(d4.destroyed and Damage.isAttached(d4, "LeftWing") and Damage.isAttached(d4, "AftFuselage"), "slow wreck stays together")
+		local d5 = Damage.new(cfg.components, opts)
+		Damage.applyImpact(d5, "Fuselage", 45)
+		T.check(d5.destroyed and not Damage.isAttached(d5, "LeftWing") and not Damage.isAttached(d5, "AftFuselage"), "fast wreck breaks up")
+		-- the game passes the rule through FlightModel
+		local fm = FlightModel.new(cfg, { breakApart = true })
+		T.check(fm.damage.breakupDv == Crash.STRENGTH.breakupDv, "FlightModel sets breakupDv")
+		T.check(Crash.STRENGTH.shatterDv > Crash.STRENGTH.breakupDv, "shatter only above breakup")
+	end)
+
+	T.test("holes: none for soft hits, bigger for harder ones, capped; gear never holes", function()
+		local p = Crash.profiles(cfg).LeftWing
+		T.check(Crash.holeRadius(p, p.holeDv - 0.5) == 0, "below holeDv")
+		local a, b, c = Crash.holeRadius(p, p.holeDv), Crash.holeRadius(p, 20), Crash.holeRadius(p, 200)
+		T.check(a >= 0.2 and a < b and b < c, string.format("%.2f %.2f %.2f", a, b, c))
+		T.check(c <= p.maxHoleRadius + 1e-9, "capped")
+		T.check(Crash.holeRadius(Crash.profiles(cfg).NoseGear, 100) == 0, "gear")
+		local easy = Crash.profiles(cfg, 1.5).LeftWing
+		T.check(Crash.holeRadius(easy, p.holeDv + 1) == 0, "easy mode needs harder hits")
+	end)
+
+	T.test("holes knock out only small loose panels near the hit, nearest first", function()
+		local parts = {
+			{ id = "near", pos = { 0, 0, 0.2 }, size = 0.8 },
+			{ id = "mid", pos = { 0.5, 0, 0 }, size = 0.8 },
+			{ id = "far", pos = { 4, 0, 0 }, size = 0.8 },
+			{ id = "huge", pos = { 0, 0, 0 }, size = 12 },
+			{ id = "hinged", pos = { 0, 0, 0.1 }, size = 0.5, loose = false },
+		}
+		local out = Crash.punchPanels(parts, { 0, 0, 0 }, 0.8, 5)
+		T.check(#out == 2 and out[1] == "near" and out[2] == "mid", table.concat(out, ","))
+		T.check(#Crash.punchPanels(parts, { 0, 0, 0 }, 0.8, 1) == 1, "limited")
+		T.check(#Crash.punchPanels(parts, { 0, 0, 0 }, 0, 5) == 0, "no hole, nothing out")
+		local petals = Crash.holePetals(0.8, 42)
+		T.check(#petals >= 5 and #petals <= 10, "petals " .. #petals)
+		local again = Crash.holePetals(0.8, 42)
+		T.check(again[3].angle == petals[3].angle and again[3].bend == petals[3].bend, "same hole on every client")
+	end)
+
+	T.test("shatter: harder crashes make smaller chunks; capped; ghosts join solid chunks", function()
+		T.check(not Crash.shouldShatter(Crash.STRENGTH.shatterDv - 1) and Crash.shouldShatter(Crash.STRENGTH.shatterDv), "threshold")
+		T.check(Crash.chunkSize(Crash.STRENGTH.shatterDv) > Crash.chunkSize(Crash.STRENGTH.shatterDv * 2), "harder: smaller")
+		local parts = {}
+		for i = 1, 60 do
+			table.insert(parts, { id = i, pos = { i * 0.5, 0, (i % 3) * 0.7 }, solid = i % 4 ~= 0 })
+		end
+		local g = Crash.shatterGroups(parts, 3, 8)
+		T.check(#g >= 4 and #g <= 8, "chunks " .. #g)
+		local seen, n = {}, 0
+		for _, ids in g do
+			for _, id in ids do
+				T.check(not seen[id], "each part once")
+				seen[id] = true
+				n += 1
+			end
+		end
+		T.check(n == 60, "every part in a chunk")
+		local smaller = Crash.shatterGroups(parts, 1.5, 40)
+		T.check(#smaller > #g, "smaller chunk size, more chunks")
+		local capped = Crash.shatterGroups(parts, 0.3, 5)
+		T.check(#capped <= 5, "capped " .. #capped)
+		local ghosts = Crash.shatterGroups({ { id = 1, pos = { 0, 0, 0 }, solid = false }, { id = 2, pos = { 9, 0, 0 }, solid = false } }, 1, 5)
+		T.check(#ghosts == 1, "nothing solid: stays one piece")
+	end)
+
+	T.test("built planes come in small panels: wings in strips, bodies in rings", function()
+		local hasB, bsrc = pcall(require, "./generated/AircraftBuilder_src")
+		T.check(hasB, "run tests/run.sh")
+		local Builder = Mock.loadModule(bsrc, "AircraftBuilder", "../src/shared/", function(path)
+			return require(path)
+		end)
+		for _, ac in fleet do
+			local model = Builder.build(ac, Mock.CFrame.new(0, 100, 0))
+			local wing = model:FindFirstChild("LeftWing")
+			local skins, biggest = 0, 0
+			for _, d in wing:GetDescendants() do
+				if d:IsA("BasePart") and d.Name == "Skin" then
+					skins += 1
+					biggest = math.max(biggest, d.Size.Y / 4, d.Size.Z / 4) -- studs to metres (4)
+				end
+			end
+			T.check(skins >= 16, ac.id .. " wing panels " .. skins)
+			local rings = 0
+			for _, d in model:FindFirstChild("Fuselage"):GetDescendants() do
+				if d.Name == "Barrel" then
+					rings += 1
+				end
+			end
+			T.check(rings >= 2, ac.id .. " fuselage rings " .. rings)
+		end
+	end)
+
+	T.test("holes and shattering on a real built aircraft (mock Roblox)", function()
+		local hasB, bsrc = pcall(require, "./generated/AircraftBuilder_src")
+		local hasC, csrc = pcall(require, "./generated/CrashService_src")
+		T.check(hasB and hasC, "run tests/run.sh")
+		local req = function(path)
+			return require(path)
+		end
+		local Builder = Mock.loadModule(bsrc, "AircraftBuilder", "../src/shared/", req)
+		local CS = Mock.loadModule(csrc, "CrashService", "../src/shared/", req)
+		local folder = Mock.Instance.new("Folder")
+		local registered = 0
+		CS._setHooksForTest({
+			remotes = Mock.Instance.new("Folder"), debrisFolder = folder,
+			registerDebris = function()
+				registered += 1
+			end,
+		})
+		local owner = { UserId = 7 }
+		local model = Builder.build(cfg, Mock.CFrame.new(0, 100, 0))
+		model.PrimaryPart.AssemblyLinearVelocity = Mock.Vector3.new(0, 0, -200)
+		model.PrimaryPart.AssemblyAngularVelocity = Mock.Vector3.zero
+		local function count(inst)
+			local n = 0
+			for _, d in inst:GetDescendants() do
+				if d:IsA("BasePart") then
+					n += 1
+				end
+			end
+			return n
+		end
+		local wing = model:FindFirstChild("LeftWing")
+		local before = count(wing)
+		-- a 20 m/s hit on the top of the outer wing, pushed downwards
+		local ok, made = pcall(CS.punch, owner, model, cfg, "LeftWing", Mock.Vector3.new(-12, 0, 4), Mock.Vector3.new(0, -1, 0), 20)
+		T.check(ok, tostring(made))
+		T.check(made and made >= 1, "hole made")
+		T.check(model:GetAttribute("Holes_LeftWing") == 1, "counted")
+		local holeParts, petals = 0, 0
+		for _, d in wing:GetDescendants() do
+			if d:IsA("BasePart") and d:GetAttribute("CrashHole") then
+				holeParts += 1
+				T.check(not d.CanCollide and not d.CanQuery and d.Massless, "hole is visual only")
+				if d.Name == "HolePetal" then
+					petals += 1
+				end
+			end
+		end
+		T.check(holeParts >= 7 and petals >= 5, "hole, scorch and petals: " .. holeParts)
+		local frag = folder:FindFirstChild("Fragments_7")
+		local knocked = if frag then #frag:GetChildren() else 0
+		T.check(knocked >= 1 and count(wing) == before + holeParts - knocked, "panels knocked out: " .. knocked)
+		-- soft hits leave no hole; the cap stops endless holes
+		T.check(CS.punch(owner, model, cfg, "LeftWing", Mock.Vector3.new(-8, 0, 4), Mock.Vector3.new(0, -1, 0), 5) == 0, "soft")
+		for _ = 1, 20 do
+			CS.punch(owner, model, cfg, "LeftWing", Mock.Vector3.new(-8, 0, 4), Mock.Vector3.new(0, -1, 0), 25)
+		end
+		T.check(model:GetAttribute("Holes_LeftWing") == Crash.profiles(cfg).LeftWing.maxHoles, "capped")
+
+		-- a fast crash shatters a torn-off wing into chunks, every part kept
+		local right = model:FindFirstChild("RightWing")
+		local debris = Mock.Instance.new("Model")
+		right.Parent = debris
+		debris.PrimaryPart = right.PrimaryPart
+		debris.Parent = folder
+		local total = count(debris)
+		local okS, n = pcall(CS.shatter, owner, debris, Crash.profiles(cfg).RightWing, 50)
+		T.check(okS, tostring(n))
+		T.check(n and n >= 4 and n <= Crash.profiles(cfg).RightWing.maxChunks, "chunks " .. tostring(n))
+		local after = count(debris)
+		for _, c in folder:GetChildren() do
+			if c ~= debris and string.find(c.Name, "_%d+$") and c.PrimaryPart then
+				after += count(c)
+				T.check(not c.PrimaryPart.Massless, "each chunk has mass")
+			end
+		end
+		T.check(after == total, string.format("all %d parts kept (%d)", total, after))
+		-- the cockpit never shatters (the pilot rides it)
+		local nose = Mock.Instance.new("Model")
+		local seat = Mock.Instance.new("Seat")
+		seat.Name = "PilotSeat"
+		seat.Parent = nose
+		nose.PrimaryPart = seat
+		T.check(CS.shatter(owner, nose, Crash.profiles(cfg).ForwardFuselage, 60) == 1, "cockpit stays whole")
+	end)
+
 	T.test("whole fleet: every component profiled, gear is gear, wings tear outboard", function()
 		for _, ac in fleet do
 			local P = Crash.profiles(ac)

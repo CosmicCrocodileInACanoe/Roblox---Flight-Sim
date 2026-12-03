@@ -562,7 +562,13 @@ local function reportDamage(self: any, ev: any)
 	local remotes = self.remotes
 	local comp = ev.component
 	local c = self.fm.damage.components[comp]
-	remotes.ReportDamage:FireServer(self.model, comp, ev.state, ev.health, self.lastImpact[comp] or 0, c and c.detachedWithParent or false)
+	-- The hardest hit of this moment counts too: when the fuselage breaks up, every part
+	-- that goes with it came off in that same crash.
+	local dv = self.lastImpact[comp] or 0
+	if self.peakDv and self.time - (self.peakDvTime or -math.huge) < 0.5 then
+		dv = math.max(dv, self.peakDv)
+	end
+	remotes.ReportDamage:FireServer(self.model, comp, ev.state, ev.health, dv, c and c.detachedWithParent or false)
 end
 
 -- Main per-frame step.

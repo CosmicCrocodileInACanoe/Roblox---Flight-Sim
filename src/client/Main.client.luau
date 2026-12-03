@@ -29,6 +29,7 @@ local Stunts = require(Shared.Stunts)
 local HazardController = require(Client.HazardController)
 local HazardPanel = require(Client.HazardPanel)
 local EmergencyController = require(Client.EmergencyController)
+local CrowdController = require(Client.CrowdController)
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
@@ -40,6 +41,8 @@ local camera = CameraController.new()
 local controlsPopup = ControlsPopup.new()
 local minimap = Minimap.new()
 local sound = SoundController.new()
+-- People on foot in the towns and at the airports (local only, near the camera)
+local crowd = CrowdController.new()
 local menu: any
 -- Failures and weather events (the HUD's Events button, J)
 local hazards = HazardController.new({
@@ -393,6 +396,7 @@ end
 RunService.Heartbeat:Connect(function(dt)
 	updateFireDistances(dt)
 	emergency:update(dt)
+	crowd:update(dt)
 	WorldFx.update(dt, if fc then fc.model else nil)
 	hazards:update(dt)
 	hazardPanel:setStatus(hazards:status())

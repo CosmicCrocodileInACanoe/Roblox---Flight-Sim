@@ -222,6 +222,26 @@ function Rescue.plan(situation: string): { Unit }
 	return {}
 end
 
+-- The crews stay at a crash until its pilot respawns (R, a new flight, a new character),
+-- presses Fix all or leaves: there is no time limit. (A ditching ends sooner: the boats
+-- head home once everyone is aboard.)
+Rescue.STAY_UNTIL_RESPAWN = true
+
+-- Is a parked fire truck spraying, `arrivedFor` seconds after it got there? A long first
+-- attack while the fire burns, then short bursts every so often to damp the wreck down.
+Rescue.SPRAY_FIRST = { from = 2, to = 60 }
+Rescue.SPRAY_BURST = { every = 45, length = 10 }
+function Rescue.sprayOn(arrivedFor: number): boolean
+	local f = Rescue.SPRAY_FIRST
+	if arrivedFor < f.from then
+		return false
+	elseif arrivedFor < f.to then
+		return true
+	end
+	local b = Rescue.SPRAY_BURST
+	return (arrivedFor - f.to) % b.every >= b.every - b.length
+end
+
 -- Seconds from the call until a unit is at the scene.
 function Rescue.arrivalTime(u: Unit, distM: number?): number
 	return u.delay + (distM or u.distM) / u.speed

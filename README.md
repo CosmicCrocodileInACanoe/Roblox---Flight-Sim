@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 796 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 805 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `796 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `805 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -206,7 +206,7 @@ them arrive (helicopters hover low over the scene):
 
 | What happened | Who comes | What happens to the aircraft |
 | --- | --- | --- |
-| Crash on land | Police cars, fire trucks and ambulances drive in from the nearest airport or town, park round the wreck with their lights flashing, and the fire trucks spray it | It stays where it is |
+| Crash on land | Police cars, fire trucks and ambulances drive in from the nearest airport or town, park round the wreck with their lights flashing, and the fire trucks spray it. They stay until you respawn (R, a new flight or a new character) or press Fix all | It stays where it is |
 | Crash into the sea | Rescue boats sail out, two helicopters circle with searchlights | The wreck floats for about 8 s, then sinks: completely under by 60 s |
 | A landplane puts down on the water in one piece | Rescue boats and a ferry; life rafts take the passengers across, and the HUD counts them ("Rescued 120 of 180 passengers"); a helicopter circles | Half under after 20 s, completely under after 60 s; the HUD counts down |
 
@@ -407,6 +407,18 @@ wing goes, and debris splits again on hard secondary hits.
 Planes are built in smaller pieces for this: wing and tail skins are grids of panels (strips
 about 3 m wide, split front and back on wide chords) and the fuselage barrel is a row of
 rings about 3 m long.
+
+**Wreckage, not blocks** (`src/shared/Wreckage.luau`, `GameConfig.crash.wreck`). When a big
+part tears apart it turns into what a real airframe is made of. A wing or tail panel becomes
+irregular triangular skin shards (top and bottom skins), with a couple of ribs and a length
+of spar showing between them. A fuselage ring, nose or nacelle becomes curved skin plates
+with ragged ends, a broken frame ring, stringers sticking out past the torn skin, and a floor
+beam in a wide body. Every piece is a little bent and scorched, a few are missing, and some
+fly off on their own. Shattering does this to the biggest parts of each piece; a section or
+component tearing off (without shattering) gets ragged edges where it broke, on both sides of
+the tear. The extra parts only exist in wreckage, so the flying aircraft costs nothing more,
+and a game-wide budget (`perSecond`, `burst`) caps how many are made: a fully shattered
+Colossus 6 goes from about 940 parts to about 1,700.
 
 Set `breakApart = false` to keep planes in one piece. A wrecked component then stays
 attached and collapses instead: wings droop, gear folds and the fuselage sags. Parts come

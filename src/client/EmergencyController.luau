@@ -9,7 +9,8 @@
 --   ditch        rescue boats and a ferry sail out, life rafts carry the passengers
 --                across, and the helicopter circles. The pilot is told how many
 --                passengers are safe.
--- Fix all, Reset or a new flight clears the incident and the vehicles are removed.
+-- They stay at the scene, lights going, until the pilot respawns: Fix all, Reset, a new
+-- flight or a new character clears the incident and the vehicles are removed.
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -26,7 +27,10 @@ local ResponderModels = require(script.Parent.ResponderModels)
 
 local SPM = Units.STUDS_PER_METER
 local SEA = WorldGen.SEA_LEVEL
-local MAX_AGE = 260 -- s; the server clears them at 240
+-- Responders stay until the server clears the incident (the pilot respawns, presses Fix
+-- all or leaves). Someone joining late fast-forwards at most this far, which is enough
+-- for every vehicle to have arrived.
+local CATCH_UP_MAX = 260 -- s
 
 local FLASH_COLORS = {
 	red = Color3.fromRGB(255, 40, 30),
@@ -426,7 +430,7 @@ function EmergencyController:start(data: any)
 		end
 	end
 	-- Joining late: catch up quickly.
-	local age = math.clamp(tonumber(data.age) or 0, 0, MAX_AGE)
+	local age = math.clamp(tonumber(data.age) or 0, 0, CATCH_UP_MAX)
 	while inc.t < age do
 		self:stepIncident(inc, math.min(0.5, age - inc.t))
 	end
@@ -553,7 +557,7 @@ function EmergencyController:stepVehicle(inc: any, v: Vehicle, dt: number)
 		v.hub.CFrame = cf * CFrame.new(0, 5.6, 0) * CFrame.Angles(0, (t * 22) % (2 * math.pi), 0)
 	end
 	if v.spray then
-		v.spray.Enabled = v.state == "arrived" and v.arrivedAt ~= nil and t - v.arrivedAt > 2 and t - v.arrivedAt < 60
+		v.spray.Enabled = v.state == "arrived" and v.arrivedAt ~= nil and Rescue.sprayOn(t - v.arrivedAt)
 	end
 end
 
@@ -641,7 +645,7 @@ function EmergencyController:update(dt: number)
 	self.time += dt
 	local on = math.floor(self.time * 4) % 2
 	for id, inc in self.incidents do
-		if inc.t > MAX_AGE or not inc.folder.Parent then
+		if not inc.folder.Parent then
 			self:clear(id)
 			continue
 		end

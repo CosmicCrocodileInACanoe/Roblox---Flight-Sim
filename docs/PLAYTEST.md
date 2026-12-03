@@ -255,8 +255,9 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     about 10 s police cars, then fire trucks, then ambulances drive in (not through the
     wreck), park round it facing it with red/blue/white lights flashing, and the fire trucks
     spray water onto it. In the chase view you see them drive in from the far side of
-    the wreck, not from behind the camera. A second player sees them too. Press Y: they
-    disappear.
+    the wreck, not from behind the camera. A second player sees them too. Wait five
+    minutes: they are all still there, lights flashing, and the fire trucks give the wreck
+    a short spray every 45 s or so. Press R (or Y): they disappear.
 
 21. **Crash into the sea.** Dive the Meridian into the sea off Harbor City. Check: the wreck
     floats (it does not drop to the seabed at once), the HUD says SINKING with a countdown,
@@ -315,6 +316,16 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     - Repeat the dive several times without Fix all: old pieces go first and the server
       stays smooth (`GameConfig.debris` caps).
     - Press Y: holes, fragments and chunks are all gone.
+    - Look closely at the pieces from the 250 kt dive: wing pieces are torn triangular
+      skin with green/grey ribs and a spar showing between top and bottom skins, body
+      pieces are curved plates with a broken frame and stringers sticking out, and the
+      nose is curved plates, not a smooth blob. Nothing is a plain block or cylinder the
+      size of the original part. Bits of skin are scattered around the main pieces.
+    - Tear an outer wing off at about 200 kt (a tip into a hill): both the torn-off piece
+      and the stub left on the plane have a ragged edge, and the plane still flies the same
+      way as before this change with the stub (the new pieces carry no mass).
+    - Check the frame rate in the seconds after a full-speed dive in the Colossus 6 and
+      report it, with and without other players nearby.
 
 29. **Throttle at 0% (Arrowstar).** Pick the Arrowstar, Easy mode, and fly level at about
     250 kt. Pull the throttle to 0%: the HUD says THR 0%, the engines drop to idle and the

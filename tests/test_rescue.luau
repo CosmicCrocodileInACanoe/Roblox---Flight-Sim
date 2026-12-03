@@ -199,4 +199,19 @@ return { name = "Emergency response and sinking", run = function(T)
 			local _ = Units
 		end
 	end)
+	T.test("crews stay until respawn; fire trucks spray, then damp down in bursts", function()
+		T.check(Rescue.STAY_UNTIL_RESPAWN == true, "no time limit")
+		T.check(not Rescue.sprayOn(1) and Rescue.sprayOn(5) and Rescue.sprayOn(59), "first attack")
+		local on, off = 0, 0
+		for t = 60, 60 + 45 * 20, 0.5 do
+			if Rescue.sprayOn(t) then
+				on += 1
+			else
+				off += 1
+			end
+		end
+		local frac = on / (on + off)
+		T.between(frac, 0.18, 0.27, "bursts after the fire is out")
+		T.check(Rescue.sprayOn(3600 + 60 - 45 + 44) or Rescue.sprayOn(3600 + 60 + 44), "still spraying an hour later")
+	end)
 end }

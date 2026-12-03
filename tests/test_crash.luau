@@ -427,13 +427,42 @@ return { name = "Crash physics (dents, break points, breakup)", run = function(T
 		T.check(okS, tostring(n))
 		T.check(n and n >= 4 and n <= Crash.profiles(cfg).RightWing.maxChunks, "chunks " .. tostring(n))
 		local after = count(debris)
+		local roles, wedges = {}, 0
+		local function inspect(c)
+			for _, d in c:GetDescendants() do
+				if d:IsA("BasePart") then
+					local role = d:GetAttribute("Wreck")
+					if role then
+						roles[role] = (roles[role] or 0) + 1
+					end
+					if d.ClassName == "WedgePart" and role then
+						wedges += 1
+					end
+					-- every piece is held to its chunk (no unwelded parts left behind)
+					if d ~= c.PrimaryPart then
+						local held = false
+						for _, j in d:GetJoints() do
+							if j.Part0 == c.PrimaryPart or j.Part1 == c.PrimaryPart then
+								held = true
+							end
+						end
+						T.check(held, "welded to its chunk: " .. d.Name)
+					end
+				end
+			end
+		end
+		inspect(debris)
 		for _, c in folder:GetChildren() do
 			if c ~= debris and string.find(c.Name, "_%d+$") and c.PrimaryPart then
 				after += count(c)
 				T.check(not c.PrimaryPart.Massless, "each chunk has mass")
+				inspect(c)
 			end
 		end
-		T.check(after == total, string.format("all %d parts kept (%d)", total, after))
+		-- big panels tore into skin shards with ribs and a spar showing
+		T.check(after > total, string.format("more, smaller parts than the %d it had (%d)", total, after))
+		T.check((roles.skin or 0) >= 20 and (roles.rib or 0) >= 2 and (roles.spar or 0) >= 1, string.format("skin %s, ribs %s, spar %s", tostring(roles.skin), tostring(roles.rib), tostring(roles.spar)))
+		T.check(wedges >= 10, "torn shards are triangles, not blocks: " .. wedges)
 		-- the cockpit never shatters (the pilot rides it)
 		local nose = Mock.Instance.new("Model")
 		local seat = Mock.Instance.new("Seat")

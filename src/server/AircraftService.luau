@@ -757,6 +757,10 @@ local function detachComponent(p: Player, model: Model, compName: string, cfg: a
 		local away = root.Position - origin
 		CrashService.inherit(root, v, w, origin, if away.Magnitude > 1e-3 then away.Unit else Vector3.zero, 1.5)
 	end
+	if not shatterDv then
+		-- torn, not cut: the end that was attached becomes ragged skin and broken ribs
+		CrashService.tearEdge(p, debris, root, origin, nil, v, w, origin)
+	end
 	registerDebris(p, debris)
 	CrashService.track(p, debris, Crash.profiles(cfg)[compName])
 	CrashService.fx("shards", root.Position, 2, root.AssemblyLinearVelocity, p)

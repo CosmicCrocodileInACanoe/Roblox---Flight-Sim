@@ -136,6 +136,10 @@ function Engine.update(e: EngineState, throttle: number, reverseCmd: boolean, re
 	local frac = 0
 	if e.running then
 		frac = Engine.thrustFraction(e.n1, idle)
+		-- a rocket throttles deep: little push in the middle of the lever, all of it at the top
+		if cfg.rocket then
+			frac = frac ^ 2.4
+		end
 	end
 	-- Thrust lapse with density and speed (high-bypass turbofan approximation).
 	-- (propellers lose thrust with speed faster: cfg.lapseSpeed ~300 m/s instead of 600)

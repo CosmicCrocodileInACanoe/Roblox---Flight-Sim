@@ -1,6 +1,7 @@
 --!strict
 -- The HUD's Events button (top right, or J) and its menu: failures that break parts
--- and weather hazards (tornado, lightning, birds, strong winds). Each button calls
+-- and weather hazards (tornado, lightning, birds, strong winds, wind shear, hail,
+-- turbulence, volcanic ash, dust storm, waterspout). Each button calls
 -- onTrigger(id); HazardController does the rest.
 
 local Players = game:GetService("Players")
@@ -153,13 +154,13 @@ function HazardPanel.new(onTrigger: (string) -> ())
 		eventButton(fg, f.id, f.label, FAIL, f.hint, 12)
 	end
 	heading("WEATHER & HAZARDS")
-	local wg = grid()
+	local wg = grid(3, 34)
 	for _, w in Hazards.WEATHER do
-		eventButton(wg, w.id, w.label, WEATHER, w.hint)
+		eventButton(wg, w.id, w.label, WEATHER, w.hint, 12)
 	end
 	local mg = grid()
 	eventButton(mg, "random", "Random failure", FAIL, "Something random breaks")
-	eventButton(mg, "clear", "Clear weather", NEUTRAL, "Ends the tornado, winds and birds. Damage stays until you fix it (Y) or reset (R)")
+	eventButton(mg, "clear", "Clear weather", NEUTRAL, "Ends every weather event (the menu's weather stays). Damage stays until you fix it (Y) or reset (R)")
 
 	self.hint = make("TextLabel", {
 		Parent = panel, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1,
@@ -168,9 +169,9 @@ function HazardPanel.new(onTrigger: (string) -> ())
 		TextYAlignment = Enum.TextYAlignment.Top,
 	})
 	self.status = make("TextLabel", {
-		Parent = panel, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1,
+		Parent = panel, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1,
 		Text = "", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = Color3.fromRGB(255, 200, 90),
-		TextXAlignment = Enum.TextXAlignment.Left,
+		TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true,
 	})
 	return self
 end

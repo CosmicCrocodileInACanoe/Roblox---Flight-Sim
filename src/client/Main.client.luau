@@ -28,6 +28,7 @@ local StuntsHud = require(Client.StuntsHud)
 local Stunts = require(Shared.Stunts)
 local HazardController = require(Client.HazardController)
 local HazardPanel = require(Client.HazardPanel)
+local WeatherController = require(Client.WeatherController)
 local EmergencyController = require(Client.EmergencyController)
 local CrowdController = require(Client.CrowdController)
 local RegionSky = require(Client.RegionSky)
@@ -55,6 +56,10 @@ local hazards = HazardController.new({
 		hud:notify(text, 5)
 	end,
 })
+-- The menu's weather (a preset, Random or Rotating): rain, snow, fog and its own events
+local weatherCtl = WeatherController.new(hazards, function(text: string)
+	hud:notify(text, 5)
+end)
 local hazardPanel = HazardPanel.new(function(id: string)
 	if id == "fixall" then
 		(remotes:WaitForChild("RequestRepair") :: RemoteEvent):FireServer()
@@ -146,6 +151,7 @@ local function stopFlying()
 	hud:setFlying(false)
 	hud:setStuntsMode(false)
 	hazards:attach(nil)
+	weatherCtl:attach(nil)
 	hazardPanel:setFlying(false)
 	stunts:stop()
 	flightPanel:setFlying(false)
@@ -184,7 +190,7 @@ menu = Menu.new({
 		requestFlight(options)
 	end,
 	onWeather = function(w: any)
-		WorldFx.setWeather(w)
+		weatherCtl:setOption(w)
 	end,
 	onTime = function(t: any)
 		WorldFx.setTime(t)
@@ -195,7 +201,7 @@ menu = Menu.new({
 		end
 	end,
 })
-WorldFx.setWeather(GameConfig.weather[1])
+weatherCtl:setOption("calm")
 WorldFx.setTime(GameConfig.timeOfDay[2])
 
 local function onAssigned(model: Model, options: any, sp: any, repaired: boolean?)
@@ -204,6 +210,7 @@ local function onAssigned(model: Model, options: any, sp: any, repaired: boolean
 		fc = nil
 	end
 	hazards:attach(nil, repaired)
+	weatherCtl:attach(nil)
 	sound:detach()
 	if not model then
 		return
@@ -226,6 +233,7 @@ local function onAssigned(model: Model, options: any, sp: any, repaired: boolean
 		return WorldFx.wind(pos, t) + hazards:windAt(pos, t)
 	end
 	hazards:attach(fc, repaired)
+	weatherCtl:attach(fc)
 	hazardPanel:setFlying(true)
 	sound:attach(fc)
 	destination = options.destination
@@ -405,7 +413,8 @@ RunService.Heartbeat:Connect(function(dt)
 	WorldFx.update(dt, if fc then fc.model else nil)
 	regionSky:update(dt)
 	hazards:update(dt)
-	hazardPanel:setStatus(hazards:status())
+	weatherCtl:update(dt)
+	hazardPanel:setStatus(hazards:status() .. "\n" .. weatherCtl:statusLine())
 	if fc then
 		sound:update(dt, camera.mode)
 	end

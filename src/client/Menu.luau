@@ -15,6 +15,8 @@ local Registry = require(Shared.AircraftRegistry)
 local Assist = require(Shared.Assist)
 local Selection = require(Shared.Selection)
 local Stunts = require(Shared.Stunts)
+local Weather = require(Shared.Weather)
+local WEATHER_OPTIONS = Weather.options()
 local InputController = require(script.Parent.InputController)
 
 local Menu = {}
@@ -225,11 +227,11 @@ function Menu.new(callbacks: any)
 		sel.assist = Assist.nextMode(sel.assist)
 	end)
 	self.weatherValue = row("Weather", function()
-		cycle("weatherIndex", #GameConfig.weather, -1)
-		self.callbacks.onWeather(GameConfig.weather[sel.weatherIndex])
+		cycle("weatherIndex", #WEATHER_OPTIONS, -1)
+		self.callbacks.onWeather(WEATHER_OPTIONS[sel.weatherIndex])
 	end, function()
-		cycle("weatherIndex", #GameConfig.weather, 1)
-		self.callbacks.onWeather(GameConfig.weather[sel.weatherIndex])
+		cycle("weatherIndex", #WEATHER_OPTIONS, 1)
+		self.callbacks.onWeather(WEATHER_OPTIONS[sel.weatherIndex])
 	end)
 	self.timeValue = row("Time of day", function()
 		cycle("timeIndex", #GameConfig.timeOfDay, -1)
@@ -566,7 +568,7 @@ function Menu:refresh()
 	local sp = spawns[sel.spawnIndex]
 	self.spawnValue.Text = Selection.spawnLabel(sp)
 	self.assistValue.Text = Assist.LABELS[sel.assist] or sel.assist
-	self.weatherValue.Text = GameConfig.weather[sel.weatherIndex].label
+	self.weatherValue.Text = WEATHER_OPTIONS[sel.weatherIndex].label
 	self.timeValue.Text = GameConfig.timeOfDay[sel.timeIndex].label
 
 	local sandbox = sel.mode == "sandbox"

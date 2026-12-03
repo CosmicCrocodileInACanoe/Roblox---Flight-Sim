@@ -106,6 +106,65 @@ Hazards.WEATHER = {
 	{ id = "lightning", label = "Lightning", hint = "A strike can flame out an engine (press I to relight)" },
 	{ id = "birds", label = "Bird strike", hint = "A flock hits the nose and engines" },
 	{ id = "strongWind", label = "Strong winds", hint = "A 40-55 kt crosswind with gusts and a downburst" },
+	{ id = "windShear", label = "Wind shear", hint = "A microburst ahead: a burst of headwind, a strong downdraft, then a tailwind. Add power early" },
+	{ id = "hail", label = "Hailstorm", hint = "25 s of hail: stones dent the nose, wings and engines" },
+	{ id = "turbulence", label = "Severe turbulence", hint = "30 s of violent bumps out of a clear sky. Slow down and hold on" },
+	{ id = "volcanicAsh", label = "Volcanic ash", hint = "An ash cloud ahead. Fly into it and the engines choke and flame out. Turn around!" },
+	{ id = "dustStorm", label = "Dust storm", hint = "A wall of dust: no visibility, a strong wind and sand in the engines" },
+	{ id = "waterspout", label = "Waterspout", hint = "A twister over the sea (or a dust devil on land): smaller than a tornado, but it still bites" },
+}
+
+-- Microburst (wind shear): a column of sinking air that spreads out along the ground.
+-- Flying through it you get a headwind (more lift), the downdraft, then a tailwind
+-- (less lift), the classic wind-shear trap on approach.
+Hazards.MICROBURST = {
+	radiusM = 900, -- outflow peaks this far from the centre
+	outflowMps = 22, -- peak horizontal outflow near the ground
+	downdraftMps = 16, -- peak sink in the core
+	outflowDepthM = 450, -- outflow fades with height above the ground on this scale
+	baseM = 1800, -- the shaft comes from a cloud base about this high
+	durationS = 70,
+	spawnAheadM = 1800,
+}
+
+Hazards.HAIL = {
+	durationS = 25,
+	hitsPerS = 1.4,
+	minAmount = 0.015,
+	maxAmount = 0.04,
+}
+
+Hazards.TURBULENCE = {
+	durationS = 30,
+	rampS = 3,
+	verticalMps = 13, -- peak vertical gust
+	lateralMps = 6,
+}
+
+Hazards.ASH = {
+	radiusM = 2600, -- horizontal radius of the cloud
+	halfDepthM = 1400, -- it reaches this far above and below its centre
+	durationS = 150,
+	spawnAheadM = 3200,
+	degradeAtS = 5, -- seconds inside before the engines lose power
+	flameoutAtS = 11, -- ...and before they all flame out
+	clearRate = 0.5, -- exposure drains at this rate (per s) once outside
+}
+
+Hazards.DUST = {
+	durationS = 40,
+	rampS = 6,
+	windKts = 32,
+	gustKts = 12,
+	turbulenceMps = 4,
+	ingestPerS = 0.06, -- chance per second that sand gets into an engine
+}
+
+-- Waterspout / dust devil: a smaller, weaker cousin of the tornado.
+Hazards.SPOUT = {
+	scale = 0.55, -- wind strength as a fraction of the tornado's
+	radiusScale = 0.5, -- core radius as a fraction of the tornado's
+	durationS = 55,
 }
 
 Hazards.TORNADO = {
@@ -448,6 +507,55 @@ function Hazards.plan(id: string, fm: any, rng: Rng): (Plan?, string?)
 		if #actions == 0 then
 			return nil, "Nothing left for the birds to hit"
 		end
+	elseif id == "hail" then
+		-- one hailstone: a small dent on an exposed part, now and then a bigger one
+		local exposed = {}
+		for _, kind in { "wing", "tail", "engine", "fuselage" } do
+			for _, n in Hazards.componentsOfKind(fm, kind) do
+				table.insert(exposed, n)
+			end
+		end
+		local picked = pick(exposed, rng)
+		if not picked then
+			return nil, "Nothing left for the hail to hit"
+		end
+		local c = picked :: string
+		local H = Hazards.HAIL
+		local big = rng() < 0.12
+		local amount = H.minAmount + (H.maxAmount - H.minAmount) * rng()
+		if big then
+			amount *= 2.5
+		end
+		table.insert(actions, { op = "hurt", component = c, amount = amount, dent = if big then 6 else 3 })
+		msg = if big then "A big hailstone! Something got dented" else ""
+	elseif id == "dust" or id == "ashDegrade" then
+		-- sand or ash in a running engine: it loses power (degraded = 70% thrust)
+		local list = {}
+		for _, i in Hazards.engines(fm, true) do
+			local comp = fm.cfg.engines[i].component
+			if Damage.state(fm.damage, comp) == "normal" then
+				table.insert(list, i)
+			end
+		end
+		local picked = pick(list, rng)
+		if not picked then
+			return nil, "No healthy engine left to choke"
+		end
+		local i = picked :: number
+		local comp = fm.cfg.engines[i].component
+		table.insert(actions, { op = "hurt", component = comp, amount = downTo(fm, comp, 0.55) })
+		msg = if id == "dust"
+			then `Sand in the {engineName(fm, i)}: it has lost power`
+			else `Ash is choking the {engineName(fm, i)}: it has lost power. Get out of the cloud!`
+	elseif id == "ashFlameout" then
+		local running = Hazards.engines(fm, true)
+		if #running == 0 then
+			return nil, "No engine is running"
+		end
+		for _, i in running do
+			table.insert(actions, { op = "engineFlameout", index = i })
+		end
+		msg = "Volcanic ash has flamed out the engines! Leave the cloud, then relight with I"
 	else
 		return nil, "Unknown event"
 	end
@@ -582,6 +690,86 @@ function Hazards.strongWind(t: number, dirX: number, dirZ: number, speedKts: num
 	local px, pz = -dirZ, dirX
 	local side = n2 * W.turbulenceMps * env
 	return dirX * s + px * side, wy, dirZ * s + pz * side
+end
+
+-- Microburst wind (m/s, world axes) at offset (dx, dz) metres from its centre and `h`
+-- metres above the ground. Outflow is radial, strongest near the ground at radiusM;
+-- the core sinks. `k` (0..1) fades the whole event in and out.
+function Hazards.microburstWind(dx: number, h: number, dz: number, k: number?): (number, number, number)
+	local M = Hazards.MICROBURST
+	local s = k or 1
+	local r = math.sqrt(dx * dx + dz * dz)
+	if s <= 0 or h > M.baseM or r > M.radiusM * 4 then
+		return 0, 0, 0
+	end
+	local q = r / M.radiusM
+	-- peaks at q = 1 with value 1, zero at the centre, dies away outside
+	local radial = q * math.exp(0.5 * (1 - q * q))
+	local hf = math.exp(-math.max(0, h) / M.outflowDepthM)
+	local out = M.outflowMps * radial * hf * s
+	-- the downdraft turns outward near the ground, so it is weaker in the lowest 100 m
+	local sink = M.downdraftMps * math.exp(-(q / 0.7) ^ 2) * math.clamp(h / 100, 0.25, 1)
+	sink *= math.clamp((M.baseM - h) / 300, 0, 1) * s
+	if r < 1e-3 then
+		return 0, -sink, 0
+	end
+	return dx / r * out, -sink, dz / r * out
+end
+
+-- Severe turbulence at time t into the event; n1..n3 are noise samples in [-1, 1].
+function Hazards.severeTurbulence(t: number, n1: number, n2: number, n3: number): (number, number, number)
+	local C = Hazards.TURBULENCE
+	local env = Hazards.envelope(t, C.durationS, C.rampS)
+	if env <= 0 then
+		return 0, 0, 0
+	end
+	return n1 * C.lateralMps * env, n2 * C.verticalMps * env, n3 * C.lateralMps * env
+end
+
+-- Dust storm wind at time t: like strong winds but without the downburst.
+function Hazards.dustWind(t: number, dirX: number, dirZ: number, n1: number, n2: number, n3: number): (number, number, number)
+	local D = Hazards.DUST
+	local env = Hazards.envelope(t, D.durationS, D.rampS)
+	if env <= 0 then
+		return 0, 0, 0
+	end
+	local kt = 0.514444
+	local s = (D.windKts + D.gustKts * math.max(0, n1)) * kt * env
+	local px, pz = -dirZ, dirX
+	local side = n2 * D.turbulenceMps * env
+	return dirX * s + px * side, n3 * D.turbulenceMps * 0.7 * env, dirZ * s + pz * side
+end
+
+-- Is a point (offset from the ash cloud's centre, metres) inside the cloud? Returns a
+-- 0..1 thickness: 1 deep inside, fading to 0 at the edge.
+function Hazards.ashDensity(dx: number, dy: number, dz: number): number
+	local A = Hazards.ASH
+	local r = math.sqrt(dx * dx + dz * dz) / A.radiusM
+	local v = math.abs(dy) / A.halfDepthM
+	local d = math.max(r, v)
+	if d >= 1 then
+		return 0
+	end
+	return math.clamp((1 - d) / 0.25, 0, 1)
+end
+
+-- Ash exposure (seconds-equivalent) after dt in air of this density. Builds up inside,
+-- drains outside. Returns the new exposure and what to do now:
+-- nil, "degrade" (engines lose power) or "flameout" (they all stop).
+function Hazards.ashStep(exposure: number, density: number, dt: number): (number, string?)
+	local A = Hazards.ASH
+	local before = exposure
+	if density > 0 then
+		exposure += dt * density
+	else
+		exposure = math.max(0, exposure - dt * A.clearRate)
+	end
+	if before < A.flameoutAtS and exposure >= A.flameoutAtS then
+		return exposure, "flameout"
+	elseif before < A.degradeAtS and exposure >= A.degradeAtS then
+		return exposure, "degrade"
+	end
+	return exposure, nil
 end
 
 return Hazards

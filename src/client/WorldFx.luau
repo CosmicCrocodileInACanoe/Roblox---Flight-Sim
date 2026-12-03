@@ -13,6 +13,7 @@ local Units = require(Shared.Units)
 local Registry = require(Shared.AircraftRegistry)
 local FlightModel = require(Shared.FlightModel)
 local WorldGen = require(Shared.WorldGen)
+local Weather = require(Shared.Weather)
 local DetailStreamer = require(script.Parent.DetailStreamer)
 
 local WorldFx = {}
@@ -22,19 +23,37 @@ local papis: { BasePart } = {}
 local socks: { BasePart } = {}
 local scanned = false
 
+-- w: a Weather state (see Weather.luau). Called every few frames by WeatherController,
+-- so it only sets properties.
 function WorldFx.setWeather(w: any)
 	weather = w
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atm then
 		-- Clear days use the long-visibility base; fog thickens it the same way as before.
-		atm.Density = WorldGen.atmosphere.density + w.fog * 0.6
-		atm.Haze = WorldGen.atmosphere.haze + w.fog * 4
+		atm.Density = math.clamp(WorldGen.atmosphere.density + w.fog * 0.6, 0, 1)
+		atm.Haze = math.clamp(WorldGen.atmosphere.haze + w.fog * 4, 0, 10)
 	end
 	local clouds = Workspace.Terrain:FindFirstChildOfClass("Clouds")
 	if clouds then
-		clouds.Cover = math.clamp(0.5 + w.fog * 0.9 + w.turbulence * 0.15, 0, 1)
+		clouds.Cover = Weather.cloudCover(w)
 		clouds.Density = math.clamp(0.55 + w.fog, 0, 1)
+		local dim = w.dim or 0
+		clouds.Color = Color3.fromRGB(255, 255, 255):Lerp(Color3.fromRGB(70, 74, 82), dim)
 	end
+	-- Darker skies and a colour cast (snow is cold blue, sand is orange), in a grade of
+	-- our own so RegionSky's tint still works.
+	local grade = Lighting:FindFirstChild("WeatherGrade")
+	if not grade then
+		local g = Instance.new("ColorCorrectionEffect")
+		g.Name = "WeatherGrade"
+		g.Parent = Lighting
+		grade = g
+	end
+	local tint = w.tint or { 255, 255, 255 }
+	local cc = grade :: ColorCorrectionEffect
+	cc.TintColor = Color3.fromRGB(math.clamp(tint[1], 0, 255), math.clamp(tint[2], 0, 255), math.clamp(tint[3], 0, 255))
+	cc.Brightness = -0.12 * (w.dim or 0)
+	cc.Saturation = -0.35 * (w.dim or 0)
 end
 
 function WorldFx.setTime(t: any)

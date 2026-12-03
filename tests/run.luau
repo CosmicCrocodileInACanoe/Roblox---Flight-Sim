@@ -46,6 +46,7 @@ local suites = {
 	require("./test_crash"),
 	require("./test_softbody"),
 	require("./test_world"),
+	require("./test_regions"),
 	require("./test_flight"),
 	require("./test_fleet"),
 	require("./test_easy"),

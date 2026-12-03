@@ -30,6 +30,7 @@ local HazardController = require(Client.HazardController)
 local HazardPanel = require(Client.HazardPanel)
 local EmergencyController = require(Client.EmergencyController)
 local CrowdController = require(Client.CrowdController)
+local RegionSky = require(Client.RegionSky)
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
@@ -44,6 +45,10 @@ local sound = SoundController.new()
 -- People on foot in the towns and at the airports (local only, near the camera)
 local crowd = CrowdController.new()
 local menu: any
+-- World regions: sky tint and a welcome line when you arrive somewhere new
+local regionSky = RegionSky.new(function(text: string)
+	hud:notify(text, 6)
+end)
 -- Failures and weather events (the HUD's Events button, J)
 local hazards = HazardController.new({
 	notify = function(text: string)
@@ -398,6 +403,7 @@ RunService.Heartbeat:Connect(function(dt)
 	emergency:update(dt)
 	crowd:update(dt)
 	WorldFx.update(dt, if fc then fc.model else nil)
+	regionSky:update(dt)
 	hazards:update(dt)
 	hazardPanel:setStatus(hazards:status())
 	if fc then

@@ -1,7 +1,7 @@
 # Open Skies (working title): Roblox passenger flight simulator
 
 Milestone 1 vertical slice: one original narrow-body twin jet (Meridian 200), a physics-driven
-flight model, two airports linked by a ~25 km route, two cities, component damage with detachment
+flight model, seven airports in six world regions (see "World regions"), cities and towns, component damage with detachment
 and debris, a HUD, a menu, missions with landing grades, and reset.
 
 Everything here is original. No code, models, textures, sounds or names came from FableFlight
@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 669 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 796 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `669 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `796 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -147,6 +147,32 @@ the aircraft in place: torn-off parts go back on, dents, bends and failures disa
 every part is back to 100%. You keep your position, speed, engines and controls, and the
 flight, mission or race carries on. Only a wreck lying still on its side or roof is stood
 back up on its wheels.
+
+## World regions
+
+Besides the home coast (Harbor City and Ridgeview) the world has five more landmasses
+across the sea, each modelled on a different kind of place around the world, with its
+own airport, town or city, terrain colours, trees and sky tint. Pick one under
+**Airport** in the menu (the row says which region it is, and the tip under the menu
+describes it), or fly there: they all share one world, and Airline mode has routes
+between them.
+
+| Airport | Region | What it's like |
+| --- | --- | --- |
+| HBR Harbor City International, RDV Ridgeview Regional | Harbor Coast (home) | Farmland, forests and mountains between a coastal city and a hill town |
+| SUN Sunreach International | Sunreach Gulf (desert) | Golden dunes, red sandstone mesas, date palms and a 4,000 x 60 m runway beside a city of supertall towers |
+| ALP Edelweiss Valley | Edelweiss Alps (mountains) | A field about 560 m up in a valley walled by snowy peaks; approaches come up the valley from the sea |
+| CAY Coral Cay International | Coral Islands (tropical) | White beaches, turquoise lagoons, palm trees, a lighthouse and an old volcano |
+| LUM Lumina Bay International | Lumina Bay (mega-city hub) | An airport on reclaimed land next to a huge, dense skyline with green hills behind |
+| FRS Frostholm Fjord | Frostholm Fjords (Arctic) | Snowfields, glaciers and dark rock either side of a fjord, with icebergs in the water |
+
+The names are made up; the places are only inspired by real kinds of airport. Flying into
+a region tints the haze and light (warm dust in the desert, crisp blue air in the Alps and
+the Arctic, grey city haze over Lumina Bay) and the HUD welcomes you by name. The minimap
+shows every region in its own colours.
+
+Distances from Harbor City: Coral Cay is about 17 km away, Lumina Bay about 35 km, the
+Alps and Frostholm about 40 km and Sunreach about 55 km.
 
 ## Firefighting
 
@@ -301,6 +327,7 @@ src/shared/               Pure Luau, used by the server, the client and the test
   Crash                   crash feel: per-component profiles, dents, break points, debris breakup
   Grading, Mission        landing score, gate-to-gate mission state machine
   Airports, WorldGen      airport layouts, deterministic terrain height field
+  Regions                 the world regions: themed landmasses, their airports, sky tints
   Selection               what the menu offers and the server accepts: aircraft, airport, starts, routes
   Stunts                  Stunts ring course, race rules (passes, misses, penalties, medals), race tune
   Wildfire                fire sites, where dropped water lands, how much reaches a fire

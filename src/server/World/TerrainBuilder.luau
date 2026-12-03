@@ -8,6 +8,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local WorldGen = require(Shared.WorldGen)
+local Regions = require(Shared.Regions)
 local Geometry = require(script.Parent.Geometry)
 
 local TerrainBuilder = {}
@@ -37,6 +38,22 @@ local SNOW = Color3.fromRGB(236, 240, 246)
 local SAND = Color3.fromRGB(206, 190, 148)
 local WET_SAND = Color3.fromRGB(164, 150, 118)
 local SEABED = Color3.fromRGB(78, 98, 100)
+
+-- World region palettes (see Regions.luau).
+local DUNES = { Color3.fromRGB(222, 184, 126), Color3.fromRGB(212, 172, 112), Color3.fromRGB(230, 196, 140) }
+local DESERT_FLAT = Color3.fromRGB(198, 168, 120) -- gravel plain between the dunes
+local SANDSTONE = Color3.fromRGB(176, 104, 64)
+local SANDSTONE_DARK = Color3.fromRGB(146, 84, 54)
+local ALP_MEADOW = { Color3.fromRGB(96, 138, 62), Color3.fromRGB(108, 146, 66), Color3.fromRGB(88, 128, 58) }
+local CONIFER = { Color3.fromRGB(38, 64, 40), Color3.fromRGB(44, 70, 44), Color3.fromRGB(34, 58, 38) }
+local GLACIER_BLUE = Color3.fromRGB(206, 224, 240)
+local CORAL_SAND = Color3.fromRGB(240, 230, 204)
+local JUNGLE = { Color3.fromRGB(54, 118, 52), Color3.fromRGB(64, 132, 56), Color3.fromRGB(46, 104, 48) }
+local LAVA_ROCK = Color3.fromRGB(78, 72, 70)
+local SUBTROPIC = { Color3.fromRGB(66, 108, 56), Color3.fromRGB(74, 116, 60), Color3.fromRGB(58, 98, 52) }
+local TUNDRA = Color3.fromRGB(128, 126, 100)
+local ARCTIC_ROCK = Color3.fromRGB(64, 66, 72)
+local SNOWFIELD = Color3.fromRGB(240, 244, 250)
 
 -- Deterministic +-amount brightness wobble with a touch of warm/cool shift.
 local function jitter(c: Color3, x: number, z: number, amount: number): Color3
@@ -84,6 +101,75 @@ local function pickColor(h: number, slope: number, x: number, z: number): (Color
 	return jitter(pick(GRASS, x / 1500, z / 1500, 11), x, z, 0.07), Enum.Material.Grass
 end
 
+-- Colour and material for a world region's theme (falls back to the home palette).
+local function pickThemed(theme: string, h: number, slope: number, x: number, z: number): (Color3, Enum.Material)
+	if theme == "temperate" then
+		return pickColor(h, slope, x, z)
+	end
+	if h < -8 then
+		return SEABED, Enum.Material.Sand
+	end
+	if theme == "desert" then
+		if h < 6 then
+			return jitter(if h < 2 then WET_SAND else SAND, x, z, 0.04), Enum.Material.Sand
+		end
+		if slope > 0.35 or h > 260 then
+			local c = SANDSTONE:Lerp(SANDSTONE_DARK, WorldGen.rand(x, z, 3))
+			return jitter(c, x, z, 0.05), if slope > 0.6 then Enum.Material.Sandstone else Enum.Material.Rock
+		end
+		if slope < 0.04 and WorldGen.fbm(x / 6000, z / 6000, 2, 19) > 0.3 then
+			return jitter(DESERT_FLAT, x, z, 0.05), Enum.Material.Ground
+		end
+		return jitter(pick(DUNES, x / 1100, z / 1100, 11), x, z, 0.05), Enum.Material.Sand
+	elseif theme == "alpine" then
+		if h < 6 then
+			return jitter(WET_SAND, x, z, 0.05), Enum.Material.Pebble
+		end
+		if h > 3700 + WorldGen.rand(x / 900, z / 900, 7) * 500 then
+			return jitter(if slope > 0.6 then GLACIER_BLUE else SNOW, x, z, 0.02), if slope > 0.6 then Enum.Material.Glacier else Enum.Material.Snow
+		end
+		if slope > 0.45 or h > 3100 then
+			local rock = ROCK:Lerp(ROCK_DARK, WorldGen.rand(x, z, 3))
+			return jitter(rock, x, z, 0.06), if slope > 0.7 then Enum.Material.Rock else Enum.Material.Slate
+		end
+		if h > 2150 then
+			return jitter(pick(CONIFER, x / 900, z / 900, 45), x, z, 0.07), Enum.Material.Grass
+		end
+		return jitter(pick(ALP_MEADOW, x / 1200, z / 1200, 11), x, z, 0.06), Enum.Material.Grass
+	elseif theme == "tropical" then
+		if h < 9 then
+			return jitter(CORAL_SAND, x, z, 0.03), Enum.Material.Sand
+		end
+		if h > 500 and slope > 0.25 then
+			return jitter(LAVA_ROCK, x, z, 0.08), Enum.Material.Basalt
+		end
+		return jitter(pick(JUNGLE, x / 900, z / 900, 45), x, z, 0.08), Enum.Material.Grass
+	elseif theme == "metro" then
+		if h < 6 then
+			return jitter(SAND, x, z, 0.05), Enum.Material.Sand
+		end
+		if slope > 0.6 then
+			return jitter(ROCK, x, z, 0.06), Enum.Material.Rock
+		end
+		return jitter(pick(SUBTROPIC, x / 1000, z / 1000, 45), x, z, 0.07), Enum.Material.Grass
+	elseif theme == "arctic" then
+		if h < 5 then
+			return jitter(ARCTIC_ROCK, x, z, 0.06), Enum.Material.Pebble
+		end
+		if slope > 0.55 then
+			return jitter(ARCTIC_ROCK, x, z, 0.08), Enum.Material.Rock
+		end
+		if h < 70 and slope < 0.15 and WorldGen.fbm(x / 5000, z / 5000, 2, 23) > 0.15 then
+			return jitter(TUNDRA, x, z, 0.06), Enum.Material.Ground
+		end
+		if slope > 0.35 then
+			return jitter(GLACIER_BLUE, x, z, 0.03), Enum.Material.Glacier
+		end
+		return jitter(SNOWFIELD, x, z, 0.02), Enum.Material.Snow
+	end
+	return pickColor(h, slope, x, z)
+end
+
 local function terrainProps(color: Color3, mat: Enum.Material, shadow: boolean?): { [string]: any }
 	return { Name = "Tri", Color = color, Material = mat, CastShadow = shadow ~= false }
 end
@@ -91,10 +177,31 @@ end
 -- Skip land below this: the opaque sea surface hides it.
 local HIDDEN_BELOW = -6
 
-local function buildFine(folder: Instance): number
-	local b, cell = WorldGen.INNER, WorldGen.CELL
-	local g, nx, nz = WorldGen.grid()
+-- Shallow water: a turquoise sheet just above the sea surface over the island's reef
+-- and beaches (non-colliding; water contact comes from WorldGen.meshHeight).
+local SHALLOWS = Color3.fromRGB(64, 186, 196)
+local function shallows(cx: number, cz: number, cell: number, deep: boolean, folder: Instance)
+	Geometry.part({
+		Name = "Shallows",
+		Size = Vector3.new(cell + 0.05, 0.2, cell + 0.05),
+		CFrame = CFrame.new(cx, WorldGen.SEA_LEVEL + 0.15, cz),
+		Color = if deep then Color3.fromRGB(44, 140, 170) else SHALLOWS,
+		Material = Enum.Material.SmoothPlastic,
+		Reflectance = 0.25,
+		Transparency = 0.1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Parent = folder,
+	})
+end
+
+-- One fine grid: the home core (INNER) or a world region's rectangle.
+local function buildFineGrid(folder: Instance, b: any, g: any, nx: number, nz: number, theme: string?): number
+	local cell = WorldGen.CELL
 	local count = 0
+	local lagoons = theme == "tropical"
 	for i = 0, nx - 1 do
 		for j = 0, nz - 1 do
 			local x0, z0 = b.minX + i * cell, b.minZ + j * cell
@@ -102,6 +209,11 @@ local function buildFine(folder: Instance): number
 			local hmax = math.max(h00, h10, h01, h11)
 			local hmin = math.min(h00, h10, h01, h11)
 			local cx, cz = x0 + cell / 2, z0 + cell / 2
+			local th = theme or "temperate"
+			if lagoons and hmax > -75 and hmin < 1 then
+				shallows(cx, cz, cell, hmax < -40, folder)
+				count += 1
+			end
 			if hmax < HIDDEN_BELOW then
 				-- Under water: an invisible floor so a ditched aircraft still finds the bottom.
 				Geometry.part({
@@ -114,7 +226,7 @@ local function buildFine(folder: Instance): number
 				})
 				count += 1
 			elseif hmax - hmin < 0.01 then
-				local color, mat = pickColor(h00, 0, cx, cz)
+				local color, mat = pickThemed(th, h00, 0, cx, cz)
 				Geometry.part({
 					Name = "Flat",
 					Size = Vector3.new(cell + 0.05, THICKNESS, cell + 0.05),
@@ -135,7 +247,7 @@ local function buildFine(folder: Instance): number
 					local n = (t[2] - t[1]):Cross(t[3] - t[1]).Unit
 					local slope = 1 - math.abs(n.Y)
 					local avgH = (t[1].Y + t[2].Y + t[3].Y) / 3
-					local color, mat = pickColor(avgH, slope, cx + i, cz + j)
+					local color, mat = pickThemed(th, avgH, slope, cx + i, cz + j)
 					count += Geometry.triangle(t[1], t[2], t[3], THICKNESS, terrainProps(color, mat), folder)
 				end
 			end
@@ -146,6 +258,24 @@ local function buildFine(folder: Instance): number
 	end
 	return count
 end
+
+local function buildFine(folder: Instance): number
+	local g, nx, nz = WorldGen.grid()
+	return buildFineGrid(folder, WorldGen.INNER, g, nx, nz, nil)
+end
+
+-- Every world region's landmass (fine grid, themed palette).
+local function buildRegions(folder: Instance): number
+	local count = 0
+	for _, r in Regions.list do
+		if r.rect then
+			local g, nx, nz = WorldGen.regionGrid(r)
+			count += buildFineGrid(folder, r.rect, g, nx, nz, r.theme)
+		end
+	end
+	return count
+end
+TerrainBuilder.buildRegions = buildRegions
 
 local function buildCoarse(folder: Instance): number
 	local b, cell = WorldGen.BOUNDS, WorldGen.COARSE
@@ -193,7 +323,7 @@ end
 -- water contact comes from WorldGen.meshHeight in the flight model.
 local SEA_TILE = 2048
 local SEA_SCALE = 40 -- each tile shows as about 82 x 82 km
-local SEA_TILES = 5 -- 5 x 5 tiles: about 410 km across
+local SEA_TILES = 7 -- 7 x 7 tiles: about 570 km across, past every world region
 local function buildSea(folder: Instance): number
 	local span = SEA_TILE * SEA_SCALE
 	local count = 0
@@ -234,7 +364,9 @@ function TerrainBuilder.buildFar(parent: Instance): number
 	local folder = parent:FindFirstChild("Terrain") or Instance.new("Folder")
 	folder.Name = "Terrain"
 	folder.Parent = parent
-	local count = buildCoarse(folder)
+	-- world regions first: someone may already be parked at one of their airports
+	local count = buildRegions(folder)
+	count += buildCoarse(folder)
 	local sea = Instance.new("Folder")
 	sea.Name = "Sea"
 	sea.Parent = parent

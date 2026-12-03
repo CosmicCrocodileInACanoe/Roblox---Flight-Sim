@@ -63,6 +63,7 @@ local suites = {
 	require("./test_rescue"),
 	require("./test_responders"),
 	require("./test_hazards"),
+	require("./test_crowd"),
 }
 
 for _, suite in suites do

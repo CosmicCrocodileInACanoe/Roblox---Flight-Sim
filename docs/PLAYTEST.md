@@ -278,6 +278,19 @@ Note any Output errors from HazardController, HazardPanel or FlightController.
     - A normal landing, even a firm one at about 600 fpm, still breaks nothing.
     - Press Y: the fires are gone with the damage.
 
+26. **People on foot.** Spawn at a Harbor City gate and look out at the terminal: ground
+    crew in orange or yellow vests walk the apron edge, and from the landside (where you
+    spawn on foot) travellers walk the plaza, some pulling suitcases. Fly low (under about
+    250 m) over Harbor City and any town: people walk the sidewalks and cross the streets,
+    sometimes stopping. Climb above about 250 m: they disappear. Taxi quickly toward the
+    crew: they run away. Check the frame rate does not drop near them (`Shift+F5`).
+
+27. **New towns.** On the map there are now 13 places: Ashford (a mid-size city south-east
+    with towers), Fairfield, Riverton, Millbrook, Oakdale, Sunvale, Stonebridge and Cedar
+    Falls as well as the old ones. Fly to a few: each sits on flat ground with houses round
+    it, every town has a water tower, and country roads run out to them from the highway.
+    No town sits on an approach path.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

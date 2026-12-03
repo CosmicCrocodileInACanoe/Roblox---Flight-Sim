@@ -36,6 +36,17 @@ WorldGen.cities = {
 	{ id = "pinecrest", name = "Pinecrest", x = -14000, z = -42000, flat = 6500, radius = 1500, maxHeight = 180, base = 150, style = "town" },
 	{ id = "lakeview", name = "Lakeview", x = 80000, z = 36000, flat = 6500, radius = 1700, maxHeight = 240, base = 720, style = "town" },
 	{ id = "westhaven", name = "Westhaven", x = -96000, z = -16000, flat = 6500, radius = 1500, maxHeight = 160, base = 120, style = "town" },
+	-- More places to fly over and land near. Ashford is a mid-size city on the southern
+	-- plateau (taller than a town, no spire); the rest are towns spread over the farmland
+	-- north of Harbor City and across the plateau. All are clear of the approach paths.
+	{ id = "ashford", name = "Ashford", x = 20000, z = 38000, flat = 7000, radius = 2600, maxHeight = 620, base = 656, style = "city" },
+	{ id = "fairfield", name = "Fairfield", x = -28000, z = -26000, radius = 1500, maxHeight = 200, base = 174, style = "town" },
+	{ id = "riverton", name = "Riverton", x = -5000, z = -22000, radius = 1500, maxHeight = 220, base = 217, style = "town" },
+	{ id = "millbrook", name = "Millbrook", x = -62000, z = -30000, flat = 6500, radius = 1400, maxHeight = 170, base = 174, style = "town" },
+	{ id = "oakdale", name = "Oakdale", x = 14000, z = 22000, radius = 1600, maxHeight = 260, base = 677, style = "town" },
+	{ id = "sunvale", name = "Sunvale", x = 34000, z = 47000, flat = 6500, radius = 1400, maxHeight = 180, base = 731, style = "town" },
+	{ id = "stonebridge", name = "Stonebridge", x = 72000, z = 12000, flat = 6500, radius = 1500, maxHeight = 200, base = 758, style = "town" },
+	{ id = "cedarfalls", name = "Cedar Falls", x = 58000, z = 53000, flat = 6500, radius = 1400, maxHeight = 170, base = 695, style = "town" },
 }
 
 -- Value noise -----------------------------------------------------------------

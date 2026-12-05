@@ -9,7 +9,9 @@
 --   impactCount, impactDv (m/s), detachedCount, time (s),
 --   stall (wing actually stalled), terrainAheadSec (seconds until the flight path meets
 --   the ground, math.huge when clear), altFt, rotateKts, bank (degrees),
---   fire, overspeed, warnCount and cautionCount (master warning / caution items)
+--   fire, overspeed, warnCount and cautionCount (master warning / caution items),
+--   autopilot (autoland or auto refill engaged), and optionally masterWarningOn and
+--   fireBellOn (set from AudioMix.alerts, which knows what the pilot has silenced)
 --
 -- loops() returns, per looping slot, { level = 0..1, effect = 0..1 }: level scales the
 -- slot's volume and effect picks the pitch between pitchMin and pitchMax.
@@ -92,7 +94,7 @@ function AudioMix.loops(snap: any, prev: any?, dt: number, profile: any, mix: an
 		for _, slot in AudioMix.engineSlots(profile) do
 			set(slot, 0, 0)
 		end
-		for _, slot in { "wind", "runwayRoll", "gearMotor", "flapMotor", "stallWarning", "stickShaker", "gearWarning", "cockpitAmbience", "fireBell", "overspeedClacker" } do
+		for _, slot in { "wind", "runwayRoll", "gearMotor", "flapMotor", "stallWarning", "stickShaker", "gearWarning", "cockpitAmbience", "fireBell", "overspeedClacker", "masterWarning" } do
 			set(slot, 0, 0)
 		end
 		return out
@@ -133,24 +135,62 @@ function AudioMix.loops(snap: any, prev: any?, dt: number, profile: any, mix: an
 	set("gearMotor", if gearMoving then 1 else 0, 0.5)
 	set("flapMotor", if flapMoving then 1 else 0, 0.5)
 
-	-- Warnings
+	-- Warnings. Like a real airliner: the stick shaker IS the stall warning (it starts a
+	-- few degrees before the stall), and the stall "cricket" joins it once the wing stalls.
 	local airborne = not snap.onGround
-	set("stallWarning", if airborne and (snap.stallWarning or snap.stall) then 1 else 0, 0.5)
-	set("stickShaker", if airborne and snap.stall then 1 else 0, 0.5)
+	set("stickShaker", if airborne and (snap.stallWarning or snap.stall) then 1 else 0, 0.5)
+	set("stallWarning", if airborne and snap.stall then 1 else 0, 0.5)
 	local lowAndSlow = airborne
 		and snap.raFt < mix.gearWarningFt
 		and snap.gearExt < 0.99
 		and (snap.throttle < mix.gearWarningThrottle or snap.flapPos >= mix.gearWarningFlap - 0.05)
 	set("gearWarning", if lowAndSlow then 1 else 0, 0.5)
 	set("cockpitAmbience", 1, 0.5)
-	set("fireBell", if snap.fire then 1 else 0, 0.5)
+	local bell = if snap.fireBellOn ~= nil then snap.fireBellOn else snap.fire
+	set("fireBell", if bell then 1 else 0, 0.5)
 	set("overspeedClacker", if snap.overspeed then 1 else 0, 0.5)
+	set("masterWarning", if snap.masterWarningOn then 1 else 0, 0.5)
 	return out
 end
 
+-- Master warning and fire bell: like the real flashing MASTER WARNING light, each keeps
+-- sounding until the pilot silences it (AudioMix.silence), and starts again only when
+-- something new goes wrong. `memo` keeps what was silenced; pass the same table each frame.
+-- Returns { warning = bool, fireBell = bool, newWarning = bool (just started) }.
+function AudioMix.alerts(snap: any, memo: any): { warning: boolean, fireBell: boolean, newWarning: boolean }
+	local count = snap.warnCount or 0
+	memo.warnAck = memo.warnAck or 0
+	if count < memo.warnAck then
+		memo.warnAck = count -- something was repaired: a fresh failure warns again
+	end
+	if not snap.fire then
+		memo.fireAck = false
+	end
+	local live = not snap.crashed
+	local warning = live and count > memo.warnAck
+	local bell = live and snap.fire == true and not memo.fireAck
+	local newWarning = (warning and not memo.warnWasOn) or (bell and not memo.bellWasOn)
+	memo.warnWasOn, memo.bellWasOn = warning, bell
+	return { warning = warning, fireBell = bell, newWarning = newWarning }
+end
+
+-- The pilot pushes the flashing light: silence the master warning and the fire bell.
+-- (The stick shaker, overspeed clacker, gear horn and GPWS can't be silenced, as in a
+-- real cockpit: fix the problem instead.) Returns true if anything was sounding.
+function AudioMix.silence(snap: any, memo: any): boolean
+	local was = memo.warnWasOn or memo.bellWasOn
+	memo.warnAck = math.max(memo.warnAck or 0, snap.warnCount or 0)
+	memo.fireAck = snap.fire == true
+	memo.warnWasOn, memo.bellWasOn = false, false
+	return was == true
+end
+
 -- Ground proximity warning: the most urgent callout for this moment, or nil.
--- Order of priority: pull up, terrain, stall, sink rate, too low gear, bank angle.
-function AudioMix.gpws(snap: any, mix: any): string?
+-- Order of priority: pull up, terrain, stall, sink rate, don't sink, too low terrain,
+-- too low gear, too low flaps, bank angle.
+-- `memo` (optional, from AudioMix.events) knows whether we're still climbing out after
+-- takeoff, which "don't sink" needs.
+function AudioMix.gpws(snap: any, mix: any, memo: any?): string?
 	if snap.crashed or snap.onGround then
 		return nil
 	end
@@ -181,8 +221,22 @@ function AudioMix.gpws(snap: any, mix: any): string?
 	if excessiveSink then
 		return "calloutSinkRate"
 	end
-	if inBand and ra < mix.tooLowGearFt and snap.gearExt < 0.99 and snap.vsFpm < 0 then
+	-- Losing height while climbing out after takeoff.
+	if memo and memo.climbOut and inBand and snap.vsFpm < -(mix.dontSinkFpm or 200) then
+		return "calloutDontSink"
+	end
+	if inBand and ra < mix.tooLowGearFt and snap.gearExt < 0.99 and snap.vsFpm < 0 and not (memo and memo.climbOut) then
+		-- Fast and low with the gear up is "too low, terrain"; slow is "too low, gear".
+		if (snap.ias or 0) > (mix.tooLowTerrainKts or math.huge) then
+			return "calloutTooLowTerrain"
+		end
 		return "calloutTooLowGear"
+	end
+	-- Gear down for landing but the flaps still fully up.
+	if inBand and ra < (mix.tooLowFlapsFt or 0) and snap.gearExt >= 0.99 and snap.flapPos <= 1.05 and snap.vsFpm < 0
+		and not (memo and memo.climbOut)
+	then
+		return "calloutTooLowFlaps"
 	end
 	if ra >= 30 and math.abs(snap.bank or 0) > mix.bankAngleDeg then
 		return "calloutBankAngle"
@@ -233,21 +287,34 @@ function AudioMix.events(snap: any, prev: any?, mix: any, memo: any, sounds: any
 	if snap.detachedCount > prev.detachedCount and not snap.crashed then
 		play("impactHeavy", 1)
 	end
+
+	-- The autopilot disconnect wail when autoland / auto refill lets go.
+	if prev.autopilot and not snap.autopilot and not snap.crashed then
+		play("autopilotDisconnect", 1)
+	end
+
+	-- Climb-out after takeoff (for "don't sink"): from lift-off until the first climb past
+	-- dontSinkUntilFt, or until the gear and flaps come down for a landing.
+	if prev.onGround and not snap.onGround and snap.throttle >= mix.takeoffMinThrottle then
+		memo.climbOut = true
+	elseif snap.onGround or snap.raFt > (mix.dontSinkUntilFt or 1500) then
+		memo.climbOut = false
+	end
 	if snap.crashed and not prev.crashed then
 		play("crash", 1)
 	end
 
-	-- Master warning / caution chimes when something new goes wrong.
+	-- Master caution: a single chime when something new goes wrong. (The master warning
+	-- is a loop that runs until silenced; see AudioMix.alerts.) A new warning item already
+	-- sounds the warning, so it doesn't chime as well.
 	if not snap.crashed then
-		if (snap.warnCount or 0) > (prev.warnCount or 0) then
-			play("masterWarning", 1)
-		elseif (snap.cautionCount or 0) > (prev.cautionCount or 0) then
+		if (snap.cautionCount or 0) > (prev.cautionCount or 0) and (snap.warnCount or 0) <= (prev.warnCount or 0) then
 			play("masterCaution", 1)
 		end
 	end
 
 	-- Voice callouts repeat while their condition lasts; a change of callout plays at once.
-	local callout = AudioMix.gpws(snap, mix)
+	local callout = AudioMix.gpws(snap, mix, memo)
 	if callout then
 		local every = (sounds and sounds[callout] and sounds[callout].repeatEvery) or 2.5
 		local since = snap.time - (memo.lastCalloutTime or -math.huge)
@@ -272,8 +339,10 @@ function AudioMix.events(snap: any, prev: any?, mix: any, memo: any, sounds: any
 				play("calloutRotate", 1)
 			end
 		end
-		-- Radio altitude on approach: the lowest height crossed this frame.
-		if airborne and snap.gearExt >= 0.99 and snap.vsFpm < 0 then
+		-- Radio altitude on approach (descending with the gear or flaps out): the lowest
+		-- height crossed this frame. The decision height is called "minimums".
+		local approach = snap.gearExt >= 0.99 or snap.flapPos > 1.05
+		if airborne and approach and snap.vsFpm < 0 then
 			local crossed = nil
 			for _, h in mix.altitudeCallouts do
 				if prev.raFt > h and snap.raFt <= h then
@@ -281,7 +350,7 @@ function AudioMix.events(snap: any, prev: any?, mix: any, memo: any, sounds: any
 				end
 			end
 			if crossed then
-				play("calloutAlt" .. tostring(crossed), 1)
+				play(if crossed == mix.minimumsFt then "calloutMinimums" else "calloutAlt" .. tostring(crossed), 1)
 			end
 		end
 	end

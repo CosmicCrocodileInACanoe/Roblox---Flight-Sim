@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 1,484 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 1,490 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `1484 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `1490 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -74,6 +74,7 @@ Expected: `1484 passed, 0 failed`. These tests do not start Roblox. (`run.sh` em
 | Z | Reverse thrust (hold, on the ground) |
 | 3 | Autoland on / off (any aircraft) |
 | L | Drop water (hold; Rainmaker water bomber only) |
+| 6 | Silence the master warning / fire bell (like pushing the flashing light) |
 | 1 | Refill the water tank right away (Rainmaker) |
 | 2 | Auto refill: fly to the sea, scoop, take off and climb out (Rainmaker) |
 | X | Speedbrake |
@@ -364,15 +365,17 @@ stays silent and never errors.
 - `gearMotor`, `flapMotor` loop while they move; `gearLock` clunks when the gear locks.
 - `touchdown` thump (louder on hard landings), `tyreSqueal` above 40 kt.
 - `impactLight`, `impactHeavy` for hits and parts breaking off, `crash` when the aircraft is destroyed.
-- `stallWarning` (about to stall, and while stalled), `stickShaker` (while stalled), `gearWarning` (gear not down below 1,000 ft with low throttle or landing flaps).
+- `stickShaker` (the stall warning: a few degrees before the stall, and while stalled), `stallWarning` (the stall "cricket", once stalled), `gearWarning` (gear not down below 1,000 ft with low throttle or landing flaps).
 - Voice callouts, like a real ground proximity warning system: `calloutPullUp` ("whoop whoop,
-  pull up"), `calloutTerrain`, `calloutSinkRate`, `calloutTooLowGear` and `calloutStall`. They
+  pull up"), `calloutTerrain`, `calloutSinkRate`, `calloutDontSink`, `calloutTooLowGear`,
+  `calloutTooLowTerrain`, `calloutTooLowFlaps`, `calloutBankAngle` and `calloutStall`. They
   repeat while the danger lasts. Terrain ahead is found by a ray along the flight path, and
   sink rate is checked against height. A normal approach with the gear and landing flaps down
   stays quiet. A callout slot without an id is spoken with Roblox text-to-speech
   (`AudioConfig.useTextToSpeech`). If that isn't available, it stays silent.
-- Pilot callouts: "eighty knots" and "rotate" on the takeoff roll, and radio-altitude callouts
-  on approach (1000, 500, 100, 50, 40, 30, 20, 10).
+- Pilot callouts: "eighty knots" and "rotate" on the takeoff roll (the other pilot's voice),
+  and radio-altitude callouts on approach in the GPWS voice (2500, 1000, 500, "minimums" at
+  200, 100, 50, 40, 30, 20, 10).
 - `cabinChime` through 10,000 ft, `cockpitAmbience` (avionics hum loop).
 - Background ATC chatter, never constant. Exchanges are a call and a reply: some start
   with the controller, some with a pilot. Controllers and pilots use different
@@ -384,12 +387,16 @@ stays silent and never errors.
 - Background music: soft, upbeat tracks from Roblox's licensed music library
   (`AudioConfig.music`), shuffled at low volume. It ducks under warnings, callouts and ATC.
   Press O to turn it on or off.
-- Cockpit alarms: GPWS "whoop whoop, pull up" (the whoop is a siren sound, then a spoken
-  "pull up" in the warning voice), "bank angle", the stall alarm and stick shaker, a fire bell while an
-  engine burns, an overspeed clacker above Vmo, and master warning and caution chimes.
-  The warning chime sounds for fire, a part failing or breaking off, and overspeed. The
-  caution chime sounds for an engine out, jammed controls, hydraulics, a fuel leak, low
-  fuel and damage. The Events menu failures and weather set these off.
+- Cockpit alarms, like a real airliner (full list in `docs/ALARMS.md`): GPWS "whoop whoop,
+  pull up" (the whoop is a siren sound, then a spoken "pull up"), the stick shaker and stall
+  cricket, a fire bell while an engine burns, an overspeed clacker above Vmo, the
+  autopilot disconnect wail, a master warning chime that repeats until you press **6** for a
+  part failing or breaking off, and a single master caution chime for an engine out, jammed
+  controls, hydraulics, a fuel leak, low fuel and damage. The Events menu failures and
+  weather set these off. The GPWS voice plays through a thin cockpit-speaker filter.
+- Original alarm sounds: `assets/audio/` has ten alarm sounds synthesised for this game
+  (`tools/synth_alarms.py`). Upload them and paste the IDs into `AudioConfig.uploadedAlarms`
+  to replace the Creator Store stand-ins; `docs/ALARMS.md` walks through it.
 
 In the cockpit view, outside sounds are muffled by an equaliser and warnings are at full
 volume. In the tower view, outside sounds fade with distance.

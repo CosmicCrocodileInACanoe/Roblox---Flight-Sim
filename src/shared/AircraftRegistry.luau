@@ -46,11 +46,41 @@ Registry.types = {
 	sonicjet55 = req("Sonicjet55"),
 	sunglider = req("Sunglider"),
 	redline = req("Redline"),
+	-- helicopters (HeliKit)
+	dragonflyh1 = req("DragonflyH1"),
+	wasph2 = req("WaspH2"),
+	kingfisherh3 = req("KingfisherH3"),
+	lifelinem4 = req("LifelineM4"),
+	ironwinga6 = req("IronwingA6"),
+	muleu7 = req("MuleU7"),
+	tidewatchs5 = req("TidewatchS5"),
+	titant8 = req("TitanT8"),
+	packhorsec9 = req("PackhorseC9"),
+	whirlwindx10 = req("WhirlwindX10"),
 	-- Stunts-mode placeholder; not in `order`, so the airliner fleet checks skip it.
 }
 
 -- Smallest to largest; the menu shows them in this order.
-Registry.order = { "bumble", "sunglider", "meadowlark4", "wren172", "sprite", "ridgehopper", "redline", "puffin", "breezetwin", "silverline8", "swiftletj3", "vectorx1", "hoverhawk", "nightjart2", "starlancef4", "gyrfalconf2", "stormcresti25", "wraiths5", "kestrel72", "herontr", "rainmaker", "skylark90", "meridian200", "hauler4", "horizon350", "atlas400", "arrowstar", "nightstreakr3", "whitecrestxb", "cometxr", "crosswindx9", "hushdartx", "sonicjet55", "celestia800", "colossus6" }
+Registry.order = { "bumble", "sunglider", "meadowlark4", "wren172", "sprite", "ridgehopper", "redline", "puffin", "breezetwin", "silverline8", "swiftletj3", "vectorx1", "hoverhawk", "nightjart2", "starlancef4", "gyrfalconf2", "stormcresti25", "wraiths5", "kestrel72", "herontr", "rainmaker", "skylark90", "meridian200", "hauler4", "horizon350", "atlas400", "arrowstar", "nightstreakr3", "whitecrestxb", "cometxr", "crosswindx9", "hushdartx", "sonicjet55", "celestia800", "colossus6",
+	-- helicopters, smallest to largest
+	"dragonflyh1", "wasph2", "kingfisherh3", "lifelinem4", "whirlwindx10", "ironwinga6", "muleu7", "tidewatchs5", "packhorsec9", "titant8" }
+
+-- The helicopters (cfg.helicopter), in menu order. They take off and land straight up
+-- and down, so the fixed-wing checks (take-off run, stall, autoland) skip them.
+Registry.helicopters = {}
+for _, id in Registry.order do
+	if Registry.types[id].helicopter then
+		table.insert(Registry.helicopters, id)
+	end
+end
+
+-- Aeroplanes only (everything in the menu that isn't a helicopter).
+Registry.planes = {}
+for _, id in Registry.order do
+	if not Registry.types[id].helicopter then
+		table.insert(Registry.planes, id)
+	end
+end
 
 Registry.planned = {}
 

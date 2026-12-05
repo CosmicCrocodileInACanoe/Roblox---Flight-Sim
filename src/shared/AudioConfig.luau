@@ -219,6 +219,10 @@ AudioConfig.profiles = {
 	piston = { whine = "pistonEngine", rumble = "propRumble", rumbleGain = 0.6 }, -- light planes
 	radial = { whine = "pistonEngine", rumble = "propRumble", pitch = 0.72, rumbleGain = 0.9 }, -- vintage biplane
 	stunt = { whine = "stuntEngine", rumble = "propRumble", pitch = 1.15, rumbleGain = 0.5 }, -- high-revving aerobatic
+	helicopter = { -- turbine whine over a deep, slow rotor drone (the rotor's beat)
+		whine = "turbineHum", rumble = "propDrone", pitch = 0.62, whineGain = 1.3, rumbleGain = 1.15,
+		extra = { { slot = "propRumble", follow = "n1", gain = 0.7 } },
+	},
 }
 -- Older names some aircraft configs use (their `soundProfile`).
 AudioConfig.profileAliases = { jet = "turbofan", prop = "turboprop" }
@@ -261,8 +265,29 @@ AudioConfig.aircraftProfile = {
 	sonicjet55 = "supersonic",
 	sunglider = "turboprop",
 	redline = "radial",
+	dragonflyh1 = "helicopter",
+	wasph2 = "helicopter",
+	kingfisherh3 = "helicopter",
+	lifelinem4 = "helicopter",
+	whirlwindx10 = "helicopter",
+	ironwinga6 = "helicopter",
+	muleu7 = "helicopter",
+	tidewatchs5 = "helicopter",
+	packhorsec9 = "helicopter",
+	titant8 = "helicopter",
 }
 AudioConfig.aircraftPitch = {
+	-- helicopters (all use the "helicopter" sound from their config): small ones higher
+	dragonflyh1 = 1.3, -- a piston-engined trainer, a busy little rattle
+	wasph2 = 1.15,
+	kingfisherh3 = 1.08,
+	lifelinem4 = 1.0,
+	whirlwindx10 = 1.12,
+	ironwinga6 = 0.96,
+	muleu7 = 0.9,
+	tidewatchs5 = 0.86,
+	packhorsec9 = 0.78, -- two big rotors: a deep double beat
+	titant8 = 0.74, -- the biggest rotor: the deepest
 	meadowlark4 = 1.08, -- small trainer: a bit higher
 	ridgehopper = 0.92, -- bigger bush-plane engine
 	puffin = 1.0,

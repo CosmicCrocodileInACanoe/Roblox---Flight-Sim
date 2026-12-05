@@ -305,6 +305,14 @@ function Hazards.plan(id: string, fm: any, rng: Rng): (Plan?, string?)
 		end
 		table.insert(actions, { op = "detach", component = fm.cfg.engines[i].component })
 		msg = `{capital(engineName(fm, i))} has torn off the aircraft`
+	elseif id == "wingTip" and fm.cfg.helicopter then
+		-- a helicopter has no wing: its tail rotor drive breaks instead, and nothing
+		-- holds the heading against the main rotor's torque any more
+		table.insert(actions, { op = "failure", kind = "tailRotor" })
+		if fm.cfg.components.TailRotor then
+			table.insert(actions, { op = "hurt", component = "TailRotor", amount = 0.3, dent = 8 })
+		end
+		msg = "The tail rotor has failed and the helicopter is spinning. Lower the throttle and land, or keep some speed so the fin helps"
 	elseif id == "wingTip" then
 		local free = freeSections(fm, Hazards.componentsOfKind(fm, "wing"))
 		local s = pick(free, rng)
@@ -373,7 +381,7 @@ function Hazards.plan(id: string, fm: any, rng: Rng): (Plan?, string?)
 		end
 		table.insert(actions, { op = "hurt", component = g, amount = downTo(fm, g, 0.05) })
 		local where = if string.find(g, "Nose") then "nose" elseif string.find(g, "Tail") then "tail" else sideWord(g) .. "main"
-		msg = `The {where} gear leg has collapsed`
+		msg = if string.find(g, "Skid") then `The {sideWord(g)}skid has broken` else `The {where} gear leg has collapsed`
 	elseif id == "allEngines" then
 		local running = Hazards.engines(fm, true)
 		if #running == 0 then

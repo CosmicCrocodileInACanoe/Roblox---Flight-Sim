@@ -115,6 +115,13 @@ function FlightModel.new(cfg: any, opts: any?)
 	self.speedbrakePos = 0
 	-- VTOL: where the thrust points, 0 = straight back (forward flight) .. 1 = straight down
 	self.nozzle = if cfg.vtol then clamp(o.nozzle or 0, 0, 1) else 0
+	-- Helicopter (cfg.helicopter): the main rotor always pushes along body up (the
+	-- thrust is "nozzled down" for good), and self.rotor is its speed, 0 (stopped) .. 1
+	-- (flight rpm). It spins up with the engines and windmills in an autorotation.
+	if cfg.helicopter then
+		self.nozzle = 1
+	end
+	self.rotor = if cfg.helicopter and o.enginesRunning == true then 1 else 0
 	self.elevator = 0
 	self.aileron = 0
 	self.rudder = 0
@@ -379,7 +386,9 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 	self.speedbrakePos += clamp(sbCmd - self.speedbrakePos, -dt, dt)
 	-- VTOL nozzles (or tilting rotors) swing over cfg.vtol.travelTime from end to end
 	local vt = cfg.vtol
-	if vt then
+	if cfg.helicopter then
+		self.nozzle = 1
+	elseif vt then
 		local rate = dt / (vt.travelTime or 3)
 		self.nozzle += clamp(clamp(ctl.nozzle or 0, 0, 1) - self.nozzle, -rate, rate)
 	end
@@ -492,6 +501,11 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 			end
 		end
 	end
+	local heli = cfg.helicopter
+	r.rotorRpm, r.autorotating, r.tailRotorLost = 0, false, false
+	if heli then
+		FlightModel.helicopterRotor(self, thrusts, env, tas, rho, dt)
+	end
 	for i, ecfg in cfg.engines do
 		local thrust = thrusts[i]
 		local ax, ay, az = ecfg.axis[1], ecfg.axis[2], ecfg.axis[3]
@@ -529,12 +543,25 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 			end
 		end
 		local k = power * clamp(self.nozzle * 2, 0, 1)
+		-- a helicopter's cyclic and tail rotor work as long as the rotor turns, whatever
+		-- the collective (throttle) is doing
+		if heli then
+			k = self.rotor
+		end
 		r.hoverControl = k
 		if k > 0 then
 			local rc, rd = vt.rcs, vt.rcsDamp
 			mx += k * (rc.pitch * clamp(ctl.pitch, -1, 1) - rd.pitch * wx)
 			mz += k * (-rc.roll * clamp(ctl.roll, -1, 1) - rd.roll * wz)
-			my += k * (-rc.yaw * clamp(ctl.yaw, -1, 1) - rd.yaw * wy)
+			if r.tailRotorLost then
+				-- no tail rotor: nothing holds the heading against the main rotor's
+				-- torque, so the body spins (faster the harder the rotor works); the fin
+				-- still helps a little at speed
+				local work = clamp(totalThrust / math.max(1, cfg.mass * Units.G), 0, 1.5)
+				my += k * (rc.yaw * 0.7 * work - rd.yaw * 0.25 * wy)
+			else
+				my += k * (-rc.yaw * clamp(ctl.yaw, -1, 1) - rd.yaw * wy)
+			end
 		end
 	end
 
@@ -912,6 +939,10 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 	if vt and self.nozzle > 0.3 and tas < 45 then
 		r.stall, r.stallWarning = false, false
 	end
+	-- a helicopter's "wing" is its rotor: it never stalls like a plane
+	if cfg.helicopter then
+		r.stall, r.stallWarning = false, false
+	end
 	r.wingAlpha = if wingAlphaMax == -math.huge then 0 else wingAlphaMax
 	r.stallAlpha = stallAlpha
 	r.fuelFlow = fuelFlow
@@ -938,6 +969,79 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 		r.fault = true
 	end
 	return r
+end
+
+-- Helicopter rotor, once per step (cfg.helicopter). Turns the engines' output into
+-- main-rotor lift, in place in `thrusts`:
+--   * rotor speed: spins up with a running engine (about rotorSpinUp s), runs down
+--     when every engine stops, and windmills back up in a descent (autorotation)
+--   * twin engines share one gearbox: with one stopped the other gives emergency power
+--   * translational lift: a little more lift once moving faster than ~15 kt
+--   * autorotation: with no power, air coming up through the spinning rotor holds
+--     it up like a parachute, so it comes down at a survivable rate, not a fall
+--   * a torn-off main rotor gives no lift at all; a lost tail rotor (torn off, or the
+--     "tailRotor" failure) leaves the body spinning (see the reaction controls)
+function FlightModel.helicopterRotor(self: any, thrusts: { number }, env: any, tas: number, rho: number, dt: number)
+	local cfg, r, dmg = self.cfg, self.result, self.damage
+	local hc = cfg.helicopter
+	local anyRunning, running, n = false, 0, 0
+	for i, e in self.engines do
+		n += 1
+		if e.running then
+			anyRunning = true
+			running += 1
+		end
+	end
+	local rotorOn = Damage.isAttached(dmg, hc.rotorComponent or "MainRotor")
+	if hc.tandem and not Damage.isAttached(dmg, "RearRotor") then
+		rotorOn = false
+	end
+	-- descent rate through the rotor (along body up), m/s, positive coming down
+	local vUp = env.vgx * (env.ux or 0) + env.vgy * (env.uy or 1) + env.vgz * (env.uz or 0)
+	local sink = math.max(0, -vUp)
+	local target = 0
+	if not rotorOn then
+		target = 0
+	elseif anyRunning then
+		target = 1
+	elseif not r.onGround then
+		target = clamp(sink / 6, 0, 0.95)
+	end
+	local tau = if target > self.rotor then (hc.rotorSpinUp or 4) else (if anyRunning then 2 else 7)
+	if not rotorOn then
+		self.rotor = 0
+	else
+		self.rotor += (target - self.rotor) * clamp(dt / tau, 0, 1)
+	end
+	r.rotorRpm = self.rotor * 100
+	-- one engine of two out: the other runs at its emergency rating
+	local oei = if n > 1 and running > 0 and running < n then (hc.oeiBoost or 1.5) else 1
+	-- translational lift: up to +10% between about 15 and 40 kt
+	local etl = 1 + 0.1 * clamp((tas - 8) / 12, 0, 1)
+	for i, ecfg in cfg.engines do
+		if ecfg.vectored then
+			thrusts[i] = if rotorOn then thrusts[i] * oei * etl * clamp(self.rotor / 0.6, 0, 1) else 0
+		end
+	end
+	-- autorotation: no power, the windmilling rotor brakes the descent
+	if rotorOn and not anyRunning and not r.onGround and self.rotor > 0.05 then
+		local disc = math.pi * hc.rotorRadius * hc.rotorRadius
+		local lift = 0.5 * rho * sink * sink * disc * (hc.autorotationCd or 1.6) * self.rotor
+		-- and a little forward glide makes it better (the rotor flies like a wing)
+		lift *= 1 + 0.6 * clamp(tas / 30, 0, 1)
+		lift = math.min(lift, cfg.mass * Units.G * 1.3)
+		-- the flare: pulling the collective up (throttle above the middle) trades the
+		-- spinning rotor's energy for a big push, enough to cushion the touchdown, but
+		-- the rotor slows down quickly while it does
+		local pull = clamp((self.lastThrottle or 0) * 2 - 1, 0, 1)
+		if pull > 0 then
+			lift += cfg.mass * Units.G * 2.0 * pull * clamp((self.rotor - 0.25) / 0.35, 0, 1)
+			self.rotor = math.max(0, self.rotor - dt * 0.2 * pull)
+		end
+		thrusts[1] = (thrusts[1] or 0) + lift
+		r.autorotating = true
+	end
+	r.tailRotorLost = self.failures.tailRotor == true or not Damage.isAttached(dmg, hc.tailRotorComponent or "TailRotor")
 end
 
 return FlightModel

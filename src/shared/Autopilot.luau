@@ -106,6 +106,49 @@ function Autopilot.newLand(cfg: any, strip: any, trim: number?): State
 	return s
 end
 
+-- Helicopter autoland (cfg.helicopter): no runway needed. Slows down, holds the spot,
+-- then comes straight down where it is and settles on the ground, through the same
+-- helicopter help the pilot gets (Assist.heli).
+function Autopilot.newHeliLand(cfg: any): State
+	local s = new(cfg, "land", nil)
+	s.phase = "heli"
+	;(s :: any).heli = {
+		assist = { mode = "easy", autoTrim = 0, groundSpoilersArmed = false, bankHold = 0, rollSettling = false },
+		raw = { pitch = 0, roll = 0, yaw = 0, throttle = 0.5, flaps = 1, gearDown = true, brake = 0, parkingBrake = false, speedbrake = 0, reverse = false, trim = 0, waterDrop = false, nozzle = 1 },
+		landedFor = 0,
+	}
+	return s
+end
+
+local function stepHeli(ap: State, ctl: any, st: any, env: any, model: any, dt: number)
+	local Assist = req("Assist")
+	local h = (ap :: any).heli
+	local raw = h.raw
+	local r = model.result
+	local gs = math.sqrt(st.vx * st.vx + st.vz * st.vz)
+	raw.roll, raw.yaw = 0, 0
+	if r.onGround then
+		raw.pitch, raw.throttle = 0, 0
+		h.landedFor += dt
+		ap.message = "landed"
+		if h.landedFor > 1 and gs < 0.5 then
+			ap.done = true
+		end
+	elseif gs > 4 then
+		-- slow down first: a gentle flare, holding the height
+		raw.pitch = math.clamp(gs / 25, 0.15, 0.7)
+		raw.throttle = 0.5
+		ap.message = string.format("slowing down %.0f kt", gs * KT)
+	else
+		-- hold the spot and come straight down (Assist eases it in near the ground)
+		raw.pitch = 0
+		raw.throttle = 0.1
+		ap.message = string.format("descending %.0f m", math.max(0, env.agl or 0))
+	end
+	Assist.apply(h.assist, raw, ctl, env, model, dt)
+	ctl.parkingBrake = ap.done
+end
+
 function Autopilot.newScoop(cfg: any, strip: any, trim: number?): State
 	local s = new(cfg, "scoop", strip)
 	s.trim = trim or s.trim
@@ -167,6 +210,10 @@ end
 
 -- One step. Writes `ctl` (a FlightModel controls table) in place.
 function Autopilot.step(ap: State, ctl: any, st: any, env: any, model: any, dt: number)
+	if ap.phase == "heli" then
+		stepHeli(ap, ctl, st, env, model, dt)
+		return
+	end
 	local cfg = ap.cfg
 	local strip = ap.strip
 	local r = model.result

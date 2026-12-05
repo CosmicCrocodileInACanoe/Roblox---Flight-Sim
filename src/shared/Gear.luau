@@ -43,7 +43,8 @@ function Gear.derive(units: { any }, mass: number, g: number): { GearState }
 		end
 	end
 	mainZ = if mains > 0 then mainZ / mains else 1
-	local noseFraction = mainZ / (mainZ - noseZ)
+	-- (no steering unit at all, e.g. helicopter skids: the mains share the weight)
+	local noseFraction = if noses == 0 then 0 else mainZ / (mainZ - noseZ)
 	local weight = mass * g
 
 	local states = {}

@@ -458,6 +458,28 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     At full throttle right down low (1,000 ft) they stay below about Mach 1.5 and stay
     steady. Watch the frame rate and that the ground streams in fast enough at Mach 3.
 
+37. **Helicopters: rotors and take-off.** Pick the Dragonfly H1 on a runway. Press I: the
+    main rotor and the tail rotor start turning slowly and speed up over a few seconds (check
+    the tail rotor spins about the sideways axis, the main rotor about the vertical one, and
+    nothing wobbles or flies off). HUD: `ROTOR` climbs to 100%. Push the throttle above the
+    middle: it lifts straight up, level. Put the throttle back to the middle: it holds the height.
+38. **Helicopters: flying.** Hold W: the nose tilts down about 20 degrees and it speeds up to
+    roughly its cruise speed without losing height. Let go: it levels. Hold S: nose up, it
+    slows down; let go when slow and it stops and holds the spot. A / D at speed: it banks and
+    turns. Q / E in the hover: turns on the spot. Throttle below the middle: it comes straight
+    down and touches down gently with no damage.
+39. **Helicopters: all ten.** Repeat 37 for each one and look at it from outside: the Whirlwind
+    X10's two stacked rotors turn opposite ways and its pusher prop spins; the Packhorse C9's
+    front and rear rotors turn opposite ways; the Titan T8's seven blades; skids sit flat on
+    the ground on the skid types (Dragonfly, Wasp, Kingfisher, Lifeline, Mule).
+40. **Helicopters: emergencies.** Hover the Wasp H2 at about 1,000 ft. Events (J): "All engines
+    out". It should come down at about 2,000 fpm (not fall), the rotor stays above about 80%,
+    and near the ground it pulls up and lands hard but in one piece. Then "Wing snaps" on a
+    helicopter: TAIL ROTOR LOST, and it spins. With the Kingfisher H3 (two engines), "Engine
+    fire" on one: it keeps hovering.
+41. **Helicopters: autoland.** Fly the Mule U7 at speed, press 3: it slows down, stops, comes
+    straight down and sets the parking brake. Move the stick during it: you get control back.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

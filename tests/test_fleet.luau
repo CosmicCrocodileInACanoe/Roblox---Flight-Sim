@@ -132,7 +132,7 @@ local function land(cfg)
 end
 
 return { name = "Fleet: every aircraft", run = function(T)
-	for _, id in Registry.order do
+	for _, id in Registry.planes do -- (helicopters: tests/test_helicopters.luau)
 		local cfg = Registry.get(id)
 		local name = cfg.displayName
 

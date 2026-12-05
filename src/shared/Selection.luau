@@ -51,6 +51,11 @@ function Selection.dimensions(cfg: any): (number, number, number)
 	local fus = cfg.geometry and cfg.geometry.fuselage
 	local nose = if fus and fus.noseZ then -fus.noseZ else span * 0.5
 	local tail = if fus and fus.tailEndZ then fus.tailEndZ else span * 0.5
+	-- a helicopter's tail boom runs on past the body
+	local heli = cfg.helicopter
+	if heli and heli.boomEndZ then
+		tail = math.max(tail, heli.boomEndZ)
+	end
 	return span, nose, tail
 end
 

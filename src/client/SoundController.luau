@@ -15,6 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AudioConfig = require(Shared.AudioConfig)
 local AudioMix = require(Shared.AudioMix)
 local Damage = require(Shared.Damage)
+local Controls = require(Shared.Controls)
 
 local SoundController = {}
 SoundController.__index = SoundController
@@ -55,8 +56,31 @@ end
 -- Text-to-speech voice for a callout slot without a recorded clip. Uses the Roblox
 -- audio API (AudioTextToSpeech -> Wire -> AudioDeviceOutput). Returns nil when that API
 -- isn't available, so the callout just stays silent.
+-- style: "gpws" (the warning computer: flat, through a small cockpit speaker), "pilot"
+-- (the other pilot, a plain human voice) or "radio" (ATC chatter: thin radio tone).
 local ttsBroken = false
-local function makeVoice(parent: Instance, name: string, text: string, radio: boolean?): Instance?
+
+-- Chain audio effects after `source`, each wired to the next; any effect the engine
+-- doesn't have is skipped. Returns the last instance in the chain.
+local function chainEffects(parent: Instance, source: any, effects: { { className: string, props: { [string]: any } } }): any
+	for _, e in effects do
+		pcall(function()
+			local fx = Instance.new(e.className :: any) :: any
+			for k, v in e.props do
+				fx[k] = v
+			end
+			fx.Parent = parent
+			local w = Instance.new("Wire" :: any) :: any
+			w.SourceInstance = source
+			w.TargetInstance = fx
+			w.Parent = parent
+			source = fx
+		end)
+	end
+	return source
+end
+
+local function makeVoice(parent: Instance, name: string, text: string, style: string?): Instance?
 	if ttsBroken then
 		return nil
 	end
@@ -64,24 +88,29 @@ local function makeVoice(parent: Instance, name: string, text: string, radio: bo
 		local tts = Instance.new("AudioTextToSpeech" :: any) :: any
 		tts.Name = name
 		tts.Text = text
-		tts.VoiceId = AudioConfig.ttsVoiceId
+		local vc = if style == "pilot" then AudioConfig.pilotVoice elseif style == "radio" then nil else AudioConfig.gpwsVoice
+		tts.VoiceId = if vc then vc.voiceId else AudioConfig.ttsVoiceId
+		if vc then
+			pcall(function()
+				tts.Pitch = vc.pitch or 0
+				tts.Speed = vc.speed or 1
+			end)
+		end
 		local out = Instance.new("AudioDeviceOutput" :: any) :: any
 		out.Parent = tts
 		local source: any = tts
-		if radio then
+		if style == "radio" then
 			-- Thin "radio" tone: cut lows and highs. Optional; skipped if unavailable.
-			pcall(function()
-				local eq = Instance.new("AudioEqualizer" :: any) :: any
-				eq.LowGain = -30
-				eq.MidGain = 4
-				eq.HighGain = -18
-				eq.Parent = tts
-				local w = Instance.new("Wire" :: any) :: any
-				w.SourceInstance = tts
-				w.TargetInstance = eq
-				w.Parent = tts
-				source = eq
-			end)
+			source = chainEffects(tts, source, {
+				{ className = "AudioEqualizer", props = { LowGain = -30, MidGain = 4, HighGain = -18 } },
+			})
+		elseif vc and vc.speaker then
+			-- The GPWS speaker: no bass, a forward midrange and a touch of grit, like the
+			-- small loudspeaker in an airliner's flight deck.
+			source = chainEffects(tts, source, {
+				{ className = "AudioEqualizer", props = { LowGain = -18, MidGain = 5, HighGain = -6 } },
+				{ className = "AudioDistortion", props = { Level = 0.12 } },
+			})
 		end
 		local wire = Instance.new("Wire" :: any) :: any
 		wire.SourceInstance = source
@@ -150,12 +179,12 @@ local function voiceFolder(): Folder
 	return f
 end
 
-local function getVoice(slot: string, text: string, radio: boolean?): Instance?
+local function getVoice(slot: string, text: string, style: string?): Instance?
 	local v = voiceCache[slot]
 	if v and v.Parent then
 		return v
 	end
-	local nv = makeVoice(voiceFolder(), slot, text, radio)
+	local nv = makeVoice(voiceFolder(), slot, text, style)
 	if nv then
 		voiceCache[slot] = nv
 	end
@@ -168,8 +197,10 @@ end
 -- pool. Everything generated is kept and replayed, which costs nothing.
 local WARM_ORDER = {
 	"calloutPullUp", "calloutTerrain", "calloutStall", "calloutSinkRate", "calloutTooLowGear",
-	"calloutBankAngle", "calloutEightyKnots", "calloutRotate", "calloutAlt1000", "calloutAlt500",
-	"calloutAlt100", "calloutAlt50", "calloutAlt40", "calloutAlt30", "calloutAlt20", "calloutAlt10",
+	"calloutDontSink", "calloutBankAngle", "calloutTooLowTerrain", "calloutTooLowFlaps",
+	"calloutEightyKnots", "calloutRotate", "calloutAlt2500", "calloutAlt1000", "calloutAlt500",
+	"calloutMinimums", "calloutAlt100", "calloutAlt50", "calloutAlt40", "calloutAlt30",
+	"calloutAlt20", "calloutAlt10",
 }
 local atcPool: { any } = {} -- ready exchanges: { lines = { { tts, who } } }
 local schedulerStarted = false
@@ -190,7 +221,7 @@ local function makeExchange(): any?
 	local ctrlVoice = ctrl[math.random(1, #ctrl)]
 	local lines = {}
 	for _, line in ex.lines do
-		local v: any = makeVoice(voiceFolder(), "AtcLine", line.text, true)
+		local v: any = makeVoice(voiceFolder(), "AtcLine", line.text, "radio")
 		if not v then
 			return nil
 		end
@@ -299,7 +330,7 @@ function SoundController:_applyResolved(slot: string)
 			self.oneShots[slot] = nil
 		end
 		if sc.text and AudioConfig.useTextToSpeech then
-			local v = getVoice(slot, sc.text)
+			local v = getVoice(slot, sc.text, sc.voice or "gpws")
 			if v then
 				self.voices[slot] = { tts = v, cfg = sc }
 			end
@@ -375,7 +406,7 @@ function SoundController:attach(fc: any)
 			if url then
 				self:_makeSound(slot, sc, url)
 			elseif sc.text and AudioConfig.useTextToSpeech then
-				local v = getVoice(slot, sc.text)
+				local v = getVoice(slot, sc.text, sc.voice or "gpws")
 				if v then
 					self.voices[slot] = { tts = v, cfg = sc }
 				end
@@ -508,7 +539,10 @@ local function snapshot(fc: any, aheadSec: number): any
 		bank = t.bank or 0,
 		fire = fire,
 		overspeed = overspeed,
-		warnCount = (if fire then 1 else 0) + failedParts + (if overspeed then 1 else 0),
+		-- Fire has its own bell and overspeed its own clacker, so the master warning
+		-- chime counts only parts that failed or broke off.
+		warnCount = failedParts,
+		autopilot = fc.autopilot ~= nil,
 		cautionCount = engineOut + failureCount + degraded + (if lowFuel then 1 else 0),
 		rotateKts = fc.cfg.speeds and fc.cfg.speeds.rotate,
 		raFt = t.raFt or 1e4,
@@ -536,6 +570,18 @@ function SoundController:_playOneShot(slot: string, o: any, gain: number, master
 	end)
 	Debris:AddItem(s, o.cfg.maxSeconds or 30) -- also the fallback if Ended never fires
 	return s
+end
+
+-- The pilot pushes the flashing MASTER WARNING light: silence the master warning chime
+-- and the fire bell until something new goes wrong.
+function SoundController:silenceAlarms()
+	local fc = self.fc
+	if not fc or not self.prev then
+		return
+	end
+	if AudioMix.silence(self.prev, self.memo) and fc.say then
+		pcall(fc.say, fc, "Alarm silenced")
+	end
 end
 
 -- Background music ---------------------------------------------------------------------
@@ -663,6 +709,14 @@ function SoundController:_update(dt: number, cameraMode: string?)
 		self.aheadSec = terrainAhead(fc, mix.lookAheadMaxStuds)
 	end
 	local snap = snapshot(fc, self.aheadSec)
+	local alerts = AudioMix.alerts(snap, self.memo)
+	snap.masterWarningOn = alerts.warning
+	snap.fireBellOn = alerts.fireBell
+	if alerts.newWarning and fc.say then
+		local key = Controls.firstKey("silenceAlarms") or "6"
+		pcall(fc.say, fc, if alerts.fireBell then "ENGINE FIRE: press " .. key .. " to silence the fire bell"
+			else "MASTER WARNING: press " .. key .. " to silence the alarm")
+	end
 
 	-- View-dependent mix: cockpit muffles the outside, tower fades with distance.
 	local inCockpit = cameraMode == "cockpit"
@@ -715,7 +769,7 @@ function SoundController:_update(dt: number, cameraMode: string?)
 
 	-- Duck the music under warnings, callouts and ATC.
 	local talking = self.atcBusy or (self.lastCallout ~= nil and (self.lastCallout :: any).IsPlaying)
-	for _, slot in { "stallWarning", "stickShaker", "gearWarning", "fireBell", "overspeedClacker" } do
+	for _, slot in { "stallWarning", "stickShaker", "gearWarning", "fireBell", "overspeedClacker", "masterWarning" } do
 		local l = self.loops[slot]
 		if l and l.volume > 0.02 then
 			talking = true

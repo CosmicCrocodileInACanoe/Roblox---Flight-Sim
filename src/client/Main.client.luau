@@ -120,6 +120,9 @@ local input = InputController.new({
 	music = function()
 		sound:toggleMusic()
 	end,
+	silenceAlarms = function()
+		sound:silenceAlarms()
+	end,
 	panel = function()
 		if flightPanel then
 			flightPanel:toggle()

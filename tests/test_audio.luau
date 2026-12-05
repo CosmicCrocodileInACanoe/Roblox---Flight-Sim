@@ -115,11 +115,11 @@ return { name = "Audio", run = function(T)
 		T.check(moving.gearMotor.level == 1 and moving.flapMotor.level == 1, "moving")
 		T.check(still.gearMotor.level == 0 and still.flapMotor.level == 0, "still")
 	end)
-	T.test("warnings: stall horn in the air, gear horn low with gear up", function()
+	T.test("warnings: stick shaker in the air, gear horn low with gear up", function()
 		local stall = AudioMix.loops(snap({ onGround = false, stallWarning = true, raFt = 3000 }), nil, 0.1, jet, mix)
-		T.check(stall.stallWarning.level == 1, "stall")
-		local gnd = AudioMix.loops(snap({ onGround = true, stallWarning = true }), nil, 0.1, jet, mix)
-		T.check(gnd.stallWarning.level == 0, "no stall horn on the ground")
+		T.check(stall.stickShaker.level == 1, "stall")
+		local gnd = AudioMix.loops(snap({ onGround = true, stallWarning = true, stall = true }), nil, 0.1, jet, mix)
+		T.check(gnd.stickShaker.level == 0 and gnd.stallWarning.level == 0, "no stall warning on the ground")
 		local gearUp = AudioMix.loops(snap({ onGround = false, gearExt = 0, raFt = 600, throttle = 0.1 }), nil, 0.1, jet, mix)
 		T.check(gearUp.gearWarning.level == 1, "gear horn")
 		local gearDown = AudioMix.loops(snap({ onGround = false, gearExt = 1, raFt = 600, throttle = 0.1 }), nil, 0.1, jet, mix)
@@ -158,9 +158,9 @@ return { name = "Audio", run = function(T)
 		local none = slots(AudioMix.events(snap(), nil, mix, {}))
 		T.check(next(none) == nil, "no events on the first frame")
 	end)
-	T.test("stall: horn when about to stall, horn + stick shaker + voice when stalled", function()
+	T.test("stall: stick shaker when about to stall (like a real airliner), + cricket + voice when stalled", function()
 		local near = AudioMix.loops(snap({ onGround = false, raFt = 3000, stallWarning = true }), nil, 0.1, jet, mix)
-		T.check(near.stallWarning.level == 1 and near.stickShaker.level == 0, "about to stall")
+		T.check(near.stickShaker.level == 1 and near.stallWarning.level == 0, "about to stall: shaker only")
 		local stalled = AudioMix.loops(snap({ onGround = false, raFt = 3000, stallWarning = true, stall = true }), nil, 0.1, jet, mix)
 		T.check(stalled.stallWarning.level == 1 and stalled.stickShaker.level == 1, "stalled")
 		T.check(AudioMix.gpws(snap({ onGround = false, raFt = 3000, stall = true }), mix) == "calloutStall", "stall callout")
@@ -236,7 +236,7 @@ return { name = "Audio", run = function(T)
 		T.check(ev(52, 38).calloutAlt40 ~= nil and ev(52, 38).calloutAlt50 == nil, "lowest only")
 		T.check(next(ev(800, 780)) == nil, "between callouts")
 		for _, h in mix.altitudeCallouts do
-			T.check(AudioConfig.sounds["calloutAlt" .. h] ~= nil, "slot for " .. h)
+			T.check(AudioConfig.sounds[if h == mix.minimumsFt then "calloutMinimums" else "calloutAlt" .. h] ~= nil, "slot for " .. h)
 		end
 	end)
 	T.test("cabin chime through 10,000 ft", function()
@@ -287,8 +287,8 @@ return { name = "Audio", run = function(T)
 		T.check(l.fireBell.level == 1 and l.overspeedClacker.level == 1, "bell and clacker")
 		local quiet = AudioMix.loops(sn({}), nil, 0.1, jet, mix)
 		T.check(quiet.fireBell.level == 0 and quiet.overspeedClacker.level == 0, "quiet")
-		local warn = slots(AudioMix.events(sn({ warnCount = 1 }), sn({ warnCount = 0 }), mix, {}))
-		T.check(warn.masterWarning ~= nil and warn.masterCaution == nil, "master warning")
+		local warn = slots(AudioMix.events(sn({ warnCount = 1, cautionCount = 1 }), sn({ warnCount = 0 }), mix, {}))
+		T.check(warn.masterCaution == nil, "a new warning doesn't also chime the caution")
 		local caution = slots(AudioMix.events(sn({ cautionCount = 2 }), sn({ cautionCount = 1 }), mix, {}))
 		T.check(caution.masterCaution ~= nil, "master caution")
 		local same = slots(AudioMix.events(sn({ cautionCount = 2 }), sn({ cautionCount = 2 }), mix, {}))
@@ -298,9 +298,110 @@ return { name = "Audio", run = function(T)
 	end)
 	T.test("pull up: whoop siren sound, then a spoken pull up", function()
 		local p = AudioConfig.sounds.calloutPullUp
-		T.check(#AudioMix.assetUrls(p.id) == 0 and AudioConfig.ttsVoiceId == "1", "spoken in the original warning voice")
+		T.check(#AudioMix.assetUrls(p.id) == 0 and AudioConfig.gpwsVoice.voiceId == "1", "spoken in the original warning voice")
+		T.check(AudioConfig.gpwsVoice.speaker == true, "through the cockpit speaker")
+		T.check(not string.find(p.text, "!"), "flat, like the real GPWS")
 		T.check(not string.find(string.lower(p.text), "whoop"), "the whoop is a sound, not words")
 		T.check(AudioConfig.sounds.gpwsWhoop and AudioConfig.sounds.gpwsWhoop.maxSeconds, "whoop siren slot")
+	end)
+	T.test("master warning keeps sounding until silenced, and again for a new failure", function()
+		local memo = {}
+		local function sn(o)
+			local t = { onGround = false, raFt = 5000 }
+			for k, v in o do
+				t[k] = v
+			end
+			return snap(t)
+		end
+		local a = AudioMix.alerts(sn({ warnCount = 0 }), memo)
+		T.check(not a.warning and not a.fireBell, "quiet")
+		a = AudioMix.alerts(sn({ warnCount = 1 }), memo)
+		T.check(a.warning and a.newWarning, "part fails: master warning starts")
+		a = AudioMix.alerts(sn({ warnCount = 1 }), memo)
+		T.check(a.warning and not a.newWarning, "still sounding a second later")
+		local s1 = sn({ warnCount = 1, masterWarningOn = a.warning })
+		T.check(AudioMix.loops(s1, nil, 0.1, jet, mix).masterWarning.level == 1, "the chime loop plays")
+		T.check(AudioMix.silence(sn({ warnCount = 1 }), memo), "silenced")
+		a = AudioMix.alerts(sn({ warnCount = 1 }), memo)
+		T.check(not a.warning, "stays quiet for the same failure")
+		a = AudioMix.alerts(sn({ warnCount = 2 }), memo)
+		T.check(a.warning and a.newWarning, "a second failure warns again")
+		AudioMix.silence(sn({ warnCount = 2 }), memo)
+		AudioMix.alerts(sn({ warnCount = 0 }), memo) -- fix all
+		a = AudioMix.alerts(sn({ warnCount = 1 }), memo)
+		T.check(a.warning, "after a repair, the next failure warns")
+		T.check(not AudioMix.alerts(sn({ warnCount = 3, crashed = true }), {}).warning, "silent once crashed")
+	end)
+	T.test("fire bell rings until silenced; a new fire rings again", function()
+		local memo = {}
+		local function sn(o)
+			local t = { onGround = false, raFt = 5000 }
+			for k, v in o do
+				t[k] = v
+			end
+			return snap(t)
+		end
+		local a = AudioMix.alerts(sn({ fire = true }), memo)
+		T.check(a.fireBell and not a.warning, "fire: bell, no chime on top")
+		T.check(AudioMix.loops(sn({ fire = true, fireBellOn = false }), nil, 0.1, jet, mix).fireBell.level == 0, "loops obey the silenced bell")
+		AudioMix.silence(sn({ fire = true }), memo)
+		T.check(not AudioMix.alerts(sn({ fire = true }), memo).fireBell, "silenced while the same fire burns")
+		AudioMix.alerts(sn({ fire = false }), memo)
+		T.check(AudioMix.alerts(sn({ fire = true }), memo).fireBell, "a new fire rings again")
+	end)
+	T.test("autopilot disconnect wail when autoland lets go", function()
+		local air = { onGround = false, raFt = 3000 }
+		local function sn(o)
+			local t = table.clone(air)
+			for k, v in o do
+				t[k] = v
+			end
+			return snap(t)
+		end
+		T.check(slots(AudioMix.events(sn({ autopilot = false }), sn({ autopilot = true }), mix, {})).autopilotDisconnect ~= nil, "wail")
+		T.check(slots(AudioMix.events(sn({ autopilot = true }), sn({ autopilot = false }), mix, {})).autopilotDisconnect == nil, "not on engage")
+		T.check(AudioConfig.sounds.autopilotDisconnect ~= nil, "slot exists")
+	end)
+	T.test("GPWS: too low terrain, too low flaps and don't sink", function()
+		local function g(o, memo)
+			local t = { onGround = false, gearExt = 0, flapPos = 1, vsFpm = -500 }
+			for k, v in o do
+				t[k] = v
+			end
+			return AudioMix.gpws(snap(t), mix, memo)
+		end
+		T.check(g({ raFt = 400, ias = 250 }) == "calloutTooLowTerrain", "fast and low, gear up")
+		T.check(g({ raFt = 400, ias = 150 }) == "calloutTooLowGear", "slow and low, gear up")
+		T.check(g({ raFt = 200, gearExt = 1, flapPos = 1, ias = 160 }) == "calloutTooLowFlaps", "gear down, flaps up")
+		T.check(g({ raFt = 200, gearExt = 1, flapPos = 3, ias = 140 }) == nil, "normal landing")
+		T.check(g({ raFt = 400, gearExt = 1, vsFpm = -400 }, { climbOut = true }) == "calloutDontSink", "sinking after takeoff")
+		T.check(g({ raFt = 400, gearExt = 1, vsFpm = 1500 }, { climbOut = true }) == nil, "climbing out")
+		-- climb-out starts at lift-off and ends above dontSinkUntilFt
+		local memo = {}
+		AudioMix.events(snap({ onGround = false, raFt = 10, throttle = 1, time = 1 }), snap({ onGround = true, throttle = 1 }), mix, memo)
+		T.check(memo.climbOut == true, "lift-off starts climb-out")
+		AudioMix.events(snap({ onGround = false, raFt = 1600, throttle = 1, time = 2 }), snap({ onGround = false, raFt = 1400, throttle = 1 }), mix, memo)
+		T.check(memo.climbOut == false, "ends above the height")
+	end)
+	T.test("radio altitude callouts: twenty five hundred and minimums", function()
+		local function ev(a, b, o)
+			local t = { onGround = false, gearExt = 1, flapPos = 3, vsFpm = -700, raFt = b, time = 5 }
+			for k, v in o or {} do
+				t[k] = v
+			end
+			local p = table.clone(t)
+			p.raFt = a
+			return slots(AudioMix.events(snap(t), snap(p), mix, {}))
+		end
+		T.check(ev(2510, 2490, { gearExt = 0 }).calloutAlt2500 ~= nil, "2500 with flaps out, gear still up")
+		T.check(ev(205, 195).calloutMinimums ~= nil, "minimums at decision height")
+		T.check(next(ev(2510, 2490, { gearExt = 0, flapPos = 1 })) == nil, "clean aircraft: no callouts")
+	end)
+	T.test("uploaded alarm table names real slots and files", function()
+		for slot, up in AudioConfig.uploadedAlarms do
+			T.check(AudioConfig.sounds[slot] ~= nil, "slot " .. slot)
+			T.check(type(up.file) == "string" and string.match(up.file, "%.ogg$") ~= nil, slot .. " file")
+		end
 	end)
 	T.test("pitch mapping stays within the slot's range", function()
 		local sc = AudioConfig.sounds.jetWhine

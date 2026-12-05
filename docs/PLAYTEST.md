@@ -40,10 +40,21 @@ These are the most likely places for first-run bugs, so check them first.
 - [ ] Sound check: after spawning, Output shows `[Audio] N sounds loaded` (write down N and
       any slot it lists with no working ID). The engines get louder with throttle, and wind
       grows with speed.
-- [ ] Alarms: Events menu (J) -> Engine fire gives the fire bell and master warning; Bird
-      strike or Lightning gives the caution chime; diving past Vmo starts the clacker; a
-      50 degree bank says "bank angle". Radio chatter has a controller and pilots in
-      different voices.
+- [ ] Alarms: Events menu (J) -> Engine fire rings the fire bell until you press 6, and
+      the screen says how to silence it; Wing snaps starts the repeating master warning
+      chime, 6 silences it, and a second failure starts it again; Bird strike or Lightning
+      gives one caution chime; diving past Vmo starts the clacker; a 50 degree bank says
+      "bank angle". Slowing towards the stall starts the stick shaker before the stall; the
+      cricket and "stall, stall" join it once stalled. Engaging autoland (3) and moving the
+      stick plays the disconnect wail (only once its sound is uploaded). Radio chatter has a
+      controller and pilots in different voices.
+- [ ] Callouts: an approach with gear or flaps out calls "twenty five hundred", "one
+      thousand", "five hundred", "minimums" (200 ft), then "one hundred" to "ten". Landing
+      with the gear down and the flaps up says "too low, flaps". Descending just after
+      takeoff says "don't sink".
+- [ ] Uploaded alarms (docs/ALARMS.md): after pasting the IDs, Output's `[Audio] N sounds
+      loaded` line names none of the alarm slots, and the master warning and fire bell loop
+      without a gap or click.
 - [ ] Sound with every ID empty: no errors or `[Audio]` warnings in Output. With IDs filled
       in: the engine whine rises and falls with throttle, wind grows with speed, the gear horn
       sounds low with the gear up, touchdown thumps, cockpit view sounds muffled, and nothing

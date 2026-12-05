@@ -59,43 +59,61 @@ AudioConfig.sounds = {
 	crash = { id = { "9114224800", "9114554766" }, volume = 1.5, looped = false, group = "exterior" }, -- aircraft destroyed
 
 	-- Cockpit warnings (not muffled) ----------------------------------------------------
-	-- stallWarning: about to stall (within a couple of degrees of the stall angle) and while stalled
-	stallWarning = { id = { "9113083860" }, volume = 0.6, pitchMin = 1, pitchMax = 1, looped = true, group = "cockpit" },
-	-- stickShaker: rattle while the wing is actually stalled
-	stickShaker = { id = { "9114890677" }, volume = 0.7, pitchMin = 1, pitchMax = 1, looped = true, group = "cockpit" },
-	-- fireBell: classic fire bell while an engine burns; overspeedClacker: above Vmo
+	-- These behave like a real airliner's aural alerts. The most realistic versions are the
+	-- original synthesised files in assets/audio/: upload them once and paste their IDs into
+	-- AudioConfig.uploadedAlarms below (see docs/ALARMS.md). Until then the Creator Store
+	-- picks here stand in.
+	--
+	-- stickShaker: the control column rattles as the wing nears the stall (the real stall
+	-- warning) and keeps rattling while stalled
+	stickShaker = { id = { "9114890677" }, volume = 0.8, pitchMin = 1, pitchMax = 1, looped = true, group = "cockpit" },
+	-- stallWarning: the electronic "cricket" with the spoken STALL, once the wing has stalled
+	stallWarning = { id = { "9113083860" }, volume = 0.5, pitchMin = 1, pitchMax = 1, looped = true, group = "cockpit" },
+	-- fireBell: rings while an engine burns, until silenced; overspeedClacker: above Vmo
 	fireBell = { id = { "130821037", "250244656" }, volume = 0.6, pitchMin = 1, pitchMax = 1, looped = true, group = "cockpit" },
 	overspeedClacker = { id = { "rbxasset://sounds/clickfast.wav", "9114651987" }, volume = 0.6, pitchMin = 1, pitchMax = 1, looped = true, group = "cockpit" },
-	-- Master warning (red: fire, a part failing or breaking off, overspeed) and master
-	-- caution (amber: engine out, jammed controls, hydraulics, fuel leak, low fuel, damage)
-	masterWarning = { id = { "9113086365", "9113085665" }, volume = 0.7, looped = false, group = "cockpit" },
+	-- Master warning (red: a part failing or breaking off): a repetitive chime that keeps
+	-- going until you silence it (the silence key, like pushing the flashing light).
+	-- Master caution (amber: engine out, jammed controls, hydraulics, fuel leak, low fuel,
+	-- damage): a single chime.
+	masterWarning = { id = { "9113086365", "9113085665" }, volume = 0.6, pitchMin = 1, pitchMax = 1, looped = true, group = "cockpit" },
 	masterCaution = { id = { "7149373060", "2909601104" }, volume = 0.6, looped = false, group = "cockpit" },
 	-- The GPWS "whoop whoop" siren, played just before the spoken "pull up" (the whoop is a
-	-- sound, never a spoken word).
+	-- sound, never a spoken word). maxSeconds: the voice starts when the whoop ends.
 	gpwsWhoop = { id = { "386179883", "224090283" }, volume = 0.8, looped = false, group = "cockpit", maxSeconds = 1.3 },
 	gearWarning = { id = { "9113086365" }, volume = 0.5, pitchMin = 1, pitchMax = 1, looped = true, group = "cockpit" },
+	-- The autopilot disconnect wail, when autoland or auto refill lets go
+	autopilotDisconnect = { id = "", volume = 0.6, looped = false, group = "cockpit" },
 
-	-- Voice callouts (one-shots, repeated while the danger lasts) -----------------------
-	-- `text` is spoken with Roblox text-to-speech when the slot has no id (see
-	-- useTextToSpeech below). A recorded clip in `id` always wins.
-	calloutPullUp = { id = "", volume = 1.0, looped = false, group = "cockpit", text = "Pull up! Pull up!", repeatEvery = 3.2 },
-	calloutTerrain = { id = "", volume = 1.0, looped = false, group = "cockpit", text = "Terrain, terrain!", repeatEvery = 2.5 },
-	calloutSinkRate = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Sink rate!", repeatEvery = 2.5 },
-	calloutTooLowGear = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Too low. Gear!", repeatEvery = 3 },
-	calloutBankAngle = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Bank angle! Bank angle!", repeatEvery = 3 },
-	calloutStall = { id = "", volume = 1.0, looped = false, group = "cockpit", text = "Stall! Stall!", repeatEvery = 2 },
+	-- GPWS voice callouts (one-shots, repeated while the danger lasts) -----------------
+	-- `text` is spoken with Roblox text-to-speech in the GPWS voice (gpwsVoice below) when
+	-- the slot has no id. A recorded clip in `id` always wins. The wording follows the real
+	-- ground proximity warning system: short, flat, repeated.
+	calloutPullUp = { id = "", volume = 1.0, looped = false, group = "cockpit", text = "Pull up.", repeatEvery = 2.4 },
+	calloutTerrain = { id = "", volume = 1.0, looped = false, group = "cockpit", text = "Terrain. Terrain.", repeatEvery = 2.5 },
+	calloutSinkRate = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Sink rate.", repeatEvery = 2 },
+	calloutTooLowGear = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Too low. Gear.", repeatEvery = 2.6 },
+	calloutTooLowFlaps = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Too low. Flaps.", repeatEvery = 2.6 },
+	calloutTooLowTerrain = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Too low. Terrain.", repeatEvery = 2.6 },
+	calloutDontSink = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Don't sink.", repeatEvery = 2.2 },
+	calloutBankAngle = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Bank angle. Bank angle.", repeatEvery = 3 },
+	calloutStall = { id = "", volume = 1.0, looped = false, group = "cockpit", text = "Stall. Stall.", repeatEvery = 2 },
 
-	-- Pilot and automatic callouts (one each time the moment happens) ------------------
-	calloutEightyKnots = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "Eighty knots." },
-	calloutRotate = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "Rotate." },
+	-- Automatic radio altitude callouts on approach (GPWS voice) ------------------------
+	calloutAlt2500 = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "Twenty five hundred." },
 	calloutAlt1000 = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "One thousand." },
 	calloutAlt500 = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "Five hundred." },
+	calloutMinimums = { id = "", volume = 0.85, looped = false, group = "cockpit", text = "Minimums." },
 	calloutAlt100 = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "One hundred." },
 	calloutAlt50 = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "Fifty." },
 	calloutAlt40 = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "Forty." },
 	calloutAlt30 = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "Thirty." },
 	calloutAlt20 = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "Twenty." },
 	calloutAlt10 = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "Ten." },
+
+	-- Takeoff callouts by the other pilot (a human voice, not the GPWS) ----------------
+	calloutEightyKnots = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "Eighty knots.", voice = "pilot" },
+	calloutRotate = { id = "", volume = 0.8, looped = false, group = "cockpit", text = "Rotate.", voice = "pilot" },
 
 	-- Cabin and cockpit ambience ---------------------------------------------------------
 	cabinChime = { id = { "154605406", "142301402" }, volume = 0.6, looped = false, group = "cockpit" }, -- climbing/descending through 10,000 ft
@@ -110,6 +128,41 @@ AudioConfig.sounds = {
 	atcChatter4 = { id = "", volume = 0.35, looped = false, group = "cockpit" },
 	atcChatter5 = { id = "", volume = 0.35, looped = false, group = "cockpit" },
 }
+
+-- YOUR UPLOADED ALARM SOUNDS ------------------------------------------------------------
+-- The files in assets/audio/ are original cockpit alarms made for this game (see
+-- tools/synth_alarms.py). Roblox can only play audio that has been uploaded, so:
+--   1. Studio: View -> Asset Manager -> Bulk Import, pick every .ogg in assets/audio/
+--      (or Creator Hub -> Creations -> Audio -> Upload, one at a time).
+--   2. Right-click each uploaded sound -> Copy Asset ID, and paste it next to its file below.
+-- A pasted ID is tried first; the Creator Store picks above stay as the fallback.
+AudioConfig.uploadedAlarms = {
+	masterWarning = { file = "master_warning_loop.ogg", id = "" },
+	masterCaution = { file = "master_caution.ogg", id = "" },
+	fireBell = { file = "fire_bell_loop.ogg", id = "" },
+	overspeedClacker = { file = "overspeed_clacker_loop.ogg", id = "" },
+	stickShaker = { file = "stick_shaker_loop.ogg", id = "" },
+	stallWarning = { file = "stall_cricket_loop.ogg", id = "" },
+	gearWarning = { file = "gear_horn_loop.ogg", id = "" },
+	gpwsWhoop = { file = "gpws_whoop.ogg", id = "", maxSeconds = 1.05 },
+	autopilotDisconnect = { file = "autopilot_disconnect.ogg", id = "" },
+	cabinChime = { file = "cabin_chime.ogg", id = "" },
+}
+
+-- Put each pasted ID at the front of its slot's candidate list.
+local allSounds: any = AudioConfig.sounds
+for slot, up in AudioConfig.uploadedAlarms :: { [string]: any } do
+	local sc: any = allSounds[slot]
+	local id = string.match(tostring(up.id or ""), "%d+")
+	if sc and id then
+		local list: { any } = if type(sc.id) == "table" then table.clone(sc.id) elseif sc.id ~= "" then { sc.id } else {}
+		table.insert(list, 1, id)
+		sc.id = list
+		if up.maxSeconds then
+			sc.maxSeconds = up.maxSeconds
+		end
+	end
+end
 
 -- Background music: soft, upbeat tracks from Roblox's licensed music library, played in
 -- a shuffled loop at low volume. It ducks under warnings, callouts and ATC. Toggle in
@@ -129,15 +182,21 @@ AudioConfig.atcVoiceVolume = 0.35
 -- Speak callouts with Roblox text-to-speech when their slot has no id. Turn off to keep
 -- callouts silent until recorded clips are added.
 AudioConfig.useTextToSpeech = true
--- Voice for text-to-speech (see the Roblox "list of artificial voices"; "1" and "2" are valid).
-AudioConfig.ttsVoiceId = "1" -- warnings and callouts: British male (the voice from the first sound build)
+-- The GPWS voice: flat, short callouts through a small cockpit speaker. voiceId: a Roblox
+-- text-to-speech voice (list below); "1" is the British male voice from the first sound
+-- build. The real GPWS is an American male voice: set voiceId = "3" for that. pitch in
+-- semitones; speed 1 = normal; speaker = thin, slightly gritty cockpit-speaker tone.
+AudioConfig.gpwsVoice = { voiceId = "1", pitch = -1, speed = 1.0, speaker = true }
+-- The other pilot's takeoff callouts ("eighty knots", "rotate"): a human voice in the cockpit.
+AudioConfig.pilotVoice = { voiceId = "5", pitch = 0, speed = 1.0, speaker = false }
+AudioConfig.ttsVoiceId = AudioConfig.gpwsVoice.voiceId -- older name, kept for anything that reads it
 
 -- Radio voices (Roblox voice IDs: 1 British male, 2 British female, 3 US male, 4 US
 -- female, 5 US male #2, 6 US female #2, 7 Australian male, 8 Australian female).
 -- Controllers and pilots use different voices; each pilot also gets a small pitch shift
 -- so two pilots on the same voice still sound like different people.
 AudioConfig.atcControllerVoices = { "4", "3" }
-AudioConfig.atcPilotVoices = { "2", "5", "6", "7", "8" } -- not "1": that is the warning voice
+AudioConfig.atcPilotVoices = { "2", "6", "7", "8" } -- not "1" (the GPWS voice) or "5" (your co-pilot)
 AudioConfig.atcPilotPitch = 2.5 -- +/- semitones
 
 -- Engine sound types. Each has a main "whine" layer (pitch and level follow N1) and a
@@ -265,11 +324,16 @@ AudioConfig.mix = {
 	pullUpAheadSec = 12, -- "pull up" when it's this close
 	lookAheadMaxStuds = 6000, -- how far ahead the terrain check looks
 	tooLowGearFt = 500, -- "too low, gear" below this height with the gear up
+	tooLowTerrainKts = 190, -- below tooLowGearFt with the gear up: "too low, terrain" when faster than this
+	tooLowFlapsFt = 245, -- "too low, flaps" below this height, gear down but flaps still up
+	dontSinkFpm = 200, -- "don't sink" when descending faster than this after takeoff...
+	dontSinkUntilFt = 1500, -- ...until the aircraft first climbs above this height
 	bankAngleDeg = 35, -- "bank angle" past this bank in the air
 	lowFuelFraction = 0.05, -- master caution below this share of fuel capacity
 
 	-- Pilot callouts and ambience --------------------------------------------------------
-	altitudeCallouts = { 1000, 500, 100, 50, 40, 30, 20, 10 }, -- feet, on approach with gear down
+	altitudeCallouts = { 2500, 1000, 500, 200, 100, 50, 40, 30, 20, 10 }, -- feet, descending with gear or flaps out
+	minimumsFt = 200, -- this height is called "minimums" (decision height) instead of a number
 	takeoffMinThrottle = 0.5, -- "eighty knots" and "rotate" only on a takeoff roll
 	chimeAltFt = 10000, -- cabin chime when crossing this altitude
 

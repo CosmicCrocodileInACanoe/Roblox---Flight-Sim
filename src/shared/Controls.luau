@@ -46,6 +46,7 @@ Controls.KEYMAP = {
 	{ action = "autoScoop", kind = "press", group = "Aircraft systems", label = "Auto refill: fly to the sea, scoop and climb out (water bomber)", keys = { "Two" } },
 	{ action = "nozzlesDown", kind = "press", group = "Aircraft systems", label = "VTOL: nozzles / rotors down a notch (4 presses from flying to hovering)", keys = { "Four" } },
 	{ action = "nozzlesUp", kind = "press", group = "Aircraft systems", label = "VTOL: nozzles / rotors forward a notch (back to flying)", keys = { "Five" } },
+	{ action = "silenceAlarms", kind = "press", group = "Aircraft systems", label = "Silence the master warning / fire bell (push the flashing light)", keys = { "Six" } },
 	{ action = "waterDrop", kind = "hold", group = "Aircraft systems", label = "Drop water (water bomber; skim the sea to refill)", keys = { "L" } },
 	-- Camera and game
 	{ action = "camera", kind = "press", group = "Camera and game", label = "Camera: chase / cockpit / tower", keys = { "C", "ButtonR3" } },

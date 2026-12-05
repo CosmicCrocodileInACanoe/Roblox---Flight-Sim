@@ -39,7 +39,7 @@ return { name = "Easy mode", run = function(T)
 		T.check(Assist.toughness("easy") > 1 and Assist.toughness("simulation") == 1)
 	end)
 
-	for _, id in Registry.order do
+	for _, id in Registry.planes do -- (helicopters: tests/test_helicopters.luau)
 		local cfg = Registry.get(id)
 		local name = cfg.displayName
 		local lim = Assist.limits(cfg)

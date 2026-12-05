@@ -295,11 +295,13 @@ local SHORT = {
 	Engine = "Engine", LeftFloat = "Left float", RightFloat = "Right float",
 	LeftNoseGear = "Left nose gear", RightNoseGear = "Right nose gear",
 	LeftFwdGear = "Left fwd gear", RightFwdGear = "Right fwd gear", LeftAftGear = "Left aft gear", RightAftGear = "Right aft gear",
+	MainRotor = "Main rotor", RearRotor = "Rear rotor", TailRotor = "Tail rotor", LeftSkidGear = "Left skid", RightSkidGear = "Right skid", TailGear = "Tail wheel",
 }
 local DAMAGE_ORDER = { "ForwardFuselage", "Fuselage", "AftFuselage", "LeftWing", "RightWing",
 	"Engine", "LeftOuterEngine", "LeftMidEngine", "LeftEngine", "LeftInnerEngine", "RightInnerEngine", "RightEngine", "RightMidEngine", "RightOuterEngine",
 	"LeftFloat", "RightFloat", "HorizontalStab", "VerticalStab", "NoseGear", "LeftNoseGear", "RightNoseGear", "LeftMainGear", "RightMainGear",
-	"LeftWingGear", "RightWingGear", "LeftBodyGear", "RightBodyGear", "LeftFwdGear", "RightFwdGear", "LeftAftGear", "RightAftGear" }
+	"LeftWingGear", "RightWingGear", "LeftBodyGear", "RightBodyGear", "LeftFwdGear", "RightFwdGear", "LeftAftGear", "RightAftGear",
+	"MainRotor", "RearRotor", "TailRotor", "LeftSkidGear", "RightSkidGear", "TailGear" }
 local DAMAGE_RANK = {}
 for i, n in DAMAGE_ORDER do
 	DAMAGE_RANK[n] = i
@@ -488,6 +490,14 @@ function Hud:update(t: any, destId: string?)
 
 	-- configuration
 	self.flaps.Text = if t.flapCmd ~= t.flapLabel then string.format("FLAPS %s > %s", t.flapLabel, t.flapCmd) else string.format("FLAPS %s", t.flapLabel)
+	self.flaps.TextColor3 = WHITE
+	if t.helicopter then
+		-- helicopter: no flaps; rotor speed instead, and what's wrong with it
+		local rpm = math.floor((t.rotorRpm or 0) + 0.5)
+		self.flaps.Text = string.format("ROTOR %d%%", rpm) .. (if t.autorotating then "  AUTOROTATION" else "") .. (if t.tailRotorLost then "  TAIL ROTOR LOST" else "")
+		self.flaps.TextColor3 = if t.tailRotorLost or t.autorotating or (rpm < 90 and rpm > 5) then AMBER else WHITE
+		self.throttle.Text = string.format("COLL %3d%%", math.floor(t.throttle * 100 + 0.5)) .. (if t.throttleAuto then "  AUTO" else "")
+	end
 	if t.vtol then
 		-- VTOL: where the thrust points, and HOVER while the hover help is on
 		local now, want = math.floor(t.nozzleDeg + 0.5), math.floor(t.nozzleCmdDeg + 0.5)

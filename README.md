@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 1,265 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 1,484 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `1265 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `1484 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -270,6 +270,55 @@ turns in if it has to, follows a 3 degree glide path at the approach speed with 
 flaps out, flares, touches down, brakes and reverses to a stop and sets the parking brake.
 It goes around and tries again if it isn't lined up close in. Move the stick (or press 3
 again) to take over at any time. The HUD shows what it is doing.
+
+## Helicopters
+
+Ten original, unbranded helicopters, at the end of the menu list (smallest to largest). They
+take off and land straight up and down anywhere: a runway, a field, a car park, a roof.
+
+| Helicopter | Type | Notes |
+|---|---|---|
+| Dragonfly H1 | Two-seat trainer | glass bubble cabin, two-blade rotor, skids; the easiest one to learn on |
+| Wasp H2 | Light utility | five seats, one turbine, three blades, skids |
+| Kingfisher H3 | Twin-engine light (police / TV news) | searchlight under the nose; flies on with one engine out |
+| Lifeline M4 | Air ambulance | rescue hoist over the door, float bags on the skids |
+| Whirlwind X10 | High-speed compound | two stacked rotors turning opposite ways (no tail rotor), ducted pusher prop; the fastest, about 230 kt |
+| Ironwing A6 | Two-seat scout | pilots one behind the other, stub wings with fuel and searchlight pods (no weapons); the most agile |
+| Mule U7 | Utility transport | twelve seats, cargo hook, big skids |
+| Tidewatch S5 | Sea search and rescue | bright orange, hoist, searchlight, wheels |
+| Packhorse C9 | Tandem-rotor transport | a rotor at each end, no tail rotor, carries 30 |
+| Titan T8 | Heavy-lift crane | seven-blade rotor, tall wide-set wheels, cargo hook; the biggest |
+
+How they fly (every mode except Simulation):
+
+- **Throttle = collective.** The middle of the lever holds the height. Above the middle climbs,
+  below it comes down, gently near the ground. To take off: start the engines (I), wait for
+  the rotor to spin up, then push the throttle up past the middle. To land: pull it below the
+  middle and it settles straight down.
+- **Stick = cyclic.** It tilts the whole helicopter and the tilted rotor pulls it that way.
+  W tilts the nose down and it speeds up; let go and it levels itself, and when it's slow it
+  holds the spot. S pulls the nose up to slow down and stop. A / D bank it; at speed a bank
+  turns it like a plane.
+- **Q / E = tail rotor.** Turns on the spot in the hover.
+- **3 (autoland)** slows it down, holds the spot and puts it down right where it is. No runway needed.
+- Flaps, gear and the VTOL nozzle keys (4 / 5) do nothing on a helicopter.
+
+In **Simulation** mode there is no help: the throttle is the raw collective, and the stick and
+pedals are the raw cyclic and tail rotor, with only a little damping.
+
+Helicopter emergencies (the physics is in `FlightModel.helicopterRotor`):
+
+- **Engine failure:** the rotor keeps turning in the airflow (autorotation) and the helicopter
+  comes down at about 10 m/s instead of falling. Near the ground the helper pulls the collective
+  up (the flare) to cushion the touchdown with the rotor's stored energy. In Simulation mode
+  you do that yourself: throttle down, then full throttle about 15 m up.
+- **One engine of two out:** the other runs at its emergency rating and it keeps flying.
+- **Tail rotor failure** (the "Wing snaps" event picks this on a helicopter, or a tail rotor
+  torn off in a crash): the body spins against the main rotor. The HUD says TAIL ROTOR LOST.
+  Lower the throttle and put it down, or keep some forward speed so the fin helps.
+- **Main rotor torn off** (rotor tips hitting the ground or a building): no lift at all.
+
+The HUD shows `ROTOR` speed (instead of flaps) and `COLL` (instead of `THR`).
 
 ## Stunts mode
 
@@ -496,7 +545,10 @@ All of them pass the same offline flight tests.
 | Celestia 800 | Double-deck superjumbo | four engines, the biggest passenger jet in the game |
 | Colossus 6 | Six-engine heavy-lift freighter | sized like the largest cargo planes ever flown: 87 m wing, 84 m body, six engines, twin tail fins, 28 main wheels. Too wide for the gate stands, so it always starts on a runway |
 
-Adding one is a data file in `src/shared/Aircraft/` plus a line in `AircraftRegistry`. The
+The ten helicopters are listed under "Helicopters" above.
+
+Adding one is a data file in `src/shared/Aircraft/` plus a line in `AircraftRegistry`. A new
+helicopter is a short spec passed to `HeliKit.make` (see `src/shared/Aircraft/HeliKit.luau`). The
 builder reads everything from the config's `geometry` block (see the header of
 `src/server/AircraftBuilder.luau`), and `cfg.assist` can set per-aircraft Easy-mode limits.
 

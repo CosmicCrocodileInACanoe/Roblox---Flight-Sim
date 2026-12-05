@@ -45,7 +45,7 @@ local function checkLanded(T, cfg, s, ap, td, label)
 end
 
 return { name = "Autopilot: autoland and auto refill", run = function(T)
-	for _, id in Registry.order do
+	for _, id in Registry.planes do -- (helicopters: tests/test_helicopters.luau)
 		local cfg = Registry.get(id)
 		T.test(cfg.displayName .. ": autoland from 14 km out, off to the side and heading the wrong way", function()
 			local spd = math.min(cfg.speeds.cruise, 250) * 0.8 * U.MPS_PER_KT

@@ -11,7 +11,7 @@ local Registry = require("../src/shared/AircraftRegistry")
 local function vtolIds()
 	local ids = {}
 	for _, id in Registry.order do
-		if Registry.get(id).vtol then
+		if Registry.get(id).vtol and not Registry.get(id).helicopter then
 			table.insert(ids, id)
 		end
 	end

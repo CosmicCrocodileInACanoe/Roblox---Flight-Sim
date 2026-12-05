@@ -76,7 +76,7 @@ return { name = "Handling", run = function(T)
 		T.near(s.ctl.throttle, 0.42, 1e-9, "throttle")
 	end)
 
-	for _, id in Registry.order do
+	for _, id in Registry.planes do -- (helicopters: tests/test_helicopters.luau)
 		local cfg = Registry.get(id)
 		local name = cfg.displayName
 		for _, mode in { "easy", "free", "assisted" } do

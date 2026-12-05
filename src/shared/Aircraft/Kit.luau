@@ -49,6 +49,13 @@ function Kit.panels(w: any, t: any, f: any): { any }
 	}
 end
 
+-- Helicopters: no wing, only the small tailplane and the fin on the tail boom (the
+-- main rotor is the "engine", see HeliKit). Same t / f tables as Kit.panels.
+function Kit.heliPanels(t: any, f: any): { any }
+	local p = Kit.panels({ area = 1, x = 0, y = 0, z = 0, aspect = 4, clAlpha = 4, cl0 = 0, stallDeg = 15, chord = 1 }, t, f)
+	return { p[3], p[4] }
+end
+
 -- One landing-gear unit. Nose units steer; main units brake.
 function Kit.gear(name: string, component: string, pos: { number }, o: any): any
 	local nose = o.nose == true

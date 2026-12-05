@@ -672,7 +672,8 @@ local function buildFuselage(ctx: Ctx)
 		add(ctx, "AftFuselage", "APU", "cylinder", Vector3.new(0.5, tipR * 1.3, tipR * 1.3), CFrame.new(0, tipY, g.tailEndZ - 0.15) * ALONG_Z, Color3.fromRGB(110, 112, 118), { material = Enum.Material.Metal })
 	end
 	-- Belly fairing under the wing root (a long, shallow bulge).
-	local w = ctx.cfg.geometry.wing
+	-- (helicopters have no wing)
+	local w = ctx.cfg.geometry.wing or { mount = "none" }
 	local mount = w.mount or "low"
 	if mount == "low" and g.bellyFairing ~= false then
 		local fz0, fz1 = w.rootLE[3] - 1.5, w.rootLE[3] + w.rootChord + 2.5
@@ -944,6 +945,9 @@ end
 
 local function buildWings(ctx: Ctx)
 	local geo = ctx.cfg.geometry
+	if not geo.wing then
+		return -- a helicopter
+	end
 	local liv = geo.livery
 	local wingColor = rgb(liv.wing)
 	for _, sx in { -1, 1 } do
@@ -1467,6 +1471,8 @@ local function buildEngines(ctx: Ctx)
 			buildTiltrotor(ctx, comp, i, p, eg, nac)
 		elseif kind == "rocket" then
 			buildRocket(ctx, comp, i, p, eg, nac)
+		elseif kind == "turboshaft" then
+			-- helicopter: the engine sits under the cowling (buildHelicopter draws it)
 		else
 			buildTurbofan(ctx, comp, i, p, eg, nac)
 		end
@@ -1492,6 +1498,232 @@ local function buildEngines(ctx: Ctx)
 	end
 end
 
+-- Helicopter parts (geometry.heli) ------------------------------------------------
+-- A spinning rotor: an invisible mount, a hub on a Motor6D "FanMotor" (the client
+-- spins every FanMotor of an engine, SpinScale times as fast as a propeller), and `n`
+-- long thin blades welded to the hub. `axisCF` turns the hub's local X (the spin axis)
+-- to the body direction: up for a main rotor, sideways for a tail rotor.
+local function rotorAssembly(ctx: Ctx, comp: string, index: number, centre: Vector3, axisCF: CFrame, n: number, rootR: number, tipR: number, chord: number, thick: number, bladeColor: Color3, tipColor: Color3, hubR: number, spin: number, phase: number, pitchDeg: number)
+	local cf = CFrame.new(centre) * axisCF
+	local mount = add(ctx, comp, "SpinMount", "block", Vector3.new(0.1, 0.1, 0.1), cf, Color3.new(), { transparency = 1 })
+	local hub = add(ctx, comp, "RotorHub", "cylinder", Vector3.new(hubR * 0.9, hubR * 2, hubR * 2), cf, DARK_METAL, { noWeld = true, material = Enum.Material.Metal })
+	local m = Instance.new("Motor6D")
+	m.Name = "FanMotor"
+	m.Part0 = mount
+	m.Part1 = hub
+	m.C0 = CFrame.new()
+	m.C1 = CFrame.new()
+	m:SetAttribute("EngineIndex", index)
+	m:SetAttribute("SpinScale", spin)
+	m.Parent = mount
+	for b = 0, n - 1 do
+		local a = phase + b * 2 * math.pi / n
+		local bladeLen = tipR - rootR
+		local tipLen = math.min(bladeLen * 0.08, 0.5)
+		-- blade along the hub's local Y, chord along Z, thin along the spin axis X;
+		-- a little pitch (twist about the blade's own axis)
+		local base = cf * CFrame.Angles(a, 0, 0)
+		local p = add(ctx, comp, "RotorBlade", "block", Vector3.new(thick, bladeLen - tipLen, chord), base * CFrame.new(0, rootR + (bladeLen - tipLen) / 2, 0) * CFrame.Angles(0, math.rad(pitchDeg), 0), bladeColor, { noWeld = true })
+		weld(hub, p)
+		local t = add(ctx, comp, "RotorTip", "block", Vector3.new(thick, tipLen, chord), base * CFrame.new(0, tipR - tipLen / 2, 0) * CFrame.Angles(0, math.rad(pitchDeg), 0), tipColor, { noWeld = true })
+		weld(hub, t)
+		-- blade grip / root cuff
+		local g = add(ctx, comp, "BladeGrip", "block", Vector3.new(thick * 2.2, math.max(0.2, rootR * 0.8), chord * 0.8), base * CFrame.new(0, rootR * 0.75, 0), DARK_METAL, { noWeld = true, material = Enum.Material.Metal })
+		weld(hub, g)
+	end
+	-- hub cap (a "Jesus nut" dome on main rotors)
+	local cap = ellipsoid(ctx, comp, "RotorCap", cf * CFrame.new(hubR * 0.5, 0, 0), Vector3.new(hubR * 0.6, hubR * 0.8, hubR * 0.8), DARK_METAL, { noWeld = true, material = Enum.Material.Metal })
+	weld(hub, cap)
+	return hub
+end
+
+local UP_AXIS = CFrame.Angles(0, 0, math.rad(90)) -- local X -> body up
+
+local function buildHelicopter(ctx: Ctx)
+	local geo = ctx.cfg.geometry
+	local h = geo.heli
+	if not h then
+		return
+	end
+	local liv = geo.livery
+	local body, belly, accent, stripe = rgb(liv.body), rgb(liv.belly), rgb(liv.accent), rgb(liv.stripe)
+	local bladeColor = if liv.blades then rgb(liv.blades) else Color3.fromRGB(46, 48, 54)
+	local tipColor = if liv.bladeTips then rgb(liv.bladeTips) else Color3.fromRGB(250, 210, 40)
+	local g = geo.fuselage
+	local metal = Color3.fromRGB(150, 154, 160)
+
+	-- tail boom: a tapering tube in a few overlapping pieces (hull: it can hit things)
+	local bm = h.boom
+	local nSeg = 5
+	for i = 0, nSeg - 1 do
+		local t0, t1 = i / nSeg, (i + 1) / nSeg
+		local za = bm.z0 + (bm.z1 - bm.z0) * t0
+		local zb = bm.z0 + (bm.z1 - bm.z0) * t1
+		local tm = (t0 + t1) / 2
+		local r = bm.r0 + (bm.r1 - bm.r0) * tm
+		local y = bm.y0 + (bm.y1 - bm.y0) * tm
+		local seg = ecylinder(ctx, "AftFuselage", "TailBoom", Vector3.new(0, y, (za + zb) / 2), (zb - za) + 0.06, r * (bm.widthScale or 1), r, body, { hull = true })
+		-- slope the segment to follow the boom's rise
+		seg.CFrame = seg.CFrame * CFrame.Angles(0, 0, -math.atan2(bm.y1 - bm.y0, bm.z1 - bm.z0))
+		if bm.stripe ~= false then
+			add(ctx, "AftFuselage", "BoomStripe", "block", Vector3.new(r * 2 * (bm.widthScale or 1) + 0.02, r * 0.35, (zb - za) + 0.02), CFrame.new(0, y, (za + zb) / 2) * CFrame.Angles(-math.atan2(bm.y1 - bm.y0, bm.z1 - bm.z0), 0, 0), stripe)
+		end
+	end
+	-- boom end cap
+	ellipsoid(ctx, "AftFuselage", "BoomCap", CFrame.new(0, bm.y1, bm.z1), Vector3.new(bm.r1 * (bm.widthScale or 1), bm.r1, bm.r1 * 1.5), body, { hull = true })
+
+	-- engine cowling on the cabin roof, with an exhaust per engine
+	local cw = h.cowl
+	local cz = (cw.z0 + cw.z1) / 2
+	ellipsoid(ctx, "Fuselage", "EngineCowl", CFrame.new(0, cw.y, cz), Vector3.new(cw.halfWidth, cw.height, (cw.z1 - cw.z0) / 2), body, { hull = true })
+	add(ctx, "Fuselage", "CowlIntake", "block", Vector3.new(cw.halfWidth * 1.2, cw.height * 0.5, 0.06), CFrame.new(0, cw.y + cw.height * 0.15, cw.z0 + (cw.z1 - cw.z0) * 0.12), INTAKE_DARK)
+	local n = h.nEngines or 1
+	for i = 1, n do
+		local comp = if n == 1 then "Engine" else (if i == 1 then "LeftEngine" else "RightEngine")
+		local sx = if n == 1 then 0 else (if i == 1 then -1 else 1)
+		local ex = Vector3.new(sx * cw.halfWidth * 0.45, cw.y + cw.height * 0.35, cw.z1 - (cw.z1 - cw.z0) * 0.15)
+		local pipe = rod(ctx, comp, "Exhaust", ex, ex + Vector3.new(sx * 0.12, 0.12, 0.45), math.max(0.16, cw.halfWidth * 0.45), DARK_METAL, { material = Enum.Material.Metal })
+		if pipe then
+			add(ctx, comp, "ExhaustSoot", "cylinder", Vector3.new(0.04, math.max(0.12, cw.halfWidth * 0.36), math.max(0.12, cw.halfWidth * 0.36)), CFrame.lookAt(ex + Vector3.new(sx * 0.12, 0.12, 0.45), ex + Vector3.new(sx * 0.24, 0.24, 0.9)) * ALONG_Z, INTAKE_DARK)
+		end
+	end
+
+	-- main rotor(s): mast up from the cowling to the hub
+	local rt = h.rotor
+	local R = rt.radius
+	local chord = rt.chord or math.clamp(R * 0.065, 0.18, 0.75)
+	local thick = math.clamp(chord * 0.18, 0.05, 0.12)
+	local hubs = {}
+	if rt.tandem then
+		hubs = { { pos = Vector3.new(0, rt.tandem[1][1], rt.tandem[1][2]), comp = "MainRotor", spin = 1.4 }, { pos = Vector3.new(0, rt.tandem[2][1], rt.tandem[2][2]), comp = "RearRotor", spin = -1.4 } }
+	else
+		hubs = { { pos = v3(rt.hub), comp = "MainRotor", spin = 1.4 } }
+	end
+	for k, hb in hubs do
+		local hp = hb.pos
+		-- mast from the roof (or the pylon) to the hub
+		local baseY = if rt.tandem then hp.Y - 0.9 else cw.y + cw.height * 0.6
+		rod(ctx, hb.comp, "RotorMast", Vector3.new(hp.X, baseY, hp.Z), hp + Vector3.new(0, 0.05, 0), math.clamp(R * 0.035, 0.12, 0.4), metal, { material = Enum.Material.Metal })
+		-- swashplate
+		add(ctx, hb.comp, "Swashplate", "cylinder", Vector3.new(0.06, math.clamp(R * 0.09, 0.3, 1.0), math.clamp(R * 0.09, 0.3, 1.0)), CFrame.new(hp.X, baseY + (hp.Y - baseY) * 0.45, hp.Z) * UP_AXIS, DARK_METAL, { material = Enum.Material.Metal })
+		local hubR = math.clamp(R * 0.05, 0.14, 0.55)
+		rotorAssembly(ctx, hb.comp, 1, hp, UP_AXIS, rt.blades, hubR * 1.2, R, chord, thick, bladeColor, tipColor, hubR, hb.spin, math.rad(10 + 30 * (k - 1)), 6)
+		if rt.coaxial then
+			-- the second, lower rotor turns the other way
+			local low = hp - Vector3.new(0, rt.coaxialGap or 0.8, 0)
+			rotorAssembly(ctx, hb.comp, 1, low, UP_AXIS, rt.blades, hubR * 1.2, R * 0.98, chord, thick, bladeColor, tipColor, hubR, -hb.spin, math.rad(55), -6)
+		end
+	end
+
+	-- tail rotor on the side of the fin, spinning about body x
+	local tr = h.tailRotor
+	if tr then
+		local p = v3(tr.pos)
+		local side = if p.X < 0 then -1 else 1
+		-- gearbox and shaft stub out from the fin
+		ellipsoid(ctx, "TailRotor", "TailGearbox", CFrame.new(p.X * 0.4, p.Y, p.Z), Vector3.new(math.abs(p.X) * 0.7 + 0.05, tr.radius * 0.14 + 0.05, tr.radius * 0.2 + 0.05), body)
+		local axis = if side < 0 then CFrame.Angles(0, math.pi, 0) else CFrame.new()
+		rotorAssembly(ctx, "TailRotor", 1, p, axis, tr.blades, tr.radius * 0.12, tr.radius, math.clamp(tr.radius * 0.16, 0.08, 0.35), 0.04, bladeColor, Color3.fromRGB(240, 240, 240), math.clamp(tr.radius * 0.1, 0.06, 0.2), 4.5, 0, 8)
+	end
+
+	-- skids: two tubes with upturned toes, on two curved cross tubes up to the belly
+	local sk = h.skids
+	if sk then
+		for _, sx in { -1, 1 } do
+			local comp = if sx < 0 then "LeftSkidGear" else "RightSkidGear"
+			local x, y = sx * sk.x, sk.y + 0.04
+			rod(ctx, comp, "Skid", Vector3.new(x, y, sk.z0 + 0.3), Vector3.new(x, y, sk.z1), 0.09, metal, { material = Enum.Material.Metal, hull = true })
+			rod(ctx, comp, "SkidToe", Vector3.new(x, y, sk.z0 + 0.32), Vector3.new(x, y + 0.28, sk.z0 - 0.05), 0.09, metal, { material = Enum.Material.Metal })
+			for _, z in { sk.zf, sk.za } do
+				local top = Vector3.new(sx * (sk.crossX or g.halfWidth or g.radius) * 0.75, sk.crossY or (-g.radius * 0.6), z)
+				local knee = Vector3.new(x * 0.98, y + (top.Y - y) * 0.45, z)
+				rod(ctx, comp, "CrossTube", Vector3.new(x, y, z), knee, 0.09, metal, { material = Enum.Material.Metal })
+				rod(ctx, comp, "CrossTube", knee, top, 0.09, metal, { material = Enum.Material.Metal })
+			end
+		end
+	end
+
+	-- stub wings with weapon-free equipment pylons (rescue / utility pods)
+	local sw = h.stubWings
+	if sw then
+		for _, sx in { -1, 1 } do
+			local root = Vector3.new(sx * ((g.halfWidth or g.radius) * 0.9), sw.y, sw.z)
+			local tip = root + Vector3.new(sx * sw.span, -sw.span * 0.08, 0)
+			local mid = (root + tip) / 2
+			local wing = add(ctx, "Fuselage", "StubWing", "block", Vector3.new(sw.span, 0.12, sw.chord), CFrame.lookAt(mid, mid + Vector3.new(0, 0, -1)) * CFrame.Angles(0, 0, sx * math.atan2(sw.span * 0.08, sw.span)), body, { hull = true })
+			wing.Name = "StubWing"
+			for k = 1, sw.pylons or 1 do
+				local px = root.X + sx * sw.span * (k / ((sw.pylons or 1) + 0.6))
+				local py = root.Y - 0.06 - (sw.span * 0.08) * (math.abs(px - root.X) / sw.span)
+				add(ctx, "Fuselage", "Pylon", "block", Vector3.new(0.08, 0.22, sw.chord * 0.6), CFrame.new(px, py - 0.1, sw.z), DARK_METAL)
+				-- an equipment pod (fuel tank, searchlight, cargo pod), rounded both ends
+				ellipsoid(ctx, "Fuselage", "EquipmentPod", CFrame.new(px, py - 0.38, sw.z - 0.1), Vector3.new(0.18, 0.18, sw.chord * 0.9), accent)
+			end
+		end
+	end
+
+	-- extras: searchlight, rescue hoist, floats, wire cutter, belly hook
+	local ex = h.extras or {}
+	if ex.searchlight then
+		local p = v3(ex.searchlight)
+		add(ctx, "ForwardFuselage", "SearchlightMount", "block", Vector3.new(0.1, 0.25, 0.1), CFrame.new(p + Vector3.new(0, 0.15, 0)), DARK_METAL)
+		local lamp = add(ctx, "ForwardFuselage", "Searchlight", "cylinder", Vector3.new(0.3, 0.32, 0.32), CFrame.new(p) * ALONG_Z, DARK_METAL, { material = Enum.Material.Metal })
+		add(ctx, "ForwardFuselage", "SearchlightLens", "cylinder", Vector3.new(0.03, 0.28, 0.28), CFrame.new(p - Vector3.new(0, 0, 0.16)) * ALONG_Z, Color3.new(1, 1, 0.9), { material = Enum.Material.Neon })
+		local spot = Instance.new("SpotLight")
+		spot.Name = "LandingLight"
+		spot.Face = Enum.NormalId.Left
+		spot.Angle = 40
+		spot.Range = 60
+		spot.Brightness = 6
+		spot.Enabled = false
+		spot.Parent = lamp
+	end
+	if ex.hoist then
+		-- rescue hoist: an arm out over the side door with the winch drum on its end
+		local p = v3(ex.hoist)
+		local sx = if p.X < 0 then -1 else 1
+		rod(ctx, "Fuselage", "HoistArm", Vector3.new(sx * ((g.halfWidth or g.radius) * 0.9), p.Y, p.Z), p, 0.1, metal, { material = Enum.Material.Metal })
+		add(ctx, "Fuselage", "HoistWinch", "cylinder", Vector3.new(0.3, 0.26, 0.26), CFrame.new(p), accent)
+		rod(ctx, "Fuselage", "HoistCable", p - Vector3.new(0, 0.12, 0), p - Vector3.new(0, 0.6, 0), 0.03, Color3.fromRGB(30, 30, 30))
+		add(ctx, "Fuselage", "HoistHook", "block", Vector3.new(0.1, 0.14, 0.06), CFrame.new(p - Vector3.new(0, 0.68, 0)), Color3.fromRGB(250, 200, 30))
+	end
+	if ex.floats then
+		-- emergency floats packed along the skids (yellow bags)
+		for _, sx in { -1, 1 } do
+			local comp = if sx < 0 then "LeftSkidGear" else "RightSkidGear"
+			ellipsoid(ctx, comp, "FloatPack", CFrame.new(sx * sk.x, sk.y + 0.14, (sk.z0 + sk.z1) / 2), Vector3.new(0.12, 0.08, (sk.z1 - sk.z0) * 0.35), Color3.fromRGB(240, 200, 40))
+		end
+	end
+	if ex.hook then
+		-- cargo hook under the belly
+		local p = v3(ex.hook)
+		add(ctx, "Fuselage", "CargoHookFrame", "block", Vector3.new(0.5, 0.08, 0.5), CFrame.new(p + Vector3.new(0, 0.12, 0)), DARK_METAL)
+		add(ctx, "Fuselage", "CargoHook", "block", Vector3.new(0.12, 0.25, 0.08), CFrame.new(p), Color3.fromRGB(250, 200, 30))
+	end
+	if ex.pylon then
+		-- the front rotor pylon of a tandem helicopter, a fairing over the gearbox
+		local pl = ex.pylon
+		ellipsoid(ctx, "ForwardFuselage", "RotorPylon", CFrame.new(0, pl.y, pl.z), Vector3.new(pl.halfWidth, pl.height, pl.length), body, { hull = true })
+	end
+	if ex.pusher then
+		-- ducted pusher propeller at the end of the tail boom (turns with engine 1)
+		local pu = ex.pusher
+		local c = Vector3.new(0, pu.y, pu.z)
+		torus(ctx, "AftFuselage", "PusherDuct", c, pu.radius + 0.12, 0.22, 16, body, { hull = true })
+		rotorAssembly(ctx, "AftFuselage", 1, c, ALONG_Z, pu.blades, pu.radius * 0.25, pu.radius, math.clamp(pu.radius * 0.22, 0.1, 0.3), 0.05, bladeColor, tipColor, pu.radius * 0.22, 3, 0, 25)
+	end
+	if ex.wireCutters then
+		local z0 = g.noseZ + 0.3
+		add(ctx, "ForwardFuselage", "WireCutter", "wedge", Vector3.new(0.05, 0.4, 0.3), CFrame.new(0, g.radius * 0.95, z0 + 0.6), DARK_METAL)
+		add(ctx, "ForwardFuselage", "WireCutter", "wedge", Vector3.new(0.05, 0.4, 0.3), CFrame.new(0, -g.radius * 0.95, z0 + 0.6) * CFrame.Angles(math.pi, 0, 0), DARK_METAL)
+	end
+	-- a stripe of accent colour around the nose and the registration on the boom
+	if liv.noseBand ~= false then
+		local _, H = bodyHalf(g)
+		add(ctx, "Fuselage", "BellyBand", "block", Vector3.new((g.halfWidth or g.radius) * 2 + 0.02, 0.12, math.max(0.3, (g.cabinEndZ - g.cabinStartZ) * 0.9)), CFrame.new(0, -H * 0.55, (g.cabinStartZ + g.cabinEndZ) / 2), accent)
+	end
+end
+
 local function buildGear(ctx: Ctx)
 	local tire = Color3.fromRGB(28, 28, 30)
 	local strutColor = Color3.fromRGB(170, 172, 178)
@@ -1506,7 +1738,7 @@ local function buildGear(ctx: Ctx)
 		local wr = u.wheelRadius
 		local legD = u.legDiameter or math.clamp(wr * 0.6, 0.07, 0.26)
 		-- leg: centred L/2 below the attach point
-		local leg = add(ctx, comp, "Leg", "cylinder", Vector3.new(L, legD, legD), CFrame.new(attach - Vector3.new(0, L / 2, 0)) * CFrame.Angles(0, 0, math.rad(90)), strutColor, { noWeld = true, material = Enum.Material.Metal })
+		local leg = add(ctx, comp, "Leg", "cylinder", Vector3.new(L, legD, legD), CFrame.new(attach - Vector3.new(0, L / 2, 0)) * CFrame.Angles(0, 0, math.rad(90)), strutColor, { noWeld = true, material = Enum.Material.Metal, transparency = if u.skid then 1 else nil })
 		local m = Instance.new("Motor6D")
 		m.Name = "GearMotor"
 		m.Part0 = root
@@ -1526,7 +1758,8 @@ local function buildGear(ctx: Ctx)
 			end
 		end
 		-- wheels: rows x across, axis along body X, on a bogie beam when there are two rows
-		local n = u.wheels or 2
+		-- (a helicopter skid contact has none: buildHelicopter draws the skid tubes)
+		local n = if u.skid then 0 else (u.wheels or 2)
 		local rows = u.rows or 1
 		local rowSpacing = u.rowSpacing or 1.4
 		for row = 1, rows do
@@ -1554,11 +1787,11 @@ local function buildGear(ctx: Ctx)
 			weld(leg, beam)
 		end
 		-- gear door (retracting gear only)
-		if not fixed and u.door ~= false then
+		if not fixed and u.door ~= false and not u.skid then
 			local door = add(ctx, comp, "GearDoor", "block", Vector3.new(0.05, L * 0.6, wr * 1.6), CFrame.new(attach + Vector3.new(if attach.X < 0 then -0.25 elseif attach.X > 0 then 0.25 else 0.3, -L * 0.35, 0)), rgb(liv.belly), { noWeld = true })
 			weld(leg, door)
 		end
-		if u.steerMaxDeg > 0 and u.light ~= false then
+		if u.steerMaxDeg > 0 and u.light ~= false and not u.skid then
 			-- taxi/landing light on the nose gear
 			local lamp = add(ctx, comp, "LandingLamp", "block", Vector3.new(0.3, 0.2, 0.1) * math.clamp(wr / 0.35, 0.5, 1), CFrame.new(attach + Vector3.new(0, -L * 0.45, -legD)), Color3.new(1, 1, 0.9), { noWeld = true, material = Enum.Material.Neon })
 			weld(leg, lamp)
@@ -1895,6 +2128,7 @@ function AircraftBuilder.build(cfg: any, cf: CFrame): Model
 	buildTail(ctx)
 	buildEngines(ctx)
 	buildVtolNozzles(ctx)
+	buildHelicopter(ctx)
 	buildGear(ctx)
 	buildFloats(ctx)
 	buildCockpit(ctx)

@@ -87,9 +87,10 @@ function FlightController.new(model: Model, options: any, spawnPoint: any, remot
 	raw.speedbrake = 0
 	raw.trim = 0
 	raw.pitch, raw.roll, raw.yaw = 0, 0, 0
-	raw.nozzle = 0
+	-- (a helicopter's rotor always pushes up: its "nozzle" stays down)
+	raw.nozzle = if cfg.helicopter then 1 else 0
 	input.maxFlaps = #cfg.aero.flaps.labels
-	input.vtol = cfg.vtol ~= nil
+	input.vtol = cfg.vtol ~= nil and not cfg.helicopter
 	if spawnPoint.kind == "approach" then
 		self.assist.autoTrim = 0.75
 	elseif spawnPoint.kind == "air" then
@@ -192,7 +193,8 @@ function FlightController:collectParts()
 			elseif d:GetAttribute("GearName") then
 				self.gearMotors[d:GetAttribute("GearName") :: string] = d
 			elseif d:GetAttribute("EngineIndex") then
-				self.fans[d:GetAttribute("EngineIndex") :: number] = { motor = d, angle = 0 }
+				-- (several per engine on a helicopter: main rotor(s), tail rotor, pusher)
+				table.insert(self.fans, { motor = d, angle = 0, index = d:GetAttribute("EngineIndex") :: number, scale = (d:GetAttribute("SpinScale") :: number?) or 1 })
 			end
 		elseif d:IsA("ParticleEmitter") and d.Name == "FailureSmoke" then
 			local comp = (d:FindFirstAncestorWhichIsA("Model") :: Model).Name
@@ -360,6 +362,10 @@ function FlightController:command(name: string)
 		end
 	elseif name == "nozzlesDown" or name == "nozzlesUp" then
 		local vt = self.cfg.vtol
+		if self.cfg.helicopter then
+			self:say("A helicopter always hovers: throttle above the middle climbs, the middle holds the height, below comes down")
+			return
+		end
 		if not vt then
 			self:say("Only VTOL aircraft (Hoverhawk V1, Heron TR) can swing their thrust down")
 			return
@@ -429,6 +435,12 @@ function FlightController:engageAutoland()
 	end
 	if not self.fm:enginesRunning() then
 		self:say("Autoland needs the engines running")
+		return
+	end
+	if self.cfg.helicopter then
+		-- no runway needed: stop, then come straight down where it is
+		self.autopilot = Autopilot.newHeliLand(self.cfg)
+		self:say(string.format("Autoland on: slowing down and landing right here. Move the stick or press %s to take over", Controls.firstKey("autoland") or "the autoland key"))
 		return
 	end
 	if self.fm.nozzle > 0.05 then
@@ -525,9 +537,11 @@ function FlightController:stepAutopilot(cf: CFrame, vWorld: Vector3, raw: any, d
 	local p = cf.Position * MPS
 	local st = { x = p.X, y = p.Y, z = p.Z, vx = vWorld.X, vy = vWorld.Y, vz = vWorld.Z, heading = Units.headingFromXZ(look.X, look.Z) }
 	Autopilot.step(ap, self.ctl, st, self.env, self.fm, dt)
-	-- the autopilot flies a VTOL as a plane: thrust forward
-	self.ctl.nozzle = 0
-	raw.nozzle = 0
+	-- the autopilot flies a VTOL as a plane: thrust forward (a helicopter's stays down)
+	if not self.cfg.helicopter then
+		self.ctl.nozzle = 0
+		raw.nozzle = 0
+	end
 	-- keep the pilot's levers in step so nothing jumps when the autopilot lets go
 	raw.throttle = self.ctl.throttle
 	raw.flaps = self.ctl.flaps
@@ -1105,8 +1119,14 @@ function FlightController:updateTelemetry(cf: CFrame, v: Vector3, r: any, raw: a
 	t.flapLabel = self.cfg.aero.flaps.labels[math.clamp(math.floor(fm.flapPos + 0.5), 1, #self.cfg.aero.flaps.labels)]
 	t.flapCmd = self.cfg.aero.flaps.labels[self.ctl.flaps]
 	local vt = self.cfg.vtol
-	t.vtol = vt ~= nil
-	if vt then
+	t.vtol = vt ~= nil and not self.cfg.helicopter
+	t.helicopter = self.cfg.helicopter ~= nil
+	if t.helicopter then
+		t.rotorRpm = r.rotorRpm or 0
+		t.autorotating = r.autorotating == true
+		t.tailRotorLost = r.tailRotorLost == true
+	end
+	if t.vtol then
 		t.nozzleDeg = fm.nozzle * (vt.maxDeg or 90)
 		t.nozzleCmdDeg = (self.input.raw.nozzle or 0) * (vt.maxDeg or 90)
 		t.nozzleName = if vt.crossShaft then "ROTORS" else "NOZZLES"
@@ -1189,10 +1209,13 @@ function FlightController:updateVisuals(dt: number)
 		m.Transform = rot * CFrame.new(0, comp, 0) * steer
 	end
 	-- Fans
-	for i, f in self.fans do
-		local e = fm.engines[i]
+	for _, f in self.fans do
+		local e = fm.engines[f.index]
 		if e and f.motor.Parent and f.motor:IsDescendantOf(self.model) then
-			f.angle = (f.angle + e.n1 / 100 * 9 * dt) % (math.pi * 2)
+			-- a helicopter's rotors turn with the rotor speed (they windmill with the
+			-- engines off, in an autorotation), everything else with its engine's N1
+			local rate = if cfg.helicopter then (fm.rotor or 0) * 0.85 else e.n1 / 100
+			f.angle = (f.angle + rate * 9 * f.scale * dt) % (math.pi * 2)
 			f.motor.Transform = CFrame.Angles(f.angle, 0, 0)
 		end
 	end

@@ -34,6 +34,8 @@ export type AssistState = {
 	rollSettling: boolean, -- roll stick just released, still waiting for the roll to stop
 	prevBank: number?,
 	hoverThrottle: number?, -- VTOL hover hold: slow thrust trim on top of the sums
+	heliPitchI: number?, -- helicopter attitude hold: slow integrals of the pitch / bank error
+	heliRollI: number?,
 }
 
 function Assist.new(mode: string?): AssistState
@@ -217,6 +219,130 @@ function Assist.hover(st: AssistState, raw: any, out: any, env: any, model: any,
 	return out
 end
 
+-- Helicopter help (cfg.helicopter, every mode except Simulation), at any speed:
+--   * the throttle is the collective, as in the VTOL hover: the middle holds the
+--     height, above climbs, below comes down (gently near the ground)
+--   * the stick tilts the helicopter (up to helicopter.maxTiltDeg nose down / bank
+--     maxBankDeg); the tilted rotor pulls it that way. Released, it levels itself, and
+--     when slow it holds the spot against any drift
+--   * Q/E turns on the spot; at speed a bank turns it like a plane (the tail follows)
+function Assist.heli(st: AssistState, raw: any, out: any, env: any, model: any, dt: number, pitch: number, bank: number): any
+	local hc = model.cfg.helicopter
+	local vt = model.cfg.vtol
+	local r = model.result
+	local airborne = not r.onGround
+	local fwd = -env.vgz * math.cos(pitch) - env.vgy * math.sin(pitch)
+	local right = env.vgx * math.cos(bank) + env.vgy * math.sin(bank)
+	local gs = math.sqrt(fwd * fwd + right * right)
+	local tiltMax, bankMax = rad(hc.maxTiltDeg or 22), rad(hc.maxBankDeg or 30)
+	local hoverPitch = rad(vt.hoverPitchDeg or 0)
+	-- stick: attitude. Forward stick (raw.pitch < 0) noses down up to tiltMax; back
+	-- stick noses up less (a flare to slow down).
+	-- (gentler when fast, so a hard pull doesn't balloon it hundreds of feet up)
+	local gsFlare = math.sqrt(env.vgx * env.vgx + env.vgz * env.vgz)
+	local pitchCmd = if raw.pitch < 0 then raw.pitch * tiltMax else raw.pitch * tiltMax * 0.7 * math.min(1, 40 / math.max(gsFlare, 1))
+	local bankCmd = raw.roll * bankMax
+	-- slow with the stick released on an axis: lean against the drift to hold the spot
+	local slow = clamp((45 - gs) / 20, 0, 1)
+	local holdP = slow * (1 - clamp(abs(raw.pitch) * 5, 0, 1))
+	local holdR = slow * (1 - clamp(abs(raw.roll) * 5, 0, 1))
+	local lean = rad(15)
+	local pitchT = hoverPitch + pitchCmd + clamp(fwd * holdP * rad(3), -lean, lean)
+	local bankT = bankCmd - clamp(right * holdR * rad(3), -lean, lean)
+	-- keep some lift in hand: tilted and banked together the rotor must push harder to
+	-- hold the height, so a steep bank eases the nose-down tilt (it slows in the turn)
+	local maxT = 0
+	for _, e in model.cfg.engines do
+		maxT += if e.vectored then e.maxThrust else 0
+	end
+	local avail = maxT / (model:currentMass() * 9.80665) * 0.75
+	local minCos = 1 / math.max(avail, 1.05)
+	local bankLim = math.acos(clamp(minCos / 0.97, 0, 1))
+	bankT = clamp(bankT, -bankLim, bankLim)
+	if pitchT < 0 then
+		local pitchLim = math.acos(clamp(minCos / math.cos(bankT), 0, 1))
+		pitchT = math.max(pitchT, -pitchLim)
+	end
+	if airborne then
+		-- (a slow integral takes out the nose-up push of the tail at speed)
+		-- (the error it adds up is capped, so a big change of attitude doesn't wind it up
+		-- and it unwinds steadily when the stick moves the other way)
+		local ep, eb = pitchT - pitch, bankT - bank
+		st.heliPitchI = clamp((st.heliPitchI or 0) + clamp(ep, -rad(3), rad(3)) * dt, -0.4, 0.4)
+		st.heliRollI = clamp((st.heliRollI or 0) + clamp(eb, -rad(3), rad(3)) * dt, -0.25, 0.25)
+		out.pitch = clamp((pitchT - pitch) * 3.0 + st.heliPitchI * 1.5 - env.wx * 2.0, -1, 1)
+		out.roll = clamp((bankT - bank) * 3.0 + st.heliRollI * 1.5 + env.wz * 1.6, -1, 1)
+		-- yaw: Q/E sets a turn rate (40 deg/s in the hover, less at speed); at speed
+		-- the bank adds a coordinated turn
+		local tas = math.max(r.tas or 0, 1)
+		local coord = clamp((tas - 12) / 10, 0, 1)
+		local turn = coord * 9.80665 * math.tan(clamp(bank, -1.2, 1.2)) / tas
+		local yawT = raw.yaw * rad(40 - 25 * coord) + turn
+		out.yaw = clamp((yawT - (-env.wy)) * 3.0, -1, 1)
+	else
+		-- on the ground the stick and pedals do nothing much (skids on the ground)
+		-- (but the cyclic keeps it level if it slides along: no tipping onto the nose)
+		st.heliPitchI, st.heliRollI = 0, 0
+		out.pitch = clamp((0 - pitch) * 2.0 - env.wx * 1.2, -1, 1)
+		out.roll = clamp((0 - bank) * 2.0 + env.wz * 1.2, -1, 1)
+		out.yaw = raw.yaw * 0.4
+	end
+	-- collective: climb / hold / descend, exactly as the VTOL hover
+	local lever = raw.throttle - 0.5
+	local db = Assist.HOVER_DEADBAND
+	local climb = vt.hoverClimb or 6
+	local vsT = 0
+	if lever > db then
+		vsT = (lever - db) / (0.5 - db) * climb
+	elseif lever < -db then
+		vsT = (lever + db) / (0.5 - db) * climb * 1.2
+	end
+	vsT = math.max(vsT, -math.max(0.8, env.agl * 0.25))
+	local vs = env.vgx * env.ux + env.vgy * env.uy + env.vgz * env.uz
+	if not airborne and vsT <= 0 then
+		st.hoverThrottle = 0
+		out.throttle = math.min(raw.throttle, 0.05)
+		-- wheels: hold the brakes while it sits there
+		out.brake = math.max(raw.brake or 0, 1)
+		return out
+	end
+	if r.autorotating then
+		-- engine out: collective down so the rotor keeps its speed, then pull it all
+		-- the way up just above the ground (the flare) to cushion the touchdown
+		local sink = math.max(0, -vs)
+		st.hoverThrottle = 0
+		local throttle = 0
+		local h = env.agl - 1
+		if h < 2 + sink * 1.6 then
+			-- slow to about 1.5 m/s by the ground: the flare gives up to 2 g extra
+			local a = (sink * sink - 2.25) / (2 * math.max(h, 0.4))
+			throttle = 0.5 + 0.5 * clamp(a / (2 * 9.80665) + 0.15, 0, 1)
+			-- and level the helicopter for the touchdown, whatever the stick says
+			if airborne then
+				out.pitch = clamp((rad(4) - pitch) * 3.0 - env.wx * 1.6, -1, 1)
+				out.roll = clamp(-bank * 3.0 + env.wz * 1.6, -1, 1)
+			end
+		end
+		out.throttle = throttle
+		return out
+	end
+	local err = vsT - vs
+	local trim = clamp((st.hoverThrottle or 0) + (if abs(err) < 2 then err * 0.2 * dt else 0), -0.25, 0.25)
+	st.hoverThrottle = trim
+	local aT = clamp(err * 0.8, -3, 3)
+	local lift = hoverLift(model, env.ux, env.uy, env.uz)
+	local need = model:currentMass() * (9.80665 + aT) / lift
+	local have = 0
+	for i, e in model.engines do
+		if model.cfg.engines[i].vectored then
+			have += math.max(0, e.thrust)
+		end
+	end
+	have *= math.max(0.15, env.uy) / lift
+	out.throttle = throttleFor(need + trim + (need - have) * 0.6)
+	return out
+end
+
 -- raw: pilot controls (FlightModel.Controls shape). out: controls table written in place.
 function Assist.apply(st: AssistState, raw: any, out: any, env: any, model: any, dt: number)
 	-- copy everything through first
@@ -242,6 +368,9 @@ function Assist.apply(st: AssistState, raw: any, out: any, env: any, model: any,
 	local pitch, bank = Assist.attitude(env.ux, env.uy, env.uz)
 	local tas = math.max(r.tas, 1)
 
+	if model.cfg.helicopter then
+		return Assist.heli(st, raw, out, env, model, dt, pitch, bank)
+	end
 	if Assist.hovering(model) then
 		return Assist.hover(st, raw, out, env, model, dt, pitch, bank)
 	end

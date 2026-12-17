@@ -32,6 +32,7 @@ local WeatherController = require(Client.WeatherController)
 local EmergencyController = require(Client.EmergencyController)
 local CrowdController = require(Client.CrowdController)
 local RegionSky = require(Client.RegionSky)
+local SpaceDome = require(Client.SpaceDome)
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
@@ -50,6 +51,8 @@ local menu: any
 local regionSky = RegionSky.new(function(text: string)
 	hud:notify(text, 6)
 end)
+-- The sky darkens toward a near-space look as you climb (stars above ~50,000 ft)
+SpaceDome.start()
 -- Failures and weather events (the HUD's Events button, J)
 local hazards = HazardController.new({
 	notify = function(text: string)

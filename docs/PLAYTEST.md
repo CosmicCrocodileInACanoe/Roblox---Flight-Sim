@@ -480,6 +480,16 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
 41. **Helicopters: autoland.** Fly the Mule U7 at speed, press 3: it slows down, stops, comes
     straight down and sets the parking brake. Move the stick during it: you get control back.
 
+42. **Sky darkens with altitude.** In daylight (menu time of day: noon), take a fast jet
+    (Sonicjet 55 or Nightstreak R3) and climb steadily, looking up and ahead from outside.
+    Below about 8,000 ft the sky looks as before. At about 36,000 ft it should be a clearly
+    deeper blue, darkest overhead, with a lighter blue band at the horizon. By 60,000 to
+    65,000 ft it should be nearly black overhead with stars, the sun still bright with a glow
+    around it, and the ground below sharper (less haze). Check: no visible seams or flicker
+    between the dark panels while turning the camera fast; nothing dark covers the ground; at
+    night nothing changes (the normal night sky and its stars); coming back down, the sky
+    lightens again. Also check the frame rate doesn't drop up high.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

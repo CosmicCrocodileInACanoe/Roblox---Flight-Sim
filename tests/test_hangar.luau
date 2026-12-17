@@ -122,8 +122,61 @@ return { name = "Hangar: build your own plane", run = function(T)
 		if d.engine == "rocket" then
 			only.landing = nil
 		end
+		if d.gear == "floats" then
+			only.water = true -- floats: off the sea and back onto it too
+		end
 		Fleet.checks(T, cfg, only)
 	end
+
+	-- Every part in the catalogue, swapped into the trainer one at a time: a sane,
+	-- balanced plane that builds and sits level on its wheels.
+	T.test("every part in the catalogue makes a plane that builds and stands level", function()
+		local base = Hangar.PRESETS[1].design
+		local tried = 0
+		local function try(label, change)
+			local d = table.clone(base)
+			d.paint = {}
+			change(d)
+			d = Hangar.autoBalance(d)
+			local ok, cfg = pcall(Hangar.toConfig, d, "custom_1_1")
+			T.check(ok, label .. ": " .. tostring(cfg))
+			T.check(finite(cfg.mass) and cfg.mass > 100, label .. " mass")
+			local st = Hangar.stats(d)
+			-- (a delta on the trainer's short body can't quite reach the target, but flies)
+			T.between(st.margin, 0.1, 0.65, label .. " balance margin")
+			local Builder = BuilderTests.builder()
+			if Builder then
+				local okB, err = pcall(Builder.build, cfg, Mock.CFrame.new(0, 100, 0))
+				T.check(okB, label .. " builds: " .. tostring(err))
+			end
+			local s = Sim.new(cfg, { enginesRunning = false, flaps = 1 })
+			s:settleOnGround()
+			s.ctl.parkingBrake = true
+			for _ = 1, 300 do
+				s:frame()
+			end
+			T.check(s:isFinite(), label .. " simulation finite")
+			T.between(s:attitude(), -3, 3, label .. " parked pitch")
+			tried += 1
+		end
+		for _, n in Hangar.NOSES do try("nose " .. n.id, function(d) d.nose = n.id end) end
+		for _, b in Hangar.BODIES do try("body " .. b.id, function(d) d.body = b.id end) end
+		for _, w in Hangar.WINGS do try("wing " .. w.id, function(d) d.wing = w.id end) end
+		for _, t in Hangar.TAILS do try("tail " .. t.id, function(d) d.tail = t.id end) end
+		for _, g in Hangar.GEARS do try("gear " .. g.id, function(d) d.gear = g.id end) end
+		for _, e in Hangar.ENGINES do
+			for _, n in e.counts do
+				try("engine " .. e.id .. " x" .. n, function(d)
+					d.engine, d.engineCount, d.engineSize = e.id, n, 1
+					-- (big jet pods want a bigger plane than the trainer to hang on)
+					if n >= 4 or e.id == "turbofan" or e.id == "turbojet" then
+						d.body, d.sections, d.wingSize = "medium", 4, 8
+					end
+				end)
+			end
+		end
+		T.check(tried > 30, "tried " .. tried)
+	end)
 
 	-- Every starting design builds a sound model, with each part in its own colour.
 	local Builder = BuilderTests.builder()

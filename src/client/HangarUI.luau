@@ -461,9 +461,9 @@ function HangarUI:buildPartsList()
 	end
 
 	sectionTitle(list, nextOrder(), "NOSE AND COCKPIT")
-	choices("nose", Hangar.NOSES, nil, 2)
+	choices("nose", Hangar.NOSES, nil, 3)
 	sectionTitle(list, nextOrder(), "BODY")
-	choices("body", Hangar.BODIES, nil, 4)
+	choices("body", Hangar.BODIES, nil, 3)
 	stepper("Length", function(k: number)
 		d().sections = math.clamp(d().sections + k, Hangar.MIN_SECTIONS, Hangar.MAX_SECTIONS)
 	end, function(): string
@@ -497,14 +497,14 @@ function HangarUI:buildPartsList()
 	choices("engineSize", { 1, 2, 3 }, function(i: any): string
 		return ({ "Small", "Medium", "Large" })[i]
 	end, 3)
-	self.countRow = choices("engineCount", { 1, 2, 4 }, function(i: any): string
-		return if i == 1 then "One" elseif i == 2 then "Two" else "Four"
-	end, 3)
+	self.countRow = choices("engineCount", { 1, 2, 4, 6 }, function(i: any): string
+		return if i == 1 then "One" elseif i == 2 then "Two" elseif i == 4 then "Four" else "Six"
+	end, 4)
 	self.mountRow = choices("engineMount", { "wing", "rear" }, function(m: any): string
 		return if m == "wing" then "On the wings" else "On the tail"
 	end, 2)
 	sectionTitle(list, nextOrder(), "LANDING GEAR")
-	choices("gear", Hangar.GEARS, nil, 2)
+	choices("gear", Hangar.GEARS, nil, 3)
 	make("Frame", { Parent = list, LayoutOrder = nextOrder(), Size = UDim2.new(1, -8, 0, 8), BackgroundTransparency = 1 })
 end
 
@@ -646,6 +646,8 @@ function HangarUI:refreshPanels()
 			allowed = table.find(eng.counts, o.value) ~= nil
 		elseif o.field == "engineMount" then
 			allowed = eng.mounts ~= nil and d.engineCount == 2 or o.value == "wing"
+		elseif o.field == "wingMount" then
+			allowed = d.wing ~= "biplane" or o.value == "low" -- (a biplane's lower wing is always low)
 		end
 		o.button.BackgroundColor3 = if on then BTN_ON elseif allowed then BTN else Color3.fromRGB(26, 30, 38)
 		o.button.TextColor3 = if allowed then WHITE else Color3.fromRGB(90, 96, 106)

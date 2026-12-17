@@ -39,11 +39,14 @@ Hangar.NOSES = {
 	{ id = "airliner", label = "Flight deck", desc = "Airliner nose with a wraparound windscreen." },
 	{ id = "canopy", label = "Bubble canopy", desc = "Short nose, clear canopy: you sit on top with a great view." },
 	{ id = "fighter", label = "Jet nose", desc = "Long pointed jet nose with a radome, pitot and canopy." },
+	{ id = "tandem", label = "Two-seat canopy", desc = "Long bubble canopy with two pilots, one behind the other." },
 }
 
 Hangar.BODIES = {
+	{ id = "tiny", label = "Tiny", radius = 0.48, desc = "Racers and gliders: as small as a body gets." },
 	{ id = "slim", label = "Slim", radius = 0.6, desc = "Light planes, racers and jets." },
 	{ id = "medium", label = "Medium", radius = 1.0, desc = "Business jets and commuters." },
+	{ id = "large", label = "Large", radius = 1.4, desc = "Regional jets and big turboprops." },
 	{ id = "wide", label = "Wide", radius = 1.9, desc = "Airliners: six seats across." },
 	{ id = "jumbo", label = "Jumbo", radius = 2.9, desc = "Giant twin-aisle body." },
 }
@@ -55,6 +58,8 @@ Hangar.WINGS = {
 	{ id = "tapered", label = "Tapered", desc = "A bit faster and smoother. Good all-rounder.", aspect = 8.5, taper = 0.45, sweepDeg = 6, tc = 0.13, clAlpha = 5.0, cl0 = 0.28, stallDeg = 15, stallWidthDeg = 4, cd0 = 0.010, oswald = 0.82, maxMach = 0.7 },
 	{ id = "swept", label = "Swept", desc = "Airliner wing: fast cruise, needs a long runway.", aspect = 8.5, taper = 0.3, sweepDeg = 28, tc = 0.12, clAlpha = 4.6, cl0 = 0.2, stallDeg = 14, stallWidthDeg = 4, cd0 = 0.009, oswald = 0.8, maxMach = 0.86 },
 	{ id = "delta", label = "Delta", desc = "Supersonic triangle. Very fast, lands very fast.", aspect = 2.4, taper = 0.12, sweepDeg = 52, tc = 0.05, clAlpha = 3.0, cl0 = 0.05, stallDeg = 22, stallWidthDeg = 8, cd0 = 0.008, oswald = 0.7, maxMach = 2.2 },
+	{ id = "forward", label = "Forward swept", desc = "Tips swept forward: nimble, gentle stall, looks wild.", aspect = 7, taper = 0.45, sweepDeg = -12, tc = 0.11, clAlpha = 4.8, cl0 = 0.22, stallDeg = 16.5, stallWidthDeg = 5, cd0 = 0.010, oswald = 0.8, maxMach = 0.92 },
+	{ id = "biplane", label = "Biplane", desc = "Two wings stacked: huge lift, slow and draggy. Lots of fun.", aspect = 5.2, taper = 1, sweepDeg = 3, tc = 0.13, clAlpha = 4.3, cl0 = 0.32, stallDeg = 15, stallWidthDeg = 4, cd0 = 0.024, oswald = 0.72, maxMach = 0.45 },
 	{ id = "glider", label = "Glider", desc = "Long and thin: floats for ages, slow to roll.", aspect = 16, taper = 0.5, sweepDeg = 0, tc = 0.14, clAlpha = 5.5, cl0 = 0.4, stallDeg = 14, stallWidthDeg = 4, cd0 = 0.009, oswald = 0.88, maxMach = 0.5 },
 }
 -- Wingspan steps, in fuselage radii (so a size fits whatever body you picked).
@@ -68,7 +73,9 @@ Hangar.MOUNTS = {
 Hangar.TAILS = {
 	{ id = "conventional", label = "Classic", desc = "Tailplane on the body, one fin." },
 	{ id = "ttail", label = "T-tail", desc = "Tailplane on top of the fin." },
+	{ id = "cross", label = "Cross tail", desc = "Tailplane halfway up the fin." },
 	{ id = "twin", label = "Twin fins", desc = "Two fins, leaning out, like a fighter." },
+	{ id = "htail", label = "H-tail", desc = "A fin on each end of the tailplane." },
 }
 Hangar.TAIL_SIZES = { 0.7, 0.85, 1, 1.2, 1.45 }
 
@@ -76,7 +83,7 @@ Hangar.TAIL_SIZES = { 0.7, 0.85, 1, 1.2, 1.45 }
 Hangar.ENGINES = {
 	{
 		id = "prop", label = "Propeller", desc = "Piston engine and propeller. Simple and thrifty.",
-		counts = { 1, 2, 4 }, sound = "piston", lapseSpeed = 270,
+		counts = { 1, 2, 4, 6 }, sound = "piston", lapseSpeed = 270,
 		sizes = {
 			{ thrust = 2400, mass = 110, propRadius = 0.85, blades = 2, fuel = 0.011 },
 			{ thrust = 4500, mass = 190, propRadius = 1.0, blades = 3, fuel = 0.02 },
@@ -85,7 +92,7 @@ Hangar.ENGINES = {
 	},
 	{
 		id = "turboprop", label = "Turboprop", desc = "Turbine-driven propeller: strong pull, short runways.",
-		counts = { 1, 2, 4 }, sound = "turboprop", lapseSpeed = 330,
+		counts = { 1, 2, 4, 6 }, sound = "turboprop", lapseSpeed = 330,
 		sizes = {
 			{ thrust = 10000, mass = 230, propRadius = 1.2, blades = 4, fuel = 0.06, length = 1.8, radius = 0.3 },
 			{ thrust = 22000, mass = 480, propRadius = 1.7, blades = 5, fuel = 0.12, length = 2.4, radius = 0.42 },
@@ -94,11 +101,20 @@ Hangar.ENGINES = {
 	},
 	{
 		id = "turbofan", label = "Jet (turbofan)", desc = "Airliner and business-jet engine. Fast and quiet-ish.",
-		counts = { 2, 4 }, mounts = { "wing", "rear" }, sound = "turbofan", lapseSpeed = 600,
+		counts = { 2, 4, 6 }, mounts = { "wing", "rear" }, sound = "turbofan", lapseSpeed = 600,
 		sizes = {
 			{ thrust = 22000, mass = 480, fuel = 0.22, length = 2.3, radius = 0.5, reverse = 0.35, spool = 1.5, start = 8 },
 			{ thrust = 75000, mass = 2300, fuel = 0.65, length = 3.6, radius = 0.95, reverse = 0.42, spool = 2.0, start = 12 },
 			{ thrust = 190000, mass = 5600, fuel = 1.55, length = 5.4, radius = 1.5, reverse = 0.45, spool = 2.6, start = 15 },
+		},
+	},
+	{
+		id = "turbojet", label = "Jet (turbojet)", desc = "Early jet engine in a slim pod: loud, thirsty and very fast.",
+		counts = { 2, 4, 6 }, mounts = { "wing", "rear" }, sound = "fighter", lapseSpeed = 750,
+		sizes = {
+			{ thrust = 16000, mass = 420, fuel = 0.3, length = 3.0, radius = 0.36, reverse = 0, spool = 2.4, start = 10 },
+			{ thrust = 40000, mass = 1150, fuel = 0.8, length = 4.2, radius = 0.56, reverse = 0, spool = 2.8, start = 12 },
+			{ thrust = 85000, mass = 2400, fuel = 1.7, length = 5.6, radius = 0.8, reverse = 0, spool = 3.2, start = 14 },
 		},
 	},
 	{
@@ -108,6 +124,15 @@ Hangar.ENGINES = {
 			{ thrust = 26000, mass = 700, fuel = 0.38, nozzle = 0.36 },
 			{ thrust = 52000, mass = 1350, fuel = 0.75, nozzle = 0.48 },
 			{ thrust = 92000, mass = 2300, fuel = 1.25, nozzle = 0.6 },
+		},
+	},
+	{
+		id = "electric", label = "Electric", desc = "Battery and electric motor: silent, starts instantly, never burns fuel.",
+		counts = { 1, 2, 4, 6 }, sound = "electric", lapseSpeed = 250,
+		sizes = {
+			{ thrust = 2200, mass = 160, propRadius = 0.85, blades = 3, fuel = 0 },
+			{ thrust = 4200, mass = 280, propRadius = 1.0, blades = 3, fuel = 0 },
+			{ thrust = 7600, mass = 480, propRadius = 1.2, blades = 5, fuel = 0 },
 		},
 	},
 	{
@@ -124,6 +149,7 @@ Hangar.ENGINES = {
 Hangar.GEARS = {
 	{ id = "fixed", label = "Fixed wheels", desc = "Always down, a little draggy. Can't forget them!" },
 	{ id = "retract", label = "Retractable", desc = "Folds away with G for a faster, cleaner plane." },
+	{ id = "floats", label = "Floats", desc = "Seaplane floats with wheels inside: land on the sea or a runway." },
 }
 
 -- Colours offered by the paint shop (RGB). Any RGB is accepted from a saved design.
@@ -156,7 +182,8 @@ local PART_LABELS = {
 	Engine = "Engine", LeftEngine = "Left engine", RightEngine = "Right engine",
 	LeftOuterEngine = "Left outer engine", LeftInnerEngine = "Left inner engine",
 	RightInnerEngine = "Right inner engine", RightOuterEngine = "Right outer engine",
-	Stripe = "Stripe", Logo = "Tail logo",
+	LeftMidEngine = "Left middle engine", RightMidEngine = "Right middle engine",
+	Floats = "Floats", Stripe = "Stripe", Logo = "Tail logo",
 }
 function Hangar.partLabel(slot: string): string
 	return PART_LABELS[slot] or slot
@@ -167,6 +194,8 @@ local function engineNames(n: number): { string }
 		return { "Engine" }
 	elseif n == 2 then
 		return { "LeftEngine", "RightEngine" }
+	elseif n == 6 then
+		return { "LeftOuterEngine", "LeftMidEngine", "LeftInnerEngine", "RightInnerEngine", "RightMidEngine", "RightOuterEngine" }
 	end
 	return { "LeftOuterEngine", "LeftInnerEngine", "RightInnerEngine", "RightOuterEngine" }
 end
@@ -176,6 +205,9 @@ function Hangar.paintSlots(design: any): { string }
 	local out = { "ForwardFuselage", "Fuselage", "AftFuselage", "LeftWing", "RightWing", "VerticalStab", "HorizontalStab" }
 	for _, n in engineNames(design.engineCount) do
 		table.insert(out, n)
+	end
+	if design.gear == "floats" then
+		table.insert(out, "Floats")
 	end
 	table.insert(out, "Stripe")
 	table.insert(out, "Logo")
@@ -188,6 +220,9 @@ function Hangar.slotForComponent(comp: string?): string?
 	if comp == nil or comp:find("Gear") then
 		return nil
 	end
+	if comp == "LeftFloat" or comp == "RightFloat" then
+		return "Floats"
+	end
 	return comp
 end
 
@@ -195,7 +230,7 @@ local DEFAULT_PAINT = {
 	ForwardFuselage = { 250, 250, 250 }, Fuselage = { 250, 250, 250 }, AftFuselage = { 250, 250, 250 },
 	LeftWing = { 250, 250, 250 }, RightWing = { 250, 250, 250 },
 	VerticalStab = { 40, 120, 220 }, HorizontalStab = { 250, 250, 250 },
-	Engine = { 200, 204, 210 }, Stripe = { 40, 120, 220 }, Logo = { 250, 200, 40 },
+	Engine = { 200, 204, 210 }, Floats = { 240, 240, 236 }, Stripe = { 40, 120, 220 }, Logo = { 250, 200, 40 },
 }
 
 local function colourOf(design: any, slot: string): { number }
@@ -272,6 +307,31 @@ Hangar.PRESETS = {
 		design = { name = "Rocket", nose = "fighter", body = "slim", sections = 7, wing = "delta", wingSize = 3, wingPos = 0.6, wingMount = "low", tail = "conventional", tailSize = 4, engine = "rocket", engineSize = 1, engineCount = 1, gear = "retract",
 			paint = { ForwardFuselage = { 40, 42, 48 }, Fuselage = { 250, 250, 250 }, AftFuselage = { 250, 250, 250 }, VerticalStab = { 40, 42, 48 }, Engine = { 40, 42, 48 }, Stripe = { 245, 110, 30 }, Logo = { 245, 110, 30 } } },
 	},
+	{
+		label = "Seaplane",
+		design = { name = "Seaplane", nose = "cabin", body = "slim", sections = 2, wing = "straight", wingSize = 7, wingPos = 0.5, wingMount = "high", tail = "conventional", tailSize = 3, engine = "prop", engineSize = 3, engineCount = 1, gear = "floats",
+			paint = { ForwardFuselage = { 250, 200, 40 }, Fuselage = { 250, 200, 40 }, AftFuselage = { 250, 200, 40 }, LeftWing = { 250, 200, 40 }, RightWing = { 250, 200, 40 }, VerticalStab = { 25, 50, 130 }, HorizontalStab = { 250, 200, 40 }, Engine = { 40, 42, 48 }, Floats = { 250, 250, 250 }, Stripe = { 25, 50, 130 } } },
+	},
+	{
+		label = "Biplane",
+		design = { name = "Biplane", nose = "tandem", body = "slim", sections = 1, wing = "biplane", wingSize = 5, wingPos = 0.5, wingMount = "low", tail = "conventional", tailSize = 3, engine = "prop", engineSize = 2, engineCount = 1, gear = "fixed",
+			paint = { ForwardFuselage = { 220, 30, 40 }, Fuselage = { 220, 30, 40 }, AftFuselage = { 220, 30, 40 }, LeftWing = { 240, 220, 170 }, RightWing = { 240, 220, 170 }, VerticalStab = { 220, 30, 40 }, HorizontalStab = { 240, 220, 170 }, Engine = { 150, 95, 55 }, Stripe = { 240, 220, 170 } } },
+	},
+	{
+		label = "Electric",
+		design = { name = "Volt", nose = "canopy", body = "tiny", sections = 3, wing = "forward", wingSize = 7, wingPos = 0.5, wingMount = "mid", tail = "htail", tailSize = 3, engine = "electric", engineSize = 2, engineCount = 2, gear = "retract",
+			paint = { VerticalStab = { 40, 190, 200 }, HorizontalStab = { 40, 190, 200 }, Engine = { 40, 190, 200 }, Stripe = { 40, 190, 200 }, Logo = { 120, 200, 60 } } },
+	},
+	{
+		label = "Jet age",
+		design = { name = "Comet", nose = "airliner", body = "large", sections = 5, wing = "swept", wingSize = 6, wingPos = 0.48, wingMount = "low", tail = "cross", tailSize = 3, engine = "turbojet", engineSize = 2, engineCount = 4, engineMount = "wing", gear = "retract",
+			paint = { VerticalStab = { 220, 30, 40 }, Stripe = { 220, 30, 40 }, Engine = { 200, 204, 210 } } },
+	},
+	{
+		label = "Six-engine giant",
+		design = { name = "Goliath", nose = "airliner", body = "wide", sections = 7, wing = "swept", wingSize = 9, wingPos = 0.48, wingMount = "low", tail = "conventional", tailSize = 3, engine = "turbofan", engineSize = 2, engineCount = 6, engineMount = "wing", gear = "retract",
+			paint = { VerticalStab = { 120, 60, 200 }, Stripe = { 120, 60, 200 }, Logo = { 250, 200, 40 } } },
+	},
 }
 
 local function isRgb(t: any): boolean
@@ -324,6 +384,9 @@ function Hangar.sanitize(raw: any): any
 		d.wingPos = clamp(floor(raw.wingPos * 100 + 0.5) / 100, 0, 1)
 	end
 	d.wingMount = pickId(Hangar.MOUNTS, raw.wingMount, d.wingMount)
+	if d.wing == "biplane" then
+		d.wingMount = "low" -- (the lower of the two wings; the upper one sits over the body)
+	end
 	d.tail = pickId(Hangar.TAILS, raw.tail, d.tail)
 	d.tailSize = pickInt(raw.tailSize, 1, #Hangar.TAIL_SIZES, d.tailSize)
 	d.engine = pickId(Hangar.ENGINES, raw.engine, d.engine)
@@ -408,12 +471,14 @@ local function layout(design: any): any
 	local L: any = { R = R, design = d, wingDef = wingDef, engDef = engDef, es = es }
 
 	-- Fuselage stations ------------------------------------------------------------
-	local noseLen = if d.nose == "fighter" then 5 * R elseif d.nose == "canopy" then 2.2 * R elseif d.nose == "airliner" then 2.2 * R else 2.6 * R
+	local noseLen = if d.nose == "fighter" then 5 * R elseif d.nose == "canopy" or d.nose == "tandem" then 2.2 * R elseif d.nose == "airliner" then 2.2 * R else 2.6 * R
 	local secLen = 2.4 * R
 	local barrel = d.sections * secLen
-	-- a canopy needs a little barrel under it
+	-- a canopy needs a little barrel under it (a two-seater a longer one)
 	if d.nose == "canopy" or d.nose == "fighter" then
 		barrel = max(barrel, 3.4 * R)
+	elseif d.nose == "tandem" then
+		barrel = max(barrel, 5.2 * R)
 	end
 	local tailLen = 5.5 * R
 	local tailJet = d.engine == "jet" or d.engine == "rocket"
@@ -427,7 +492,9 @@ local function layout(design: any): any
 	-- Wing -------------------------------------------------------------------------
 	local span = R * Hangar.WING_SPAN_R[d.wingSize]
 	local S = span * span / wingDef.aspect
-	local cbar = S / span
+	local biplane = d.wing == "biplane"
+	-- (a biplane's area is shared by two wings, each with half of it)
+	local cbar = if biplane then S / 2 / span else S / span
 	local taper = wingDef.taper
 	local rootX = R * 0.85
 	local halfSpan = span / 2 - rootX
@@ -440,7 +507,7 @@ local function layout(design: any): any
 	local zAc = tailEnd * (0.15 + 0.65 * d.wingPos)
 	local rootLEz = zAc - 0.25 * mac - yMac * tanSweep
 	local mountY = if d.wingMount == "low" then -0.72 * R elseif d.wingMount == "high" then 0.82 * R else 0
-	local dihedral = if d.wing == "delta" then (if d.wingMount == "high" then -3 else 0) elseif d.wingMount == "low" then 5 elseif d.wingMount == "mid" then 3 else 1.5
+	local dihedral = if biplane then 1.5 elseif d.wing == "delta" then (if d.wingMount == "high" then -3 else 0) elseif d.wingMount == "low" then 5 elseif d.wingMount == "mid" then 3 else 1.5
 	L.span, L.S, L.cbar, L.cr, L.ct, L.mac, L.halfSpan, L.rootX, L.rootLEz, L.zAc = span, S, cbar, cr, ct, mac, halfSpan, rootX, rootLEz, zAc
 	L.mountY, L.dihedral, L.tanSweep = mountY, dihedral, tanSweep
 	local function wingAt(x: number): (number, number, number)
@@ -450,16 +517,23 @@ local function layout(design: any): any
 	end
 	L.wingAt = wingAt
 	-- how much lift the flaps add: a delta's trailing edge flaps (elevons) do little
-	L.flapK = if d.wing == "delta" then 0.55 elseif d.wing == "swept" then 0.95 else 1
+	L.flapK = if d.wing == "delta" then 0.55 elseif d.wing == "swept" then 0.95 elseif d.wing == "biplane" then 0.7 else 1
 	local panelX = rootX + yMac
 	local panelY = mountY + yMac * tan(rad(dihedral))
+	if biplane then
+		-- the upper wing: over the body, a chord or so above the lower one, a little ahead
+		local upY = max(1.15 * R, mountY + 1.05 * cr)
+		local x0 = 0.45 * R
+		L.upper = { x0 = x0, y = upY, z = rootLEz - 0.2 * cr, span = halfSpan + rootX - x0 }
+		panelY = (panelY + upY + yMac * tan(rad(dihedral))) / 2
+	end
 
 	-- Tail (sized from the wing and its arm) ------------------------------------------
 	local mult = Hangar.TAIL_SIZES[d.tailSize]
 	local hAR, vAR = 4.2, 1.5
 	local zT = tailEnd - 0.12 * tailLen -- first guess at the tail's quarter chord
 	local Sh, Sv, bh, ch, hv, cv = 0, 0, 0, 0, 0, 0
-	local finCount = if d.tail == "twin" then 2 else 1
+	local finCount = if d.tail == "twin" or d.tail == "htail" then 2 else 1
 	for _ = 1, 4 do
 		local lt = max(zT - zAc, 1.5 * R)
 		Sh = clamp(0.9 * mult * S * cbar / lt, 0.1 * S, 0.5 * S)
@@ -482,8 +556,17 @@ local function layout(design: any): any
 	if d.tail == "ttail" then
 		-- on top of the fin, at its tip
 		hRootLE = { 0.12, vRootLE[2] + hv, vRootLE[3] + hv * tan(rad(vSweep)) + (vTip - hTip) * 0.4 }
+	elseif d.tail == "cross" then
+		-- halfway up the fin
+		hRootLE = { 0.12, vRootLE[2] + 0.45 * hv, vRootLE[3] + 0.45 * hv * tan(rad(vSweep)) + (vRoot - hRoot) * 0.3 }
 	else
 		hRootLE = { 0.3 * R, upsweep * 0.6 + 0.1 * R, tailEnd - hRoot - 0.2 * R }
+	end
+	if d.tail == "htail" then
+		-- a fin on each tip of the tailplane, reaching a little below it
+		local tipLEz = hRootLE[3] + hHalf * tan(rad(hSweep))
+		vRootLE = { 0, hRootLE[2] - 0.25 * hv, tipLEz + 0.5 * (hTip - vRoot) }
+		L.finSpacing = 2 * (hRootLE[1] + hHalf)
 	end
 	-- the tailplane's quarter chord and the fin's quarter chord, for the aero panels
 	local hYmac = hHalf / 3 * (1 + 2 * 0.6) / 1.6
@@ -501,11 +584,14 @@ local function layout(design: any): any
 	local engines = {}
 	local visual = d.engine
 	local nose = false
-	if (d.engine == "prop" or d.engine == "turboprop") and n == 1 then
+	local propEngine = d.engine == "prop" or d.engine == "turboprop" or d.engine == "electric"
+	if propEngine and n == 1 then
 		visual = "piston" -- a propeller on the nose (spinner and blades)
 		nose = true
-	elseif d.engine == "prop" then
+	elseif d.engine == "prop" or d.engine == "electric" then
 		visual = "turboprop" -- wing props: a nacelle on the wing
+	elseif d.engine == "turbojet" then
+		visual = "turbofan" -- a slim pod
 	end
 	L.engineVisual, L.noseEngine = visual, nose
 	local propR = es.propRadius or 0
@@ -523,7 +609,7 @@ local function layout(design: any): any
 				table.insert(engines, { name = names[i], pos = { sx * rn * 1.1, upsweep, tailEnd - 0.1 }, parent = "AftFuselage" })
 			end
 		end
-	elseif d.engine == "turbofan" and d.engineMount == "rear" then
+	elseif visual == "turbofan" and d.engineMount == "rear" then
 		for i, sx in { -1, 1 } do
 			table.insert(engines, { name = names[i], pos = { sx * (R * 0.95 + nacR * 1.35), 0.3 * R, cabinEnd + 0.15 * tailLen }, parent = "AftFuselage" })
 		end
@@ -534,7 +620,19 @@ local function layout(design: any): any
 		local outerX = innerX + (if visual == "turboprop" then 2 * propR + 0.4 else max(nacR * 3, halfSpan * 0.3))
 		innerX = min(innerX, rootX + halfSpan * 0.6)
 		outerX = min(outerX, rootX + halfSpan * 0.85)
-		local xs = if n == 2 then { -innerX, innerX } else { -outerX, -innerX, innerX, outerX }
+		local xs
+		if n == 2 then
+			xs = { -innerX, innerX }
+		elseif n == 4 then
+			xs = { -outerX, -innerX, innerX, outerX }
+		else
+			-- six: three a side, evenly spread from the inner one out toward the tip
+			local step = if visual == "turboprop" then 2 * propR + 0.4 else max(nacR * 3, halfSpan * 0.22)
+			innerX = min(innerX, rootX + halfSpan * 0.45)
+			local midX = min(innerX + step, rootX + halfSpan * 0.67)
+			outerX = min(midX + step, rootX + halfSpan * 0.88)
+			xs = { -outerX, -midX, -innerX, innerX, midX, outerX }
+		end
 		for i, x in xs do
 			local ly, lz, c = wingAt(x)
 			local th = wingDef.tc * c
@@ -572,7 +670,7 @@ local function layout(design: any): any
 		-- radar, guns and avionics fill a jet's long nose
 		addMass("ForwardFuselage", 380 * (R / 0.6) ^ 2, 0, 0, noseLen * 0.55)
 	end
-	local wingMass = S * (6 + 0.35 * S) * (if d.wing == "delta" then 1.4 else 1)
+	local wingMass = S * (6 + 0.35 * S) * (if d.wing == "delta" then 1.4 elseif biplane then 1.15 else 1)
 	local wingZ = rootLEz + yMac * tanSweep + 0.42 * mac
 	addMass("LeftWing", wingMass / 2, -panelX, panelY, wingZ, halfSpan, mac)
 	addMass("RightWing", wingMass / 2, panelX, panelY, wingZ, halfSpan, mac)
@@ -583,7 +681,12 @@ local function layout(design: any): any
 	for _, e in engines do
 		-- (a nose engine sits behind its propeller; a tail jet's bulk is well ahead of its nozzle)
 		local dz = if nose then 0.6 * R elseif tailJet then -(if d.engine == "rocket" then 3 else 5) * es.nozzle else 0
-		addMass(e.name, es.mass, e.pos[1], e.pos[2], e.pos[3] + dz)
+		-- (an electric motor is light: most of its weight is the battery, in the body)
+		local own = if d.engine == "electric" then 0.35 else 1
+		addMass(e.name, es.mass * own, e.pos[1], e.pos[2], e.pos[3] + dz)
+	end
+	if d.engine == "electric" then
+		addMass("Battery", es.mass * 0.65 * n, 0, -0.3 * R, cabinStart + barrel * 0.45, 1.2 * R, barrel * 0.6)
 	end
 	local fuelFlowMax = es.fuel * n
 	local capacity = if d.engine == "rocket" then fuelFlowMax * 120 else clamp(fuelFlowMax * 3600 * 1.2, 40, S * 220)
@@ -632,7 +735,6 @@ local function layout(design: any): any
 			groundY = need
 		end
 	end
-	mainZ = cz0 + (cy0 - groundY) * tan(rad(15))
 	local trackX = max(R * 1.1, span * 0.11)
 	if d.wingMount == "high" then
 		trackX = max(R * 1.25, min(trackX, R * 1.9))
@@ -641,8 +743,32 @@ local function layout(design: any): any
 	local mainTopY = if mainOnWing then (wingAt(trackX)) - 0.1 else -0.75 * R
 	local noseZ = max(noseLen * 0.55, 0.6 * R)
 	local noseTopY = -0.7 * R
+	if d.gear == "floats" then
+		-- Two floats under the body, deep enough that the propellers and wing tips stay
+		-- out of the water; the wheels fold up into them (down, they poke out below).
+		local hw = clamp(0.36 * (m0 / 1600) ^ (1 / 3), 0.25, 1.8)
+		local hh = hw * 1.05
+		local len = clamp(0.72 * tailEnd, 3, 45)
+		local bottom = groundY - 0.6
+		local fx = max(1.9 * R, R + 1.6 * hw)
+		local fy = bottom + hh
+		local z0 = cz0 - 0.47 * len
+		L.floats = { x = fx, y = fy, z0 = z0, z1 = z0 + len, hw = hw, hh = hh, bottom = bottom }
+		groundY = bottom - 1.3 * wheel
+		trackX, mainOnWing, mainTopY = fx, false, fy
+		noseZ, noseTopY = z0 + 0.2 * len, fy
+		addMass("LeftFloat", m0 * 0.05, -fx, fy, z0 + len * 0.5, 2 * hw, len)
+		addMass("RightFloat", m0 * 0.05, fx, fy, z0 + len * 0.5, 2 * hw, len)
+	end
+	mainZ = cz0 + (cy0 - groundY) * tan(rad(15))
 	L.groundY, L.wheel, L.mainZ, L.trackX, L.mainOnWing, L.mainTopY, L.noseZ, L.noseTopY = groundY, wheel, mainZ, trackX, mainOnWing, mainTopY, noseZ, noseTopY
-	addMass("NoseGear", gearMass * 0.2, 0, groundY + wheel, noseZ)
+	if L.floats then
+		-- a nose wheel in each float
+		addMass("LeftNoseGear", gearMass * 0.1, -trackX, groundY + wheel, noseZ)
+		addMass("RightNoseGear", gearMass * 0.1, trackX, groundY + wheel, noseZ)
+	else
+		addMass("NoseGear", gearMass * 0.2, 0, groundY + wheel, noseZ)
+	end
 	addMass("LeftMainGear", gearMass * 0.4, -trackX, groundY + wheel, mainZ)
 	addMass("RightMainGear", gearMass * 0.4, trackX, groundY + wheel, mainZ)
 
@@ -774,9 +900,9 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 			name = e.name, component = e.name,
 			pos = shift(e.pos, L), axis = { 0, 0, -1 },
 			maxThrust = es.thrust, idleN1 = if d.engine == "turbofan" then 21 else 25,
-			spoolUpTau = es.spool or (if d.engine == "prop" then 0.7 elseif d.engine == "turboprop" then 1.2 else 0.9),
-			spoolDownTau = (es.spool or 0.8) * 0.7,
-			startTime = es.start or (if d.engine == "prop" then 3 elseif d.engine == "rocket" then 3 else 6),
+			spoolUpTau = es.spool or (if d.engine == "prop" then 0.7 elseif d.engine == "electric" then 0.35 elseif d.engine == "turboprop" then 1.2 else 0.9),
+			spoolDownTau = (es.spool or (if d.engine == "electric" then 0.4 else 0.8)) * 0.7,
+			startTime = es.start or (if d.engine == "electric" then 1 elseif d.engine == "prop" then 3 elseif d.engine == "rocket" then 3 else 6),
 			reverseFraction = es.reverse or (if d.engine == "turboprop" then 0.35 else 0),
 			lapseSpeed = engDef.lapseSpeed,
 			fuelFlowIdle = es.fuel * 0.12, fuelFlowMax = es.fuel,
@@ -807,6 +933,9 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 		{ area = L.Sv, pos = shift(L.vPos, L), aspect = 1.5, clAlpha = 2.7, chord = L.cv }
 	)
 	local frontCdA = 0.1 * math.pi * R * R + (if L.design.gear == "fixed" then 0.02 * L.S else 0)
+	if L.floats then
+		frontCdA += 2 * 0.25 * math.pi * L.floats.hw * L.floats.hh -- (floats stay down)
+	end
 	for _ = 1, nEng do
 		frontCdA += if L.engineVisual == "turbofan" then 0.06 * math.pi * L.nacR * L.nacR else 0.04
 	end
@@ -858,14 +987,14 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 	local cruise = max(kt(perf.vCruise), kt(perf.vsClean * 1.6))
 	local vmo = max(kt(perf.vMax * 1.08), cruise + 20)
 	local big = mass > 20000
-	local agile = (d.nose == "canopy" or d.nose == "fighter") and mass < 30000
-	local handling: string? = if mass < 6000 and (d.engine == "prop" or d.engine == "turboprop") then "light"
+	local agile = (d.nose == "canopy" or d.nose == "fighter" or d.nose == "tandem") and mass < 30000
+	local handling: string? = if mass < 6000 and (d.engine == "prop" or d.engine == "turboprop" or d.engine == "electric") then "light"
 		elseif agile then "fighter" else nil
 
 	local I = L.inertia
 	local soundProfile = engDef.sound
 	if d.engine == "turbofan" then
-		soundProfile = if nEng == 4 or d.engineSize == 3 then "heavy" elseif d.engineSize == 1 then "bizjet" else "turbofan"
+		soundProfile = if nEng >= 4 or d.engineSize == 3 then "heavy" elseif d.engineSize == 1 then "bizjet" else "turbofan"
 	end
 
 	-- gear ---------------------------------------------------------------------------
@@ -875,7 +1004,7 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 	local mainStrut = max(0.2, mainStrutTop - (gY + wheel))
 	local noseWheel = wheel * 0.8
 	local noseStrut = max(0.2, L.noseTopY - (gY + noseWheel))
-	local retract = d.gear == "retract"
+	local retract = d.gear ~= "fixed" -- (floats: the wheels fold up into the floats)
 	local twoWheels = mass > 25000
 	local function gearUnit(name: string, x: number, z: number, nose: boolean, top: number, strut: number, wr: number): any
 		local o: any = {
@@ -888,16 +1017,29 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 		end
 		return Kit.gear(name, name, P(x, top, z), o)
 	end
-	local gearUnits = {
-		gearUnit("NoseGear", 0, L.noseZ, true, L.noseTopY, noseStrut, noseWheel),
-		gearUnit("LeftMainGear", -L.trackX, L.mainZ, false, mainStrutTop, mainStrut, wheel),
-		gearUnit("RightMainGear", L.trackX, L.mainZ, false, mainStrutTop, mainStrut, wheel),
-	}
+	local gearUnits, noseUnits
+	if L.floats then
+		gearUnits = {
+			gearUnit("LeftNoseGear", -L.trackX, L.noseZ, true, L.noseTopY, noseStrut, noseWheel),
+			gearUnit("LeftMainGear", -L.trackX, L.mainZ, false, mainStrutTop, mainStrut, wheel),
+			gearUnit("RightMainGear", L.trackX, L.mainZ, false, mainStrutTop, mainStrut, wheel),
+			gearUnit("RightNoseGear", L.trackX, L.noseZ, true, L.noseTopY, noseStrut, noseWheel),
+		}
+		noseUnits = { gearUnits[1], gearUnits[4] }
+	else
+		gearUnits = {
+			gearUnit("NoseGear", 0, L.noseZ, true, L.noseTopY, noseStrut, noseWheel),
+			gearUnit("LeftMainGear", -L.trackX, L.mainZ, false, mainStrutTop, mainStrut, wheel),
+			gearUnit("RightMainGear", L.trackX, L.mainZ, false, mainStrutTop, mainStrut, wheel),
+		}
+		noseUnits = { gearUnits[1] }
+	end
 	-- the nose wheel touches at the same height as the mains (parked level)
 	local mainBottom = gearUnits[2].pos[2] - gearUnits[2].strutLength - gearUnits[2].wheelRadius
-	local nu = gearUnits[1]
-	nu.strutLength = max(0.15, nu.pos[2] - nu.wheelRadius - mainBottom)
-	nu.travel = clamp(nu.strutLength * 0.3, 0.08, 0.5)
+	for _, nu in noseUnits do
+		nu.strutLength = max(0.15, nu.pos[2] - nu.wheelRadius - mainBottom)
+		nu.travel = clamp(nu.strutLength * 0.3, 0.08, 0.5)
+	end
 
 	-- damage components ---------------------------------------------------------------
 	local function massOf(name: string): number
@@ -917,11 +1059,22 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 		LeftWing = Kit.comp("Fuselage", massOf("LeftWing"), 6, 21, P(-(L.rootX + L.halfSpan * 0.4), L.mountY, L.zAc)),
 		RightWing = Kit.comp("Fuselage", massOf("RightWing"), 6, 21, P(L.rootX + L.halfSpan * 0.4, L.mountY, L.zAc)),
 		VerticalStab = Kit.comp("AftFuselage", massOf("VerticalStab"), 5, 17, shift(L.vPos, L)),
-		HorizontalStab = Kit.comp(if d.tail == "ttail" then "VerticalStab" else "AftFuselage", massOf("HorizontalStab"), 5, 17, shift(L.hPos, L)),
-		NoseGear = Kit.comp("ForwardFuselage", massOf("NoseGear"), 6, 17, P(0, gY + noseWheel, L.noseZ), { gear = true }),
-		LeftMainGear = Kit.comp(if L.mainOnWing then "LeftWing" else "Fuselage", massOf("LeftMainGear"), 6, 19, P(-L.trackX, gY + wheel, L.mainZ), { gear = true }),
-		RightMainGear = Kit.comp(if L.mainOnWing then "RightWing" else "Fuselage", massOf("RightMainGear"), 6, 19, P(L.trackX, gY + wheel, L.mainZ), { gear = true }),
+		HorizontalStab = Kit.comp(if d.tail == "ttail" or d.tail == "cross" then "VerticalStab" else "AftFuselage", massOf("HorizontalStab"), 5, 17, shift(L.hPos, L)),
 	}
+	local fl = L.floats
+	if fl then
+		local zm = (fl.z0 + fl.z1) / 2
+		components.LeftFloat = Kit.comp("Fuselage", massOf("LeftFloat"), 8, 28, P(-fl.x, fl.y, zm))
+		components.RightFloat = Kit.comp("Fuselage", massOf("RightFloat"), 8, 28, P(fl.x, fl.y, zm))
+		components.LeftNoseGear = Kit.comp("LeftFloat", massOf("LeftNoseGear"), 6, 17, P(-L.trackX, gY + noseWheel, L.noseZ), { gear = true })
+		components.RightNoseGear = Kit.comp("RightFloat", massOf("RightNoseGear"), 6, 17, P(L.trackX, gY + noseWheel, L.noseZ), { gear = true })
+		components.LeftMainGear = Kit.comp("LeftFloat", massOf("LeftMainGear"), 6, 19, P(-L.trackX, gY + wheel, L.mainZ), { gear = true })
+		components.RightMainGear = Kit.comp("RightFloat", massOf("RightMainGear"), 6, 19, P(L.trackX, gY + wheel, L.mainZ), { gear = true })
+	else
+		components.NoseGear = Kit.comp("ForwardFuselage", massOf("NoseGear"), 6, 17, P(0, gY + noseWheel, L.noseZ), { gear = true })
+		components.LeftMainGear = Kit.comp(if L.mainOnWing then "LeftWing" else "Fuselage", massOf("LeftMainGear"), 6, 19, P(-L.trackX, gY + wheel, L.mainZ), { gear = true })
+		components.RightMainGear = Kit.comp(if L.mainOnWing then "RightWing" else "Fuselage", massOf("RightMainGear"), 6, 19, P(L.trackX, gY + wheel, L.mainZ), { gear = true })
+	end
 	for _, e in L.engines do
 		components[e.name] = Kit.comp(e.parent, massOf(e.name), 5, 18, shift(e.pos, L))
 	end
@@ -940,6 +1093,19 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 		local p = P(hp[1], hp[2], hp[3])
 		hullPoints[i] = { p[1], p[2], p[3], hp[4] }
 	end
+	if fl then
+		-- float bottoms (planing surfaces) and bows: they ride on the water
+		local len = fl.z1 - fl.z0
+		for _, sx in { -1, 1 } do
+			local comp = if sx < 0 then "LeftFloat" else "RightFloat"
+			for _, f in { 0.25, 0.75 } do
+				local p = P(sx * fl.x, fl.bottom, fl.z0 + f * len)
+				table.insert(hullPoints, { p[1], p[2], p[3], comp, "float" })
+			end
+			local b = P(sx * fl.x, fl.bottom + 0.6 * fl.hh, fl.z0 + 0.06 * len)
+			table.insert(hullPoints, { b[1], b[2], b[3], comp, "float" })
+		end
+	end
 	for _, e in L.engines do
 		if L.engineVisual == "turbofan" or L.engineVisual == "turboprop" then
 			local p = shift(e.pos, L)
@@ -950,16 +1116,22 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 	-- cockpit eye and seat --------------------------------------------------------------
 	local eye
 	local canopyGeo: any = false
-	if d.nose == "canopy" or d.nose == "fighter" then
+	if d.nose == "canopy" or d.nose == "fighter" or d.nose == "tandem" then
 		local z0 = L.noseLen - (if d.nose == "fighter" then 1.4 * R else 0.2 * R)
-		local len = if d.nose == "fighter" then 3.9 * R else 3.3 * R
+		local len = if d.nose == "fighter" then 3.9 * R elseif d.nose == "tandem" then 5.2 * R else 3.3 * R
 		local cy = 0.76 * R
-		eye = { 0, 1.1 * R + 0.05, z0 + len * 0.42 }
+		local front = if d.nose == "tandem" then 0.3 else 0.42
+		eye = { 0, 1.1 * R + 0.05, z0 + len * front }
 		canopyGeo = {
 			z0 = z0 - L.cz, z1 = z0 + len - L.cz, y = cy - L.cy, halfWidth = 0.74 * R, height = 0.8 * R,
-			frames = { z0 + len * 0.3 - L.cz }, frameColor = { 40, 44, 50 },
-			pilots = { P(0, 1.1 * R + 0.05, z0 + len * 0.42) },
+			frames = { z0 + len * (if d.nose == "tandem" then 0.2 else 0.3) - L.cz }, frameColor = { 40, 44, 50 },
+			pilots = { P(0, 1.1 * R + 0.05, z0 + len * front) },
 		}
+		if d.nose == "tandem" then
+			-- the back seat, under its own frame bow
+			table.insert(canopyGeo.frames, z0 + len * 0.52 - L.cz)
+			table.insert(canopyGeo.pilots, P(0, 1.1 * R + 0.05, z0 + len * 0.7))
+		end
 		-- the pilot's head should sit inside the bubble: no taller than the canopy
 		eye[2] = min(eye[2], cy + 0.8 * R * 0.75)
 	elseif d.nose == "airliner" then
@@ -1025,7 +1197,13 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 		segments = if L.halfSpan > 8 then 4 else nil,
 	}
 	-- struts hold up the high wing of a light plane
-	if d.wingMount == "high" and (d.wing == "straight" or d.wing == "tapered" or d.wing == "glider") and R < 1.2 then
+	if L.upper then
+		local u = L.upper
+		wingGeo.upper = {
+			rootLE = P(u.x0, u.y, u.z), rootChord = L.cr, tipChord = L.ct, span = u.span,
+			sweepDeg = w.sweepDeg, dihedralDeg = 0, thickness = tc * L.cr, strutAt = 0.78,
+		}
+	elseif d.wingMount == "high" and (d.wing == "straight" or d.wing == "tapered" or d.wing == "glider" or d.wing == "forward") and R < 1.2 then
 		wingGeo.strut = { at = 0.55, base = { R * 0.75, -0.75 * R - L.cy, L.rootLEz + L.cr * 0.45 - L.cz }, diameter = 0.07 + 0.02 * R }
 	end
 
@@ -1037,7 +1215,7 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 	elseif v == "turboprop" then
 		engGeo = { kind = "turboprop", length = L.nacLen, radius = L.nacR, propRadius = es.propRadius, blades = es.blades }
 	elseif v == "turbofan" then
-		engGeo = { kind = "turbofan", length = es.length, radius = es.radius, mount = if d.engineMount == "rear" then "fuselage" else "wing", ringSegments = if nEng == 4 then 10 else 12, fanBlades = if nEng == 4 then 10 else 14 }
+		engGeo = { kind = "turbofan", length = es.length, radius = es.radius, mount = if d.engineMount == "rear" then "fuselage" else "wing", ringSegments = if nEng >= 4 then 10 else 12, fanBlades = if d.engine == "turbojet" then 8 elseif nEng >= 4 then 10 else 14 }
 	elseif v == "jet" then
 		engGeo = { kind = "jet", nozzleRadius = es.nozzle, flameLength = es.nozzle * 9 }
 	else
@@ -1046,7 +1224,7 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 
 	local hstabGeo = {
 		rootLE = shift(L.hRootLE, L), rootChord = L.hRoot, tipChord = L.hTip, span = L.hHalf,
-		sweepDeg = L.hSweep, dihedralDeg = if d.tail == "ttail" then 0 elseif d.wingMount == "low" and R >= 1 then 5 else 0,
+		sweepDeg = L.hSweep, dihedralDeg = if d.tail == "ttail" or d.tail == "cross" or d.tail == "htail" then 0 elseif d.wingMount == "low" and R >= 1 then 5 else 0,
 		thickness = clamp(0.1 * L.hRoot, 0.06, 0.4), controlChord = 0.35,
 	}
 	local vstabGeo: any = {
@@ -1057,6 +1235,10 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 		vstabGeo.count = 2
 		vstabGeo.spacing = R * 1.3
 		vstabGeo.cantDeg = 15
+	elseif d.tail == "htail" then
+		vstabGeo.count = 2
+		vstabGeo.spacing = L.finSpacing
+		vstabGeo.cantDeg = 0
 	end
 
 	-- paint: the base livery from the middle body, wings, fin and tailplane; every other
@@ -1103,7 +1285,7 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 		unlocked = true,
 		custom = true,
 		design = d,
-		seats = if R >= 1.5 then floor(L.barrel / 0.8) * (if R >= 2.5 then 9 else 6) elseif R >= 1 then floor(L.barrel / 0.9) * 2 + 2 else (if d.nose == "canopy" or d.nose == "fighter" then 1 else 2 + 2 * max(0, d.sections - 1)),
+		seats = if R >= 1.5 then floor(L.barrel / 0.8) * (if R >= 2.5 then 9 else 6) elseif R >= 1 then floor(L.barrel / 0.9) * 2 + 2 else (if d.nose == "canopy" or d.nose == "fighter" then 1 elseif d.nose == "tandem" then 2 else 2 + 2 * max(0, d.sections - 1)),
 		difficulty = difficulty,
 		minRunwayM = clamp(floor((perf.vLof ^ 2) / (2 * G * max(0.08, perf.twr * 0.6 - 0.03)) * 1.3 / 50 + 1) * 50, 300, 3400),
 		handling = handling,
@@ -1138,6 +1320,7 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 			waveDrag = if w.maxMach > 1 or d.engine == "jet" or d.engine == "rocket" then { mcrit = min(0.95, w.maxMach), peak = 0.014 } else nil,
 		},
 		engines = engines,
+		water = if fl then { restDepth = 0.3, keelDrag = 0.03, sideDrag = 1.2, heaveDamping = 0.8, humpSpeed = 9, safeSink = 2.5, linearDamping = if mass > 15000 then 0.6 else nil } else nil,
 		gear = {
 			fixed = not retract,
 			retractTime = if retract then (if mass > 20000 then 8 else 4) else 1,
@@ -1163,6 +1346,14 @@ function Hangar.toConfig(rawDesign: any, id: string?): any
 			seat = seat,
 			livery = livery,
 			paint = paint,
+			floats = if fl then {
+				x = fl.x, y = fl.y - L.cy, z0 = fl.z0 - L.cz, z1 = fl.z1 - L.cz, halfWidth = fl.hw, halfHeight = fl.hh,
+				struts = {
+					{ z = fl.z0 + (fl.z1 - fl.z0) * 0.3 - L.cz, x = 0.5 * R, y = -0.85 * R - L.cy },
+					{ z = fl.z0 + (fl.z1 - fl.z0) * 0.62 - L.cz, x = 0.5 * R, y = -0.85 * R - L.cy },
+				},
+				color = colourOf(d, "Floats"),
+			} else nil,
 		},
 	}
 	return cfg
@@ -1172,7 +1363,7 @@ end
 function Hangar.describe(d: any): string
 	local eng = byId(Hangar.ENGINES, d.engine)
 	local wing = byId(Hangar.WINGS, d.wing)
-	local count = if d.engineCount == 1 then "one" elseif d.engineCount == 2 then "two" else "four"
+	local count = ({ "one", "two", "three", "four", "five", "six" })[d.engineCount] or tostring(d.engineCount)
 	return string.format("Your own design: %s wing, %s %s engine%s. Built in the hangar.", string.lower(wing.label), count, string.lower(eng.label), if d.engineCount == 1 then "" else "s")
 end
 

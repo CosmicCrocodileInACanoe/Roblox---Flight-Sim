@@ -494,12 +494,17 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
 4. Paint tab: click the left wing on the plane: it gets a yellow outline and "Left wing" is
    picked. Click red: only the left wing turns red (control surfaces a shade darker). Try an
    engine, the fin, the stripe and the tail logo. "Paint the whole plane" works.
-5. Start from → each of the seven designs loads and looks right.
+5. Start from → each of the twelve designs loads and looks right: the Seaplane has two
+   floats, the Biplane two stacked wings and a two-seat canopy, the Electric an H-tail and
+   forward-swept wings, the Six-engine giant three engines under each wing. With the Biplane,
+   only "Low wing" can be picked.
 6. Type a name, press **SAVE**: "Saved ...". Press BACK: the menu shows your plane first in
    the aircraft list, with its card (name, "Built in the hangar").
 7. **FLY IT!** with the Trainer: the menu opens with it picked. FLY: it spawns on the runway in
    your colours, takes off around the take-off speed the hangar showed, flies and lands.
-   Repeat with the Airliner and the Jet fighter.
+   Repeat with the Airliner and the Jet fighter. Fly the Seaplane onto the sea, take off from
+   the water again, then land it on a runway with the wheels down (G). The Electric is
+   near silent and its fuel never goes down.
 8. Open the HANGAR while flying: the flight ends, you respawn at the terminal and the
    hangar opens with your saved design.
 9. Two players: player B sees player A's custom plane in A's colours; crash it: it breaks

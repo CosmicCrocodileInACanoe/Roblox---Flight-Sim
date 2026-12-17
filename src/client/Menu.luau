@@ -413,7 +413,7 @@ function Menu.new(callbacks: any)
 	-- Tip under the rows (what the chosen start means).
 	self.tip = make("TextLabel", {
 		Parent = frame, Text = "", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 24, 1, -20),
-		Size = UDim2.fromOffset(W - 24 - 24 - 400, 46), BackgroundTransparency = 1, Font = Enum.Font.GothamMedium,
+		Size = UDim2.fromOffset(W - 24 - 24 - 570, 46), BackgroundTransparency = 1, Font = Enum.Font.GothamMedium,
 		TextColor3 = KEY, TextSize = 16, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
 		TextScaled = true, -- shrinks to fit when a world region adds its description
 	})
@@ -440,9 +440,45 @@ function Menu.new(callbacks: any)
 		self:hide()
 	end)
 	self.resumeButton = resume
+	-- The hangar: build and paint your own plane
+	local hangar = make("TextButton", {
+		Parent = frame, Text = "HANGAR", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -412, 1, -18),
+		Size = UDim2.fromOffset(150, 54), BackgroundColor3 = Color3.fromRGB(200, 120, 30), Font = Enum.Font.GothamBlack,
+		TextColor3 = WHITE, TextSize = 20,
+	})
+	round(hangar, 10)
+	hangar.Activated:Connect(function()
+		if self.callbacks.onHangar then
+			self.callbacks.onHangar()
+		end
+	end)
+	self.hangarButton = hangar
 
 	self:refresh()
 	return self
+end
+
+-- Your plane from the hangar: first in the aircraft list (replacing an older version
+-- of it), and picked when `select` is true.
+function Menu:setCustomAircraft(id: string, select: boolean?)
+	local ids = self.aircraftIds
+	local old = self.customId
+	if old then
+		local i = table.find(ids, old)
+		if i then
+			table.remove(ids, i)
+		end
+	end
+	table.insert(ids, 1, id)
+	self.customId = id
+	if select or self.selection.aircraftId == old then
+		self.selection.aircraftId = id
+		self.selection.spawnIndex = 1
+		if self.selection.mode == Stunts.MODE then
+			self.selection.mode = "free"
+		end
+	end
+	self:refresh()
 end
 
 -- The aircraft that will fly: the picked one, or the stunt plane in Stunts mode.

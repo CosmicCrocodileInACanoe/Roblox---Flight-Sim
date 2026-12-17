@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 1,490 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 1,586 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `1490 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `1586 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -88,7 +88,7 @@ Expected: `1490 passed, 0 failed`. These tests do not start Roblox. (`run.sh` em
 | N | Show / hide the minimap |
 | J | Failures and weather events menu (also the red **Events** button, top right) |
 | F3 | Debug panel |
-| M | Menu (aircraft, airport, mode, route, start point, weather, time, failures) |
+| M | Menu (aircraft, airport, mode, route, start point, weather, time, failures; HANGAR to build your own plane) |
 | R | Reset / respawn |
 
 A typical first flight: spawn at an HBR runway threshold, press I and wait for the engines,
@@ -271,6 +271,46 @@ turns in if it has to, follows a 3 degree glide path at the approach speed with 
 flaps out, flares, touches down, brakes and reverses to a stop and sets the parking brake.
 It goes around and tries again if it isn't lined up close in. Move the stick (or press 3
 again) to take over at any time. The HUD shows what it is doing.
+
+## Hangar: build and paint your own plane
+
+Press **HANGAR** in the menu (it ends a flight first if you are flying). You are in a big
+shed with your plane on the floor. Right-drag (or the arrow buttons) turns the view, the
+wheel zooms.
+
+**Parts tab.** Snap on a nose (glass cabin, airliner flight deck, bubble canopy or jet
+nose), a body (slim, medium, wide or jumbo, 1 to 12 sections long), a wing (straight,
+tapered, swept, delta or glider; 10 sizes; slide it along the body; low, middle or high),
+a tail (classic, T-tail or twin fins, 5 sizes), engines (propeller, turboprop, turbofan,
+afterburning jet or rocket; small, medium or large; one, two or four of them, turbofan
+twins on the wings or the tail) and fixed or retractable wheels.
+
+**Paint tab.** Pick a part in the list, or click it on the plane, then a colour. Every
+part has its own colour: nose section, middle body, tail cone, each wing, fin, tailplane,
+each engine, plus the stripe and the tail logo.
+
+**The numbers are real.** Weight and its centre add up from every part, lift comes from the
+wing's size and shape, the tail is sized from the wing and its arm, thrust from the engines.
+The right panel shows weight, push / weight, take-off, landing, cruise and top speeds and
+the runway you need. The yellow ball is the centre of mass and the blue one the centre of
+lift: keep the blue one a little behind the yellow one. **Auto-balance** (on by default)
+slides the wing there for you whenever you change a part; move the wing by hand and it
+turns off, so you can build a tail-heavy plane that flips if you want to. "Start from" loads
+one of seven starting designs (trainer, stunt plane, twin prop, jet fighter, business jet,
+airliner, rocket plane).
+
+**SAVE** keeps the design (it comes back next time you play, with DataStore access on) and
+puts it first in the menu's aircraft list. **FLY IT!** saves and opens the menu with your
+plane picked: choose an airport and press FLY. Other players see your plane in your colours.
+
+How it works: `src/shared/Hangar.luau` turns a design (a few choices and colours) into a
+full aircraft config like the hand-made ones, so the builder draws it and the flight model
+flies it with no special cases. The server (`HangarService`) checks every design that
+arrives, registers it under `custom_<userId>_<n>` and passes the short design text to every
+client as a player attribute; each client builds the same config from it
+(`HangarSync`). The seven starting designs pass the fleet's take-off, landing, cruise and
+stall checks (the rocket plane skips the automatic landing: its throttle is too touchy for
+the test pilot), and random designs are checked to stay finite and build.
 
 ## Helicopters
 
@@ -557,7 +597,7 @@ The ten helicopters are listed under "Helicopters" above.
 Adding one is a data file in `src/shared/Aircraft/` plus a line in `AircraftRegistry`. A new
 helicopter is a short spec passed to `HeliKit.make` (see `src/shared/Aircraft/HeliKit.luau`). The
 builder reads everything from the config's `geometry` block (see the header of
-`src/server/AircraftBuilder.luau`), and `cfg.assist` can set per-aircraft Easy-mode limits.
+`src/shared/AircraftBuilder.luau`), and `cfg.assist` can set per-aircraft Easy-mode limits.
 
 ## Known limits of this milestone
 

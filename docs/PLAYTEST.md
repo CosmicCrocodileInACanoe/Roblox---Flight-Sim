@@ -480,6 +480,33 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
 41. **Helicopters: autoland.** Fly the Mule U7 at speed, press 3: it slows down, stops, comes
     straight down and sets the parking brake. Move the stick during it: you get control back.
 
+## Hangar (build and paint your own plane)
+
+1. Menu → **HANGAR**. The shed appears, lit, with a white trainer on the floor; the menu is
+   gone, the character doesn't wander off. Right-drag turns the view, the wheel zooms, the
+   camera never leaves the shed.
+2. Parts tab: click each nose, body, wing, tail, engine and gear option. The plane on the
+   floor rebuilds within a moment each time and nothing floats loose. Body length + / −,
+   wing size and tail size change it visibly. Engine counts that don't apply are greyed.
+3. The yellow (centre of mass) and blue (centre of lift) balls sit on the plane. With
+   Auto-balance on, the blue one stays a little behind the yellow one. Press Position + / −:
+   Auto-balance turns off, the balance bar moves and the text warns when tail-heavy.
+4. Paint tab: click the left wing on the plane: it gets a yellow outline and "Left wing" is
+   picked. Click red: only the left wing turns red (control surfaces a shade darker). Try an
+   engine, the fin, the stripe and the tail logo. "Paint the whole plane" works.
+5. Start from → each of the seven designs loads and looks right.
+6. Type a name, press **SAVE**: "Saved ...". Press BACK: the menu shows your plane first in
+   the aircraft list, with its card (name, "Built in the hangar").
+7. **FLY IT!** with the Trainer: the menu opens with it picked. FLY: it spawns on the runway in
+   your colours, takes off around the take-off speed the hangar showed, flies and lands.
+   Repeat with the Airliner and the Jet fighter.
+8. Open the HANGAR while flying: the flight ends, you respawn at the terminal and the
+   hangar opens with your saved design.
+9. Two players: player B sees player A's custom plane in A's colours; crash it: it breaks
+   apart like any other aircraft.
+10. Rejoin (published place with API access): your design comes back in the hangar and the
+    menu.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

@@ -32,6 +32,8 @@ local WeatherController = require(Client.WeatherController)
 local EmergencyController = require(Client.EmergencyController)
 local CrowdController = require(Client.CrowdController)
 local RegionSky = require(Client.RegionSky)
+local HangarUI = require(Client.HangarUI)
+local HangarSync = require(Client.HangarSync)
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
@@ -165,6 +167,17 @@ local function stopFlying()
 	menu:show()
 end
 
+-- The hangar: build and paint a plane. Opening it mid-flight ends the flight first.
+local hangar: any
+local function openHangar()
+	if fc then
+		(remotes:WaitForChild("RequestLeave") :: RemoteEvent):FireServer()
+		stopFlying()
+	end
+	menu:hide()
+	hangar:show(HangarSync.myDesign())
+end
+
 -- Ask the server for an aircraft. While the world is still being built the request is
 -- held and sent automatically when it is ready; if nothing comes back, say so.
 local pendingOptions: any = nil
@@ -194,6 +207,9 @@ menu = Menu.new({
 	onFly = function(options: any)
 		requestFlight(options)
 	end,
+	onHangar = function()
+		openHangar()
+	end,
 	onWeather = function(w: any)
 		weatherCtl:setOption(w)
 	end,
@@ -206,6 +222,21 @@ menu = Menu.new({
 		end
 	end,
 })
+hangar = HangarUI.new({
+	onClose = function()
+		menu:show()
+	end,
+	onFly = function(id: string, stats: any)
+		menu:setCustomAircraft(id, true)
+		menu:show()
+		local warn = if stats and not stats.canFly then " Careful: the hangar thinks it may not fly!" else ""
+		menu:setStatus("Your plane is ready. Pick an airport and press FLY!" .. warn)
+	end,
+})
+HangarSync.start()
+HangarSync.onMine(function(id: string)
+	menu:setCustomAircraft(id, false)
+end)
 weatherCtl:setOption("calm")
 WorldFx.setTime(GameConfig.timeOfDay[2])
 
@@ -341,7 +372,7 @@ end
 local menuKeys, controlsKeys, musicKeys = keysFor("menu"), keysFor("controls"), keysFor("music")
 local resetKeys = keysFor("reset")
 UserInputService.InputBegan:Connect(function(io, processed)
-	if processed or fc then
+	if processed or fc or hangar:isOpen() then
 		return
 	end
 	if menuKeys[io.KeyCode] then

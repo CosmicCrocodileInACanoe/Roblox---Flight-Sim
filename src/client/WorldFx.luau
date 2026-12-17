@@ -17,6 +17,7 @@ local Weather = require(Shared.Weather)
 local DetailStreamer = require(script.Parent.DetailStreamer)
 
 local WorldFx = {}
+WorldFx.inSpace = false -- true while a rocket shows the view from space (SpaceView)
 
 local weather = { windKts = 0, windFrom = 270, gustKts = 0, turbulence = 0, fog = 0 }
 local papis: { BasePart } = {}
@@ -29,9 +30,15 @@ function WorldFx.setWeather(w: any)
 	weather = w
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atm then
-		-- Clear days use the long-visibility base; fog thickens it the same way as before.
-		atm.Density = math.clamp(WorldGen.atmosphere.density + w.fog * 0.6, 0, 1)
-		atm.Haze = math.clamp(WorldGen.atmosphere.haze + w.fog * 4, 0, 10)
+		if WorldFx.inSpace then
+			-- a rocket's view from space (SpaceView): no air in the way
+			atm.Density = 0
+			atm.Haze = 0
+		else
+			-- Clear days use the long-visibility base; fog thickens it the same way as before.
+			atm.Density = math.clamp(WorldGen.atmosphere.density + w.fog * 0.6, 0, 1)
+			atm.Haze = math.clamp(WorldGen.atmosphere.haze + w.fog * 4, 0, 10)
+		end
 	end
 	local clouds = Workspace.Terrain:FindFirstChildOfClass("Clouds")
 	if clouds then

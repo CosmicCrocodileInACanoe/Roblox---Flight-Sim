@@ -983,6 +983,11 @@ local function monitor(dt: number)
 	end
 end
 
+-- Takes the player's aircraft away (they are switching to a rocket).
+function AircraftService.remove(p: Player)
+	destroyAircraft(p)
+end
+
 function AircraftService.getState(p: Player): PlayerState
 	return getState(p)
 end

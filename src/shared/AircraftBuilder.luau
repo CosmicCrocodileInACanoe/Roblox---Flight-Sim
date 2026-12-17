@@ -54,7 +54,49 @@ type Ctx = {
 	roots: { [string]: BasePart },
 	cfg: any,
 	hull: PhysicalProperties,
+	paint: { [string]: { base: Color3, new: Color3 } },
 }
+
+-- Per-part paint (hangar designs): geometry.paint[component] = { r, g, b } recolours
+-- that component's painted panels, i.e. every part drawn in the colour the livery gives
+-- that kind of component (body for the fuselage sections, wing, tail, hstab, engine),
+-- including its darker shades (control surfaces), keeping the shade.
+local function paintBaseKey(comp: string): string?
+	if comp == "ForwardFuselage" or comp == "Fuselage" or comp == "AftFuselage" then
+		return "body"
+	elseif comp == "LeftWing" or comp == "RightWing" then
+		return "wing"
+	elseif comp == "VerticalStab" then
+		return "tail"
+	elseif comp == "HorizontalStab" then
+		return "hstab"
+	elseif comp:find("Engine") then
+		return "engine"
+	end
+	return nil
+end
+
+local function repaint(ctx: Ctx, comp: string, c: Color3): Color3
+	local p = ctx.paint[comp]
+	if not p then
+		return c
+	end
+	local b = p.base
+	local bb = b.R * b.R + b.G * b.G + b.B * b.B
+	local f
+	if bb < 1e-6 then
+		f = if math.max(c.R, c.G, c.B) < 0.01 then 1 else nil
+	else
+		f = (c.R * b.R + c.G * b.G + c.B * b.B) / bb
+		if f < 0.7 or f > 1.001 or math.abs(c.R - b.R * f) > 0.012 or math.abs(c.G - b.G * f) > 0.012 or math.abs(c.B - b.B * f) > 0.012 then
+			f = nil
+		end
+	end
+	if not f then
+		return c
+	end
+	return Color3.new(p.new.R * f, p.new.G * f, p.new.B * f)
+end
 
 local function newPart(className: string?): BasePart
 	local p = Instance.new((className or "Part") :: any) :: BasePart
@@ -157,7 +199,7 @@ local function add(ctx: Ctx, comp: string, name: string, shape: string, sizeM: V
 	p.Name = name
 	p.Size = Vector3.new(math.max(0.05, sizeM.X * S), math.max(0.05, sizeM.Y * S), math.max(0.05, sizeM.Z * S))
 	p.CFrame = worldCF(ctx, localCF)
-	p.Color = color
+	p.Color = repaint(ctx, comp, color)
 	if o.material then
 		p.Material = o.material
 	end
@@ -2102,7 +2144,21 @@ function AircraftBuilder.build(cfg: any, cf: CFrame): Model
 		roots = { Fuselage = core },
 		cfg = cfg,
 		hull = PhysicalProperties.new(0.7, 0.35, 0.05, 1, 1),
+		paint = {},
 	}
+	local liv = cfg.geometry and cfg.geometry.livery
+	if liv and cfg.geometry.paint then
+		for comp, rgbNew in cfg.geometry.paint do
+			local key = paintBaseKey(comp)
+			local base = key and (liv[key] or (key == "hstab" and liv.wing))
+			if base then
+				local bc, nc = rgb(base), rgb(rgbNew)
+				if bc ~= nc then
+					ctx.paint[comp] = { base = bc, new = nc }
+				end
+			end
+		end
+	end
 	-- The centre fuselage's parts weld straight to the core.
 	local fus = Instance.new("Model")
 	fus.Name = "Fuselage"

@@ -20,6 +20,8 @@ GameConfig.Remotes = {
 	"AircraftRepaired", -- server -> owner (model): Fix all swapped the parts, reset damage in place
 	"ReportCrash", -- (model, worldPos: Vector3, dv) the airframe was destroyed: explode + crater
 	"ReportEmergency", -- (model, situation: "land_crash"|"water_crash"|"ditch") call the rescue services
+	"SaveDesign", -- (design) hangar: save this plane design (the server checks it and registers it)
+	"RequestLeave", -- () leave the aircraft (to go to the hangar): it is removed and you respawn
 	-- server -> client
 	"AircraftAssigned",
 	"MissionUpdate",

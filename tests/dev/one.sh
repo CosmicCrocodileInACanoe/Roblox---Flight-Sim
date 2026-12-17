@@ -3,6 +3,6 @@
 set -e
 cd "$(dirname "$0")/../.."
 mkdir -p tests/generated
-{ printf 'return [=====['; cat src/server/AircraftBuilder.luau; printf ']=====]\n'; } > tests/generated/AircraftBuilder_src.luau
+{ printf 'return [=====['; cat src/shared/AircraftBuilder.luau; printf ']=====]\n'; } > tests/generated/AircraftBuilder_src.luau
 { printf 'return {'; for id in "$@"; do printf '"%s",' "$id"; done; printf '}\n'; } > tests/generated/only.luau
 luau tests/dev/one.luau

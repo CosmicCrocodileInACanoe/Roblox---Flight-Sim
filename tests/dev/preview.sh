@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")/../.."
 OUT=${1:-/tmp/aircraft-preview}
 mkdir -p "$OUT" tests/generated
-{ printf 'return [=====['; cat src/server/AircraftBuilder.luau; printf ']=====]\n'; } > tests/generated/AircraftBuilder_src.luau
+{ printf 'return [=====['; cat src/shared/AircraftBuilder.luau; printf ']=====]\n'; } > tests/generated/AircraftBuilder_src.luau
 # optional: PREVIEW_IDS="id1 id2" renders only those aircraft
 rm -f tests/generated/only_preview.luau
 if [ -n "$PREVIEW_IDS" ]; then

@@ -73,6 +73,7 @@ local suites = {
 	require("./test_weather"),
 	require("./test_crowd"),
 	require("./test_highsky"),
+	require("./test_hangar"),
 }
 
 for _, suite in suites do

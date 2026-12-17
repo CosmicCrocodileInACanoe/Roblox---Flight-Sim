@@ -219,6 +219,7 @@ AudioConfig.profiles = {
 	piston = { whine = "pistonEngine", rumble = "propRumble", rumbleGain = 0.6 }, -- light planes
 	radial = { whine = "pistonEngine", rumble = "propRumble", pitch = 0.72, rumbleGain = 0.9 }, -- vintage biplane
 	stunt = { whine = "stuntEngine", rumble = "propRumble", pitch = 1.15, rumbleGain = 0.5 }, -- high-revving aerobatic
+	electric = { whine = "turbineHum", rumble = "propRumble", pitch = 1.45, whineGain = 0.55, rumbleGain = 0.35 }, -- quiet motor hum (hangar builds)
 	helicopter = { -- turbine whine over a deep, slow rotor drone (the rotor's beat)
 		whine = "turbineHum", rumble = "propDrone", pitch = 0.62, whineGain = 1.3, rumbleGain = 1.15,
 		extra = { { slot = "propRumble", follow = "n1", gain = 0.7 } },

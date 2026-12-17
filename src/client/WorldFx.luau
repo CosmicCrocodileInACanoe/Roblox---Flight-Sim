@@ -18,6 +18,7 @@ local HighSky = require(Shared.HighSky)
 local DetailStreamer = require(script.Parent.DetailStreamer)
 
 local WorldFx = {}
+WorldFx.inSpace = false -- true while a rocket shows the view from space (SpaceView)
 
 local weather = { windKts = 0, windFrom = 270, gustKts = 0, turbulence = 0, fog = 0 }
 local papis: { BasePart } = {}
@@ -57,6 +58,12 @@ end
 function WorldFx.applyAtmosphere()
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 	if not atm then
+		return
+	end
+	if WorldFx.inSpace then
+		-- a rocket's view from space (SpaceView): no air in the way
+		atm.Density = 0
+		atm.Haze = 0
 		return
 	end
 	local fog = weather.fog or 0

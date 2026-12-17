@@ -32,6 +32,10 @@ GameConfig.Remotes = {
 	"StuntsUpdate", -- (data) Stunts race state: next ring, times, events, results
 	"Emergency", -- (incident) fire trucks, ambulances, police, boats, helicopters, ferries set off
 	"EmergencyClear", -- (incidentId) Fix all / Reset / left: the responders go home
+	-- rockets
+	"RequestRocket", -- client -> server (design): build it on the launch pad and seat me
+	"RocketAssigned", -- server -> owner (model, design, slotOffsetStuds)
+	"RocketEvent", -- client -> server (kind, ...): "state" {throttle, chute, ...}, "drop" section, "boosters" index, "crash" pos, "leave"
 }
 
 GameConfig.CollisionGroups = {

@@ -23,6 +23,8 @@ local AirportBuilder = require(Server.World.AirportBuilder)
 local CityBuilder = require(Server.World.CityBuilder)
 local StuntCourseBuilder = require(Server.World.StuntCourseBuilder)
 local RegionService = require(Server.RegionService)
+local RocketService = require(Server.RocketService)
+local LaunchSiteBuilder = require(Server.World.LaunchSiteBuilder)
 local Regions = require(Shared.Regions)
 
 -- Physics scale: 1 stud = 0.28 m, so real gravity is 35.02 studs/s^2.
@@ -125,6 +127,7 @@ AircraftService.setTelemetryHandler(MissionService.onTelemetry)
 AircraftService.setSpawnHandler(MissionService.onSpawned)
 FireService.init(remotes)
 HangarService.init(remotes, ProgressService)
+RocketService.init(remotes, { removeAircraft = AircraftService.remove })
 
 -- World -------------------------------------------------------------------------------
 ReplicatedStorage:SetAttribute("WorldReady", false)
@@ -149,6 +152,8 @@ for _, id in Airports.order do
 end
 -- The Stunts ring course (a few hundred parts, so it is ready before anyone can fly).
 local _, ringParts = StuntCourseBuilder.build(world)
+-- The space center: launch pad island for rockets built in the workshop.
+LaunchSiteBuilder.build(world)
 print(string.format("[World] airports and ring course ready in %.1fs (%d land parts, %d ring parts)", os.clock() - t0, nearParts, ringParts))
 ReplicatedStorage:SetAttribute("WorldReady", true)
 

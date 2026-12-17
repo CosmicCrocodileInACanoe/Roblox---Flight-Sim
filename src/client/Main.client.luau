@@ -35,11 +35,16 @@ local RegionSky = require(Client.RegionSky)
 local SpaceDome = require(Client.SpaceDome)
 local HangarUI = require(Client.HangarUI)
 local HangarSync = require(Client.HangarSync)
+local RocketWorkshop = require(Client.RocketWorkshop)
+local RocketController = require(Client.RocketController)
+local RocketFx = require(Client.RocketFx)
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
 
 local fc: any = nil
+local rocket: any = nil -- the rocket flight (RocketController) while flying one
+local workshop: any = nil
 local destination: string? = nil
 local hud = Hud.new()
 local camera = CameraController.new()
@@ -170,9 +175,41 @@ local function stopFlying()
 	menu:show()
 end
 
+-- Rockets -----------------------------------------------------------------------------
+local function endRocket()
+	if rocket then
+		rocket:destroy()
+		rocket = nil
+	end
+end
+local function leaveRocket()
+	if rocket then
+		endRocket()
+		;(remotes:WaitForChild("RocketEvent") :: RemoteEvent):FireServer("leave")
+	end
+end
+local function requestRocket(design: any)
+	if ReplicatedStorage:GetAttribute("WorldReady") ~= true then
+		workshop:setStatus("The world is still being built. Try again in a moment.")
+		return
+	end
+	workshop:setStatus("Rolling the rocket out to the pad...")
+	;(remotes:WaitForChild("RequestRocket") :: RemoteEvent):FireServer(design)
+end
+workshop = RocketWorkshop.new({
+	onLaunch = function(design: any)
+		requestRocket(design)
+	end,
+	onBack = function()
+		workshop:hide()
+		menu:show()
+	end,
+})
+
 -- The hangar: build and paint a plane. Opening it mid-flight ends the flight first.
 local hangar: any
 local function openHangar()
+	leaveRocket()
 	if fc then
 		(remotes:WaitForChild("RequestLeave") :: RemoteEvent):FireServer()
 		stopFlying()
@@ -208,10 +245,15 @@ end
 
 menu = Menu.new({
 	onFly = function(options: any)
+		leaveRocket()
 		requestFlight(options)
 	end,
 	onHangar = function()
 		openHangar()
+	end,
+	onRockets = function()
+		menu:hide()
+		workshop:show()
 	end,
 	onWeather = function(w: any)
 		weatherCtl:setOption(w)
@@ -308,6 +350,55 @@ end)
 	end
 end)
 
+;(remotes:WaitForChild("RocketAssigned") :: RemoteEvent).OnClientEvent:Connect(function(model: any, design: any, slotX: any)
+	local ok, err = xpcall(function()
+		if typeof(model) ~= "Instance" or not model:IsA("Model") then
+			return
+		end
+		-- leave the plane behind (the server already took it away)
+		if fc then
+			fc:destroy()
+			fc = nil
+			sound:detach()
+			input:unbind()
+			camera:detach()
+			hud:setFlying(false)
+			hud:setStuntsMode(false)
+			hazards:attach(nil)
+			weatherCtl:attach(nil)
+			hazardPanel:setFlying(false)
+			stunts:stop()
+			flightPanel:setFlying(false)
+			minimap:setFlying(false)
+			menu.flying = false
+		end
+		endRocket()
+		menu:hide()
+		workshop:hide()
+		hud:setVisible(false)
+		model:WaitForChild("Root", 10)
+		rocket = RocketController.new(model, design, if type(slotX) == "number" then slotX else 0, remotes, {
+			onWorkshop = function()
+				leaveRocket()
+				hud:setVisible(true)
+				workshop:show()
+			end,
+			onRelaunch = function(d: any)
+				requestRocket(d)
+			end,
+			onEnded = function()
+				endRocket()
+				hud:setVisible(true)
+				workshop:show()
+			end,
+		})
+	end, debug.traceback)
+	if not ok then
+		warn("[Rocket] could not start the rocket: " .. tostring(err))
+		workshop:setStatus("Could not start the rocket (see Output, F9)")
+	end
+end)
+
 ;(remotes:WaitForChild("MissionUpdate") :: RemoteEvent).OnClientEvent:Connect(function(data: any)
 	hud:setMission(data)
 	if data and data.destination then
@@ -353,6 +444,9 @@ end)
 	if menu:isOpen() then
 		menu:setStatus(text)
 	end
+	if workshop and workshop:isOpen() then
+		workshop:setStatus(text)
+	end
 end)
 
 -- The menu and controls keys work even when not flying (flight keys are unbound then).
@@ -375,8 +469,8 @@ end
 local menuKeys, controlsKeys, musicKeys = keysFor("menu"), keysFor("controls"), keysFor("music")
 local resetKeys = keysFor("reset")
 UserInputService.InputBegan:Connect(function(io, processed)
-	if processed or fc or hangar:isOpen() then
-		return
+	if processed or fc or rocket or workshop:isOpen() or hangar:isOpen() then
+		return -- (the rocket, the workshop and the hangar have their own keys)
 	end
 	if menuKeys[io.KeyCode] then
 		if menu:isOpen() then
@@ -398,6 +492,11 @@ end)
 player.CharacterAdded:Connect(function()
 	if fc then
 		stopFlying()
+	end
+	if rocket then
+		endRocket()
+		hud:setVisible(true)
+		workshop:show()
 	end
 end)
 
@@ -447,6 +546,7 @@ end
 
 RunService.Heartbeat:Connect(function(dt)
 	updateFireDistances(dt)
+	RocketFx.update(dt)
 	emergency:update(dt)
 	crowd:update(dt)
 	WorldFx.update(dt, if fc then fc.model else nil)

@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 1,653 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 1,695 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `1653 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `1695 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -363,6 +363,63 @@ Helicopter emergencies (the physics is in `FlightModel.helicopterRotor`):
 - **Main rotor torn off** (rotor tips hitting the ground or a building): no lift at all.
 
 The HUD shows `ROTOR` speed (instead of flaps) and `COLL` (instead of `THR`).
+
+## Rockets and spaceflight
+
+Click the orange **ROCKETS** button at the top right of the menu to open the **rocket
+workshop**. Build a rocket from parts, then press **LAUNCH!**: it is rolled out to the
+launch pad on the space center island off the south coast (east of Harbor City), with you
+inside.
+
+**Building.** Pick a category on the left and click a part to add it under the part you
+selected in the stack (right). Rockets are built from the top down: a parachute, a command
+part, a decoupler, tanks and an engine, another decoupler, a bigger stage... Use ▲ ▼ to move
+a part and ✕ to remove it, and the colour swatches to paint the selected part. Four ready-made
+rockets are at the top (Space Hopper, Orbiter, Heavy Lifter, Speedy Probe). The panel under
+the stack shows each stage's push (delta-v) and thrust-to-weight, whether the rocket can reach
+space or orbit, and what's wrong with it ("too heavy to lift off", "no parachute"...).
+
+| Category | Parts |
+| --- | --- |
+| Command (one per rocket, in the top stage) | Pod (1 seat), Capsule (3 seats), Probe core |
+| Nose & chutes | Small and large nose cones, small and large parachutes |
+| Fuel tanks | Three narrow (1, 2, 4 t of fuel), three wide (8, 16, 32 t) |
+| Engines | Nudge 8 thruster, Void 60 vacuum engine, Climber 130, Thunder 450, Colossus 1300 |
+| Boosters | Solid booster (stacked), side boosters (a pair strapped to the part above) |
+| Decouplers & fins | Small and large decouplers (split the rocket into stages), fins |
+
+**Flying.** Press **Space** (or STAGE) to light the bottom engines. Each press after that
+drops the spent stage and lights the next; the last one arms the parachute. Side boosters drop
+off by themselves when they burn out.
+
+| Key | Action |
+| --- | --- |
+| Space | Stage (light / separate / arm parachute) |
+| A / D (or the TILT buttons) | Lean back / lean over toward downrange (the right of the screen) |
+| Shift / Ctrl (or THROTTLE + / −) | Throttle up / down; Z full, X cut |
+| 1 | Autopilot to orbit: gravity turn, staging, coast, circularise |
+| 2 | Come home: burn backwards, fall into the air base-first, parachute |
+| F / G | Hold pointing forward (prograde) / backward (retrograde) |
+| P | Arm the parachute (it opens by itself below 12 km once slow enough) |
+| . / , | Time faster / normal (coasting in space, or under the parachute) |
+| R / M | Fly the same rocket again / back to the workshop |
+| Right mouse drag, wheel, C | Look around, zoom, reset the camera |
+| H | Hide the rocket display |
+
+**The planet.** Rockets fly round a small planet (600 km radius, normal gravity), so orbit
+takes about 2.3 km/s instead of Earth's 7.8. Space starts at 30 km; the air ends at 35 km,
+so an orbit needs its lowest point above that. A good first flight: Orbiter, press 1, sit
+back. Above 12 km (or 25 km downrange) the game switches to a view from space: a model planet
+with continents, ice caps and clouds below, black sky with stars, and the sun. The orbit map
+(bottom left) draws your path round the planet. Coming back down far from home, you arrive in
+the air a few km short of the island and usually splash down in the sea near it.
+
+Code: `src/shared/Rocket.luau` (parts, design checks, physics, orbits; pure and tested),
+`RocketPilot.luau` (autopilot), `RocketBuilder.luau` (the model, also for the workshop
+preview), `src/server/RocketService.luau`, `World/LaunchSiteBuilder.luau`, and on the client
+`RocketWorkshop`, `RocketController`, `RocketHud`, `RocketFx` (flames, chute, heat glow,
+sound for every rocket) and `SpaceView`. Other players see your rocket, its flames and its
+dropped stages.
 
 ## Stunts mode
 

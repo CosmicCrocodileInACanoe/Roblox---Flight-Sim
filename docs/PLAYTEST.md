@@ -490,6 +490,31 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     night nothing changes (the normal night sky and its stars); coming back down, the sky
     lightens again. Also check the frame rate doesn't drop up high.
 
+43. **Rocket workshop.** Menu → ROCKETS. Click each ready-made rocket at the top: the
+    preview spins, the stack fills in, and the numbers below say it can reach space (and,
+    except the Space Hopper, orbit). Select a part, click a colour: it changes in the preview.
+    Add a Large tank (huge) under the pod of the Space Hopper: "Too heavy to lift off" and
+    LAUNCH refuses. BACK returns to the menu.
+44. **Launch.** Pick Orbiter, LAUNCH!: you appear on the pad at the space center island
+    (south coast, east of Harbor City) beside a red service tower, seen from the side. Your
+    character is hidden. Space must not make you jump out. Press Space: flames and smoke
+    under the engine, the rumble, liftoff. Hold D briefly: the rocket leans toward the right
+    of the screen and holds that lean when you let go.
+45. **Staging and space.** Keep going: when the first stage runs dry press Space: the stage
+    falls away (visible as debris) and the upper engine lights with a bigger, paler flame.
+    Above 12 km the screen blinks and you see the planet below with continents and clouds, a
+    black starry sky and the sun. "YOU REACHED SPACE!" at 30 km. Check the planet looks round
+    and is not cut off, and the rocket isn't inside it.
+46. **Autopilot to orbit and home.** Relaunch (R), press 1 and wait: "ORBIT!" after about
+    3 minutes. The orbit map shows a closed loop. Press . a few times: time speeds up and the
+    planet turns under you. Press 2: it turns round, burns, falls back, glows with re-entry
+    heat, drops the spent stage, opens the parachute, and you land in the sea near the island
+    ("SPLASHDOWN!"). FLY AGAIN and WORKSHOP on the panel both work.
+47. **Crash and other players.** Launch the Speedy Probe (no parachute) and let it fall back:
+    explosion and "CRASHED!". With a second player: both rockets stand side by side on the pad,
+    each sees the other's flames and parachute. Fly a plane after a rocket (menu → FLY): the
+    rocket goes away and the plane works normally.
+
 ## Hangar (build and paint your own plane)
 
 1. Menu → **HANGAR**. The shed appears, lit, with a white trainer on the floor; the menu is

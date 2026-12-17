@@ -108,11 +108,11 @@ function Menu.new(callbacks: any)
 
 	make("TextLabel", {
 		Parent = frame, Text = "OPEN SKIES  ·  Flight & Crash Simulator", Position = UDim2.fromOffset(24, 14),
-		Size = UDim2.new(1, -48, 0, 36), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack,
+		Size = UDim2.new(1, -230, 0, 36), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack,
 		TextColor3 = WHITE, TextSize = 28, TextXAlignment = Enum.TextXAlignment.Left,
 	})
 	self.status = make("TextLabel", {
-		Parent = frame, Text = "", Position = UDim2.fromOffset(24, 50), Size = UDim2.new(1, -48, 0, 24),
+		Parent = frame, Text = "", Position = UDim2.fromOffset(24, 50), Size = UDim2.new(1, -230, 0, 24),
 		BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextColor3 = DIM, TextSize = 17,
 		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 	})
@@ -418,6 +418,19 @@ function Menu.new(callbacks: any)
 		TextScaled = true, -- shrinks to fit when a world region adds its description
 	})
 	make("UITextSizeConstraint", { Parent = self.tip, MaxTextSize = 16, MinTextSize = 10 })
+
+	-- Rockets: the workshop where you build a rocket and fly it to space
+	local rockets = make("TextButton", {
+		Parent = frame, Text = "🚀 ROCKETS", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, 16),
+		Size = UDim2.fromOffset(170, 44), BackgroundColor3 = Color3.fromRGB(225, 110, 30), Font = Enum.Font.GothamBlack,
+		TextColor3 = WHITE, TextSize = 20,
+	})
+	round(rockets, 10)
+	rockets.Activated:Connect(function()
+		if self.callbacks.onRockets then
+			self.callbacks.onRockets()
+		end
+	end)
 
 	-- Bottom buttons
 	local fly = make("TextButton", {

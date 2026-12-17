@@ -12,6 +12,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Regions = require(Shared.Regions)
+local HighSky = require(Shared.HighSky)
+local Units = require(Shared.Units)
 
 local RegionSky = {}
 RegionSky.__index = RegionSky
@@ -52,6 +54,12 @@ function RegionSky:update(dt: number)
 	end
 	local p = cam.CFrame.Position
 	local color, decay, tint, region, w = RegionSky.colorsAt(p.X, p.Z)
+	-- Higher up, the air colour cools toward a deep blue (the dark dome is SpaceDome's).
+	local high = HighSky.darkness(p.Y * Units.METERS_PER_STUD)
+	if high > 0 then
+		color = color:Lerp(rgb(HighSky.HIGH_COLOR), high)
+		decay = decay:Lerp(rgb(HighSky.HIGH_DECAY), high)
+	end
 	local k = 0.25 -- ease toward the target over about a second
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atm then

@@ -242,6 +242,11 @@ function Hud:setStuntsMode(on: boolean)
 	end
 end
 
+-- Hide the whole plane HUD (notifications too) while a rocket has its own display.
+function Hud:setVisible(on: boolean)
+	self.gui.Enabled = on
+end
+
 function Hud:toggle()
 	self.visible = not self.visible
 	self.flight.Visible = self.visible

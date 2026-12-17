@@ -480,6 +480,73 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
 41. **Helicopters: autoland.** Fly the Mule U7 at speed, press 3: it slows down, stops, comes
     straight down and sets the parking brake. Move the stick during it: you get control back.
 
+42. **Sky darkens with altitude.** In daylight (menu time of day: noon), take a fast jet
+    (Sonicjet 55 or Nightstreak R3) and climb steadily, looking up and ahead from outside.
+    Below about 8,000 ft the sky looks as before. At about 36,000 ft it should be a clearly
+    deeper blue, darkest overhead, with a lighter blue band at the horizon. By 60,000 to
+    65,000 ft it should be nearly black overhead with stars, the sun still bright with a glow
+    around it, and the ground below sharper (less haze). Check: no visible seams or flicker
+    between the dark panels while turning the camera fast; nothing dark covers the ground; at
+    night nothing changes (the normal night sky and its stars); coming back down, the sky
+    lightens again. Also check the frame rate doesn't drop up high.
+
+43. **Rocket workshop.** Menu → ROCKETS. Click each ready-made rocket at the top: the
+    preview spins, the stack fills in, and the numbers below say it can reach space (and,
+    except the Space Hopper, orbit). Select a part, click a colour: it changes in the preview.
+    Add a Large tank (huge) under the pod of the Space Hopper: "Too heavy to lift off" and
+    LAUNCH refuses. BACK returns to the menu.
+44. **Launch.** Pick Orbiter, LAUNCH!: you appear on the pad at the space center island
+    (south coast, east of Harbor City) beside a red service tower, seen from the side. Your
+    character is hidden. Space must not make you jump out. Press Space: flames and smoke
+    under the engine, the rumble, liftoff. Hold D briefly: the rocket leans toward the right
+    of the screen and holds that lean when you let go.
+45. **Staging and space.** Keep going: when the first stage runs dry press Space: the stage
+    falls away (visible as debris) and the upper engine lights with a bigger, paler flame.
+    Above 12 km the screen blinks and you see the planet below with continents and clouds, a
+    black starry sky and the sun. "YOU REACHED SPACE!" at 30 km. Check the planet looks round
+    and is not cut off, and the rocket isn't inside it.
+46. **Autopilot to orbit and home.** Relaunch (R), press 1 and wait: "ORBIT!" after about
+    3 minutes. The orbit map shows a closed loop. Press . a few times: time speeds up and the
+    planet turns under you. Press 2: it turns round, burns, falls back, glows with re-entry
+    heat, drops the spent stage, opens the parachute, and you land in the sea near the island
+    ("SPLASHDOWN!"). FLY AGAIN and WORKSHOP on the panel both work.
+47. **Crash and other players.** Launch the Speedy Probe (no parachute) and let it fall back:
+    explosion and "CRASHED!". With a second player: both rockets stand side by side on the pad,
+    each sees the other's flames and parachute. Fly a plane after a rocket (menu → FLY): the
+    rocket goes away and the plane works normally.
+
+## Hangar (build and paint your own plane)
+
+1. Menu → **HANGAR**. The shed appears, lit, with a white trainer on the floor; the menu is
+   gone, the character doesn't wander off. Right-drag turns the view, the wheel zooms, the
+   camera never leaves the shed.
+2. Parts tab: click each nose, body, wing, tail, engine and gear option. The plane on the
+   floor rebuilds within a moment each time and nothing floats loose. Body length + / −,
+   wing size and tail size change it visibly. Engine counts that don't apply are greyed.
+3. The yellow (centre of mass) and blue (centre of lift) balls sit on the plane. With
+   Auto-balance on, the blue one stays a little behind the yellow one. Press Position + / −:
+   Auto-balance turns off, the balance bar moves and the text warns when tail-heavy.
+4. Paint tab: click the left wing on the plane: it gets a yellow outline and "Left wing" is
+   picked. Click red: only the left wing turns red (control surfaces a shade darker). Try an
+   engine, the fin, the stripe and the tail logo. "Paint the whole plane" works.
+5. Start from → each of the twelve designs loads and looks right: the Seaplane has two
+   floats, the Biplane two stacked wings and a two-seat canopy, the Electric an H-tail and
+   forward-swept wings, the Six-engine giant three engines under each wing. With the Biplane,
+   only "Low wing" can be picked.
+6. Type a name, press **SAVE**: "Saved ...". Press BACK: the menu shows your plane first in
+   the aircraft list, with its card (name, "Built in the hangar").
+7. **FLY IT!** with the Trainer: the menu opens with it picked. FLY: it spawns on the runway in
+   your colours, takes off around the take-off speed the hangar showed, flies and lands.
+   Repeat with the Airliner and the Jet fighter. Fly the Seaplane onto the sea, take off from
+   the water again, then land it on a runway with the wheels down (G). The Electric is
+   near silent and its fuel never goes down.
+8. Open the HANGAR while flying: the flight ends, you respawn at the terminal and the
+   hangar opens with your saved design.
+9. Two players: player B sees player A's custom plane in A's colours; crash it: it breaks
+   apart like any other aircraft.
+10. Rejoin (published place with API access): your design comes back in the hangar and the
+    menu.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

@@ -10,10 +10,12 @@ local ProgressService = {}
 local SCHEMA_VERSION = 1
 local store: DataStore? = nil
 local cache: { [Player]: any } = {}
+local loadedHandlers: { (Player, any) -> () } = {}
 
 local function defaultData()
 	-- bestStunts: best Stunts ring-course time in seconds (0 = no finish yet)
-	return { version = SCHEMA_VERSION, flights = 0, landings = 0, bestLanding = 0, totalScore = 0, bestStunts = 0 }
+	-- hangarDesign: the plane built in the hangar (Shared.Hangar.encode), "" = none yet
+	return { version = SCHEMA_VERSION, flights = 0, landings = 0, bestLanding = 0, totalScore = 0, bestStunts = 0, hangarDesign = "" }
 end
 
 local function migrate(data: any): any
@@ -76,6 +78,9 @@ local function load(p: Player)
 	end
 	cache[p] = data
 	updateLeaderstats(p, data)
+	for _, fn in loadedHandlers do
+		task.spawn(fn, p, data)
+	end
 end
 
 local function save(p: Player)
@@ -93,6 +98,10 @@ local function save(p: Player)
 			-- lower is better; 0 means none
 			if data.bestStunts > 0 and (merged.bestStunts <= 0 or data.bestStunts < merged.bestStunts) then
 				merged.bestStunts = data.bestStunts
+			end
+			-- the hangar design: the latest one this session saved, if any
+			if type(data.hangarDesign) == "string" and data.hangarDesign ~= "" then
+				merged.hangarDesign = data.hangarDesign
 			end
 			merged.version = SCHEMA_VERSION
 			return merged
@@ -142,6 +151,40 @@ function ProgressService.recordFlight(p: Player, _mission: any)
 	data.flights += 1
 	updateLeaderstats(p, data)
 	task.spawn(save, p)
+end
+
+-- Called once a player's progress is read (or failed to read: the defaults).
+function ProgressService.onLoaded(fn: (Player, any) -> ())
+	table.insert(loadedHandlers, fn)
+	for p, data in cache do
+		task.spawn(fn, p, data)
+	end
+end
+
+function ProgressService.hangarDesign(p: Player): string?
+	local data = cache[p]
+	if data and type(data.hangarDesign) == "string" and data.hangarDesign ~= "" then
+		return data.hangarDesign
+	end
+	return nil
+end
+
+function ProgressService.setHangarDesign(p: Player, encoded: string)
+	local data = cache[p]
+	if not data then
+		return
+	end
+	data.hangarDesign = encoded
+	-- (saves are throttled: a busy builder presses Save a lot; leaving saves too)
+	if not data.designSavePending then
+		data.designSavePending = true
+		task.delay(15, function()
+			data.designSavePending = nil
+			if cache[p] == data then
+				save(p)
+			end
+		end)
+	end
 end
 
 function ProgressService.init()

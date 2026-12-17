@@ -14,9 +14,11 @@ local Registry = require(Shared.AircraftRegistry)
 local FlightModel = require(Shared.FlightModel)
 local WorldGen = require(Shared.WorldGen)
 local Weather = require(Shared.Weather)
+local HighSky = require(Shared.HighSky)
 local DetailStreamer = require(script.Parent.DetailStreamer)
 
 local WorldFx = {}
+WorldFx.inSpace = false -- true while a rocket shows the view from space (SpaceView)
 
 local weather = { windKts = 0, windFrom = 270, gustKts = 0, turbulence = 0, fog = 0 }
 local papis: { BasePart } = {}
@@ -27,12 +29,7 @@ local scanned = false
 -- so it only sets properties.
 function WorldFx.setWeather(w: any)
 	weather = w
-	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
-	if atm then
-		-- Clear days use the long-visibility base; fog thickens it the same way as before.
-		atm.Density = math.clamp(WorldGen.atmosphere.density + w.fog * 0.6, 0, 1)
-		atm.Haze = math.clamp(WorldGen.atmosphere.haze + w.fog * 4, 0, 10)
-	end
+	WorldFx.applyAtmosphere()
 	local clouds = Workspace.Terrain:FindFirstChildOfClass("Clouds")
 	if clouds then
 		clouds.Cover = Weather.cloudCover(w)
@@ -54,6 +51,30 @@ function WorldFx.setWeather(w: any)
 	cc.TintColor = Color3.fromRGB(math.clamp(tint[1], 0, 255), math.clamp(tint[2], 0, 255), math.clamp(tint[3], 0, 255))
 	cc.Brightness = -0.12 * (w.dim or 0)
 	cc.Saturation = -0.35 * (w.dim or 0)
+end
+
+-- Haze and fog from the weather, thinned out as the camera climbs (the air is thin up
+-- there, so the view is clearer and the sky darker; see HighSky and SpaceDome).
+function WorldFx.applyAtmosphere()
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	if not atm then
+		return
+	end
+	if WorldFx.inSpace then
+		-- a rocket's view from space (SpaceView): no air in the way
+		atm.Density = 0
+		atm.Haze = 0
+		return
+	end
+	local fog = weather.fog or 0
+	-- Clear days use the long-visibility base; fog thickens it the same way as before.
+	local density = math.clamp(WorldGen.atmosphere.density + fog * 0.6, 0, 1)
+	local haze = math.clamp(WorldGen.atmosphere.haze + fog * 4, 0, 10)
+	local cam = Workspace.CurrentCamera
+	local f = if cam then HighSky.darkness(cam.CFrame.Position.Y * Units.METERS_PER_STUD) else 0
+	density, haze = HighSky.atmosphere(density, haze, f)
+	atm.Density = density
+	atm.Haze = haze
 end
 
 function WorldFx.setTime(t: any)
@@ -122,6 +143,7 @@ function WorldFx.update(dt: number, localModel: Model?)
 		return
 	end
 	accum = 0
+	WorldFx.applyAtmosphere()
 	local cam = Workspace.CurrentCamera
 	local eye = cam.CFrame.Position
 	-- PAPI: white above the unit's angle, red below.

@@ -20,6 +20,8 @@ GameConfig.Remotes = {
 	"AircraftRepaired", -- server -> owner (model): Fix all swapped the parts, reset damage in place
 	"ReportCrash", -- (model, worldPos: Vector3, dv) the airframe was destroyed: explode + crater
 	"ReportEmergency", -- (model, situation: "land_crash"|"water_crash"|"ditch") call the rescue services
+	"SaveDesign", -- (design) hangar: save this plane design (the server checks it and registers it)
+	"RequestLeave", -- () leave the aircraft (to go to the hangar): it is removed and you respawn
 	-- server -> client
 	"AircraftAssigned",
 	"MissionUpdate",
@@ -30,6 +32,10 @@ GameConfig.Remotes = {
 	"StuntsUpdate", -- (data) Stunts race state: next ring, times, events, results
 	"Emergency", -- (incident) fire trucks, ambulances, police, boats, helicopters, ferries set off
 	"EmergencyClear", -- (incidentId) Fix all / Reset / left: the responders go home
+	-- rockets
+	"RequestRocket", -- client -> server (design): build it on the launch pad and seat me
+	"RocketAssigned", -- server -> owner (model, design, slotOffsetStuds)
+	"RocketEvent", -- client -> server (kind, ...): "state" {throttle, chute, ...}, "drop" section, "boosters" index, "crash" pos, "leave"
 }
 
 GameConfig.CollisionGroups = {

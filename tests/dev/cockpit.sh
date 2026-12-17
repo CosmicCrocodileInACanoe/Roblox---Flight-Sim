@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")/../.."
 OUT=${1:-/tmp/aircraft-preview}
 mkdir -p "$OUT" tests/generated
-{ printf 'return [=====['; cat src/server/AircraftBuilder.luau; printf ']=====]\n'; } > tests/generated/AircraftBuilder_src.luau
+{ printf 'return [=====['; cat src/shared/AircraftBuilder.luau; printf ']=====]\n'; } > tests/generated/AircraftBuilder_src.luau
 luau tests/dev/dump_cockpit.luau > "$OUT/cockpit_parts.txt"
 python3 - "$OUT" <<'PY'
 import sys, importlib.util

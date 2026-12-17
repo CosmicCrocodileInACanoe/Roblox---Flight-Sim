@@ -18,7 +18,8 @@ local Units = require(Shared.Units)
 local Assist = require(Shared.Assist)
 local Selection = require(Shared.Selection)
 local Stunts = require(Shared.Stunts)
-local AircraftBuilder = require(script.Parent.AircraftBuilder)
+local AircraftBuilder = require(Shared.AircraftBuilder)
+local Hangar = require(Shared.Hangar)
 local CrashService = require(script.Parent.CrashService)
 local CraterService = require(script.Parent.CraterService)
 local EmergencyService = require(script.Parent.EmergencyService)
@@ -127,15 +128,17 @@ local function defaultAircraftId(): string
 	return Selection.flyableAircraft(Registry)[1]
 end
 
-local function sanitizeOptions(raw: any): any?
+local function sanitizeOptions(raw: any, p: Player?): any?
 	if type(raw) ~= "table" then
 		return nil
 	end
-	-- Any unlocked registry aircraft; anything else falls back to the default type.
+	-- Any unlocked registry aircraft, or your own plane from the hangar; anything else
+	-- falls back to the default type.
 	local aircraftId = defaultAircraftId()
 	if type(raw.aircraftId) == "string" then
 		local c = Registry.get(raw.aircraftId)
-		if c and c.unlocked then
+		local mine = not Hangar.isCustomId(raw.aircraftId) or (p ~= nil and Hangar.ownerOf(raw.aircraftId) == p.UserId)
+		if c and c.unlocked and mine then
 			aircraftId = raw.aircraftId
 		end
 	end
@@ -341,7 +344,7 @@ function AircraftService.spawn(p: Player, rawOptions: any)
 		end
 		return
 	end
-	local options = sanitizeOptions(rawOptions)
+	local options = sanitizeOptions(rawOptions, p)
 	if not options then
 		notify(p, "Spawn request rejected.")
 		return
@@ -983,6 +986,11 @@ local function monitor(dt: number)
 	end
 end
 
+-- Takes the player's aircraft away (they are switching to a rocket).
+function AircraftService.remove(p: Player)
+	destroyAircraft(p)
+end
+
 function AircraftService.getState(p: Player): PlayerState
 	return getState(p)
 end
@@ -1029,6 +1037,14 @@ function AircraftService.init(remoteFolder: Folder)
 		if not ok then
 			warn("[FixAll] failed for " .. p.Name .. ": " .. tostring(err))
 			notify(p, "Could not fix the aircraft (see Output, F9): " .. tostring(err):split("\n")[1])
+		end
+	end)
+	;(remotes:FindFirstChild("RequestLeave") :: RemoteEvent).OnServerEvent:Connect(function(p: Player)
+		-- off to the hangar: the aircraft goes and the pilot is back on foot at the terminal
+		local s = getState(p)
+		if s.aircraft then
+			destroyAircraft(p)
+			p:LoadCharacter()
 		end
 	end)
 	;(remotes:FindFirstChild("ControllerReady") :: RemoteEvent).OnServerEvent:Connect(onControllerReady)

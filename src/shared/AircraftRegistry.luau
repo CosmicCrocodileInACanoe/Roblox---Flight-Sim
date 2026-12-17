@@ -88,8 +88,17 @@ Registry.planned = {}
 -- registered, otherwise the placeholder racer.
 Registry.stuntAircraftId = "sprite"
 
+-- Planes built in the hangar (Shared.Hangar), registered at run time on the server and
+-- on every client from the owner's saved design. They are not in `order` (the fleet
+-- lists and fleet tests skip them); the menu offers your own one.
+Registry.custom = {} :: { [string]: any }
+
+function Registry.register(id: string, cfg: any)
+	Registry.custom[id] = cfg
+end
+
 function Registry.get(id: string): any
-	return Registry.types[id]
+	return Registry.types[id] or Registry.custom[id]
 end
 
 return Registry

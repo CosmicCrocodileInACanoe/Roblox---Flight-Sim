@@ -961,6 +961,11 @@ function Rocket.step(s: any, input: Input, dt: number, env: any?): { any }
 			if not water then
 				s.angle = math.atan2(nx, ny) -- settle upright
 			end
+			-- the canopy is let go on touchdown and packed again, so the rocket can take
+			-- off once more (with fuel left) and land under the parachute next time
+			if s.chute ~= "stowed" then
+				s.chute = "stowed"
+			end
 			if s.launched then
 				table.insert(ev, { kind = "landed", speed = v, water = water })
 			end

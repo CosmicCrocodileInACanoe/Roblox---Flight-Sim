@@ -508,12 +508,20 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
 46. **Autopilot to orbit and home.** Relaunch (R), press 1 and wait: "ORBIT!" after about
     3 minutes. The orbit map shows a closed loop. Press . a few times: time speeds up and the
     planet turns under you. Press 2: it turns round, burns, falls back, glows with re-entry
-    heat, drops the spent stage, opens the parachute, and you land in the sea near the island
-    ("SPLASHDOWN!"). FLY AGAIN and WORKSHOP on the panel both work.
+    heat, drops the spent stage, opens the parachute, and you land in the sea near the island.
+    Touching down shows no message and no panel: the HUD's WHERE reads "at sea" and the
+    RELAUNCH (R) and WORKSHOP (M) buttons on the right both work.
 47. **Crash and other players.** Launch the Speedy Probe (no parachute) and let it fall back:
-    explosion and "CRASHED!". With a second player: both rockets stand side by side on the pad,
+    explosion and a "FLIGHT OVER" panel (it never says "crashed"); FLY AGAIN and WORKSHOP on
+    the panel both work. With a second player: both rockets stand side by side on the pad,
     each sees the other's flames and parachute. Fly a plane after a rocket (menu → FLY): the
     rocket goes away and the plane works normally.
+48. **Land and take off again.** In the workshop build parachute (large), pod, small tank,
+    Climber 130 engine and fins. Launch, press Space, and after about 3 seconds press X
+    (engine off) and P (parachute). It floats down and touches down with no message. Hold
+    Shift (or press Z): it lifts off again from where it landed, and the parachute can be
+    armed again with P for the next landing. Burn the tank dry and land again: now the
+    engine can't lift it, and it just stays put.
 
 ## Hangar (build and paint your own plane)
 

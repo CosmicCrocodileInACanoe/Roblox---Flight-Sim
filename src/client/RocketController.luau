@@ -269,9 +269,14 @@ function RocketController:handle(events: { any })
 		elseif k == "orbit" then
 			self.hud:show("ORBIT!", "You're going round the planet. Press 2 to come home, or . to speed up time.", 8, GOOD)
 		elseif k == "crash" then
-			self:finish(false, e)
+			self:finish(e)
 		elseif k == "landed" then
-			self:finish(true, e)
+			-- touching down says nothing and doesn't end the flight: with fuel left the
+			-- engines can lift it off again (the physics turns that into "takeoff")
+			self.pilot = nil
+			self.hold = nil
+			self.warpIndex = 1
+			self.heatWarned = false
 		end
 	end
 end
@@ -293,26 +298,21 @@ function RocketController:summary(): string
 	return table.concat(lines, "\n")
 end
 
-function RocketController:finish(safe: boolean, e: any)
+-- The rocket broke on the ground or the sea: show how the flight went and the buttons to
+-- fly again. The panel doesn't use the word "crashed" (the player asked for that).
+function RocketController:finish(e: any)
 	if self.ended then
 		return
 	end
 	self.ended = true
 	self.pilot = nil
 	self.warpIndex = 1
-	local s = self.state
-	if safe then
-		local title = if e.water then "SPLASHDOWN!" else "LANDED SAFELY!"
-		self.hud:showPanel(title, string.format("Touched down at %.1f m/s.\n", e.speed or 0) .. self:summary(), GOOD)
-	else
-		self.hud:showPanel("CRASHED!", string.format("Hit the %s at %d m/s.\n", if e.water then "sea" else "ground", math.floor((e.speed or 0) + 0.5)) .. self:summary(),
-			Color3.fromRGB(235, 80, 70))
-		local ev = self.remotes:FindFirstChild("RocketEvent") :: RemoteEvent?
-		if ev then
-			ev:FireServer("crash", self.root.Position)
-		end
+	self.hud:showPanel("FLIGHT OVER", string.format("Hit the %s at %d m/s.\n", if e.water then "sea" else "ground", math.floor((e.speed or 0) + 0.5)) .. self:summary(),
+		Color3.fromRGB(235, 80, 70))
+	local ev = self.remotes:FindFirstChild("RocketEvent") :: RemoteEvent?
+	if ev then
+		ev:FireServer("crash", self.root.Position)
 	end
-	local _ = s
 end
 
 -- Frame -------------------------------------------------------------------------------

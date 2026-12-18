@@ -170,6 +170,9 @@ function WorldFx.update(dt: number, localModel: Model?)
 	end
 	-- Beacons blink on every aircraft; other players' aircraft get gear/flap animation.
 	local blink = (beaconT % 1.2) < 0.15
+	-- wingtip strobes: a quick white double flash
+	local st = beaconT % 1.1
+	local strobe = st < 0.05 or (st > 0.14 and st < 0.19)
 	local aircraft = Workspace:FindFirstChild("Aircraft")
 	if aircraft then
 		for _, m in aircraft:GetChildren() do
@@ -177,6 +180,8 @@ function WorldFx.update(dt: number, localModel: Model?)
 				for _, d in m:GetDescendants() do
 					if d:IsA("BasePart") and d:GetAttribute("Beacon") then
 						d.Transparency = if blink then 0 else 0.85
+					elseif d:IsA("BasePart") and d:GetAttribute("Strobe") then
+						d.Transparency = if strobe then 0 else 0.9
 					end
 				end
 				if m ~= localModel then

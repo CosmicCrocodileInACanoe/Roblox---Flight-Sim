@@ -1,6 +1,6 @@
 --!strict
 -- Celestia 800: original, unbranded four-engine full double-deck superjumbo. The biggest
--- aircraft in the game: enormous wing, gentle handling, long take-off roll. The fuselage
+-- passenger jet in the game: enormous wing, gentle handling, long take-off roll. The fuselage
 -- cross-section is a tall "stadium" (two circles joined by straight sides).
 -- Same body axes and units as Meridian200.luau.
 

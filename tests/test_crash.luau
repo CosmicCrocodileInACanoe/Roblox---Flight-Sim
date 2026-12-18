@@ -504,6 +504,85 @@ return { name = "Crash physics (dents, break points, breakup)", run = function(T
 		end
 	end)
 
+	T.test("wing tip inside the outer wing: small tear takes the tip, big tear the whole outer wing", function()
+		local p = Crash.profiles(cfg).LeftWing
+		local outer, tip
+		for _, s in p.sections do
+			if s.id == "Outer" then
+				outer = s
+			elseif s.id == "Tip" then
+				tip = s
+			end
+		end
+		T.check(outer and tip and tip.within == "Outer", "tip nests in the outer wing")
+		T.check(p.sections[1].id == "Outer", "outer wing stays the first break point")
+		T.check(tip.lost < outer.lost, "the tip is the smaller piece")
+		local semispan = cfg.geometry.wing.rootLE[1] + cfg.geometry.wing.span
+		local atTip = { -semispan * 0.97, 0, 8 }
+		local midOuter = { -(outer.offset + tip.offset) / 2, 0, 6 }
+		T.check(Crash.inSection(tip, atTip) and Crash.inSection(outer, atTip), "the tip point is in both")
+		T.check(not Crash.inSection(tip, midOuter), "mid outer wing is not the tip")
+		local s1 = Crash.sectionToBreak(p, atTip, p.sectionBreakDv + 0.5)
+		T.check(s1 and s1.id == "Tip", "an ordinary tear at the tip takes the tip")
+		local s2 = Crash.sectionToBreak(p, atTip, p.sectionBreakDv * 1.5)
+		T.check(s2 and s2.id == "Outer", "a much harder hit takes the whole outer wing")
+		local s3 = Crash.sectionToBreak(p, midOuter, p.sectionBreakDv + 0.5)
+		T.check(s3 and s3.id == "Outer", "inboard of the tip it's the outer wing")
+		T.check(Crash.sectionToBreak(p, atTip, 40, { Outer = true }) == nil, "nothing left once the outer wing is gone")
+		local s4 = Crash.sectionToBreak(p, atTip, p.sectionBreakDv + 0.5, { Tip = true })
+		T.check(s4 and s4.id == "Outer", "after the tip, the rest of the outer wing can still go")
+
+		-- losses add up to the outer wing's, whichever order they go in
+		local a = Damage.new(cfg.components)
+		T.check(Damage.breakSection(a, "LeftWing", "Tip", tip.lost))
+		T.check(Damage.breakSection(a, "LeftWing", "Outer", outer.lost))
+		local b = Damage.new(cfg.components)
+		T.check(Damage.breakSection(b, "LeftWing", "Outer", outer.lost))
+		T.check(not Damage.breakSection(b, "LeftWing", "Tip", tip.lost), "the tip went with the outer wing")
+		T.near(a.components.LeftWing.lostFraction, outer.lost, 1e-9, "tip then outer: no double count")
+		T.near(b.components.LeftWing.lostFraction, outer.lost, 1e-9, "outer alone")
+	end)
+
+	T.test("nose cone and tail cone break points stay clear of the cockpit and the tail", function()
+		local all = {
+			cfg, fleet[3], fleet[4],
+			require("../src/shared/Aircraft/Zenith990"),
+			require("../src/shared/Aircraft/Leviathan8"),
+			require("../src/shared/Aircraft/Twinspan6"),
+		}
+		for _, ac in all do
+			local P = Crash.profiles(ac)
+			local f = ac.geometry.fuselage
+			for _, name in { "ForwardFuselage", "AftFuselage" } do
+				local p = P[name]
+				if p then
+					T.check(p.kind == "fuselage", ac.id .. "." .. name)
+					for _, sec in p.sections do
+						T.check(sec.id == "Nose" or sec.id == "TailCone", ac.id .. " " .. sec.id)
+						T.check(sec.lost > 0 and sec.lost < 0.2, ac.id .. " " .. sec.id .. " is a small piece")
+						if sec.id == "Nose" then
+							T.check(not Crash.inSection(sec, ac.cameras.cockpit), ac.id .. " nose break misses the pilot")
+							T.check(Crash.inSection(sec, { 0, 0, f.noseZ + 0.2 }), ac.id .. " nose tip is in it")
+						else
+							T.check(Crash.inSection(sec, { 0, 0, f.tailEndZ - 0.2 }), ac.id .. " tail end is in it")
+							for _, sname in { "vstab", "hstab" } do
+								local st = ac.geometry[sname]
+								if st then
+									T.check(not Crash.inSection(sec, { 0, 0, st.rootLE[3] + st.rootChord * 0.5 }), ac.id .. " misses the " .. sname)
+								end
+							end
+						end
+						for cname, c in ac.components do
+							if c.parent == name then
+								T.check(not Crash.inSection(sec, c.ref), ac.id .. " " .. sec.id .. " clears " .. cname)
+							end
+						end
+					end
+				end
+			end
+		end
+	end)
+
 	T.test("T-tail: the fin can't lose its top when the tailplane sits on it", function()
 		local k = fleet[1]
 		T.check(k.components.HorizontalStab.parent == "VerticalStab", "Kestrel is a T-tail")

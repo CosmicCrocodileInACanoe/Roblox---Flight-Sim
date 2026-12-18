@@ -55,6 +55,10 @@ type Ctx = {
 	cfg: any,
 	hull: PhysicalProperties,
 	paint: { [string]: { base: Color3, new: Color3 } },
+	-- twin-fuselage aircraft: while one hull (and its tail) is built, every part moves
+	-- sideways by `shift` metres; `crewHull` is true for the hull with the flight deck
+	shift: Vector3?,
+	crewHull: boolean?,
 }
 
 -- Per-part paint (hangar designs): geometry.paint[component] = { r, g, b } recolours
@@ -114,7 +118,17 @@ end
 
 -- Local body-frame (metres) CFrame -> world CFrame.
 local function worldCF(ctx: Ctx, localCF: CFrame): CFrame
-	return ctx.coreCF * (CFrame.new(localCF.Position * S) * localCF.Rotation)
+	local p = localCF.Position
+	if ctx.shift then
+		p += ctx.shift
+	end
+	return ctx.coreCF * (CFrame.new(p * S) * localCF.Rotation)
+end
+
+-- The flight deck's eye point in the current hull's own frame (twin hulls: the config
+-- gives it in body axes, but the hull is being built as if it sat on the centreline).
+local function eyePoint(ctx: Ctx): Vector3
+	return v3(ctx.cfg.cameras.cockpit) - (ctx.shift or Vector3.zero)
 end
 
 local function weld(a: BasePart, b: BasePart, name: string?)
@@ -445,7 +459,7 @@ local function buildFuselage(ctx: Ctx)
 	local HW, H = bodyHalf(g)
 	local cockpitStyle = (ctx.cfg.geometry.cockpit or {}).style or "airliner"
 	-- the nose barrel is hidden from the cockpit camera unless the pilot sits up in a canopy
-	local hideFwd = if g.canopy then nil else "HideInCockpit"
+	local hideFwd = if g.canopy or ctx.crewHull == false then nil else "HideInCockpit"
 
 	local function compAt(z: number): string
 		return if z < g.forwardSplitZ then "ForwardFuselage" elseif z < g.aftSplitZ then "Fuselage" else "AftFuselage"
@@ -537,7 +551,8 @@ local function buildFuselage(ctx: Ctx)
 	-- heights (ws.yLow / ws.yHigh, in the surface's own frame), so every pane meets the
 	-- surface at the right place whatever the nose shape.
 	local ws = g.windscreen
-	if ws ~= false and not g.canopy and not (g.cabin and g.cabin.windscreen) then
+	-- (a twin's empty hull has no flight deck, so no glazing either)
+	if ws ~= false and not g.canopy and not (g.cabin and g.cabin.windscreen) and ctx.crewHull ~= false then
 		ws = ws or {}
 		local cf, semi = noseCF, noseSemi
 		if ws.surface == "hump" and g.hump then
@@ -547,7 +562,7 @@ local function buildFuselage(ctx: Ctx)
 			cf = CFrame.new(0, baseY, h.startZ + h.frontTaper)
 			semi = Vector3.new(hw, h.top - baseY, h.frontTaper)
 		end
-		local eye = v3(ctx.cfg.cameras.cockpit)
+		local eye = eyePoint(ctx)
 		local eyeLocal = cf:PointToObjectSpace(eye)
 		local yLow = ws.yLow or (eyeLocal.Y - 0.05)
 		local yHigh = math.min(ws.yHigh or (eyeLocal.Y + 0.55), semi.Y * 0.93)
@@ -1877,7 +1892,7 @@ local function buildFloats(ctx: Ctx)
 		for _, st in f.struts do
 			local foot = Vector3.new(x, f.y + hh * 0.9, st.z)
 			local head = Vector3.new(sx * st.x, st.y, st.z + (st.lean or 0))
-			rod(ctx, comp, "FloatStrut", foot, head, 0.08, rgb(liv.wing), { hull = true })
+			rod(ctx, comp, "FloatStrut", foot, head, f.strutDiameter or 0.08, rgb(liv.wing), { hull = true })
 			if f.brace ~= false then
 				rod(ctx, comp, "FloatStrut", foot, Vector3.new(sx * 0.1, st.y, st.z + 0.4), 0.05, rgb(liv.wing))
 			end
@@ -1963,7 +1978,7 @@ local function buildCanopyCockpit(ctx: Ctx)
 	local g = ctx.cfg.geometry
 	local fz = g.fuselage
 	local cp = g.cockpit or {}
-	local eye = v3(ctx.cfg.cameras.cockpit)
+	local eye = eyePoint(ctx)
 	local comp = if eye.Z < fz.forwardSplitZ then "ForwardFuselage" else "Fuselage"
 	local dark = Color3.fromRGB(44, 46, 52)
 	local black = Color3.fromRGB(22, 23, 26)
@@ -2007,7 +2022,7 @@ local function buildCockpit(ctx: Ctx)
 	if fz.canopy then
 		buildCanopyCockpit(ctx)
 	else
-		local eye = v3(ctx.cfg.cameras.cockpit)
+		local eye = eyePoint(ctx)
 		local wall = Color3.fromRGB(196, 198, 202)
 		local dark = Color3.fromRGB(44, 46, 52)
 		local black = Color3.fromRGB(22, 23, 26)
@@ -2083,11 +2098,415 @@ local function buildCockpit(ctx: Ctx)
 	seat.CanTouch = false
 	seat.Massless = true
 	seat.CollisionGroup = GameConfig.CollisionGroups.Aircraft
-	seat.CFrame = worldCF(ctx, CFrame.new(v3(g.seat)))
+	seat.CFrame = worldCF(ctx, CFrame.new(v3(g.seat) - (ctx.shift or Vector3.zero)))
 	seat:SetAttribute("Component", "ForwardFuselage")
 	local comp = getComponent(ctx, "ForwardFuselage")
 	seat.Parent = comp
 	weld(comp.PrimaryPart :: BasePart, seat)
+end
+
+-- Detail pass ---------------------------------------------------------------------------
+-- The small things that make a model read as a real aircraft: antennas, pitot probes,
+-- static wicks, flap-track fairings, strobes, landing lights, cargo-door outlines, oleo
+-- struts with torque links, exhaust petals, helicopter steps and door rails. It runs after
+-- the main build and only adds parts (to the component they sit on, so they dent, tear
+-- off and shatter with it). Every piece works from the same geometry data, so hand-made
+-- aircraft and hangar designs both get it, and `geometry.details = false` turns it off.
+
+-- Leading-edge point, chord and thickness `s` metres out along a half-surface (like
+-- buildHalfSurface's own functions).
+local function surfaceAt(spec: any, sx: number, s: number): (Vector3, number, number)
+	local rl = spec.rootLE
+	local le = Vector3.new(sx * (rl[1] + s), rl[2] + s * math.tan(math.rad(spec.dihedralDeg or 0)), rl[3] + s * math.tan(math.rad(spec.sweepDeg or 0)))
+	local f = s / spec.span
+	local c = spec.rootChord + (spec.tipChord - spec.rootChord) * f
+	local t0 = spec.rootThickness or spec.thickness or 0.3
+	local t1 = spec.tipThickness or (spec.thickness or t0) * 0.6
+	return le, c, t0 + (t1 - t0) * f
+end
+
+-- A text-free outline (doors, hatches) drawn on a transparent panel against the skin.
+local function outline(ctx: Ctx, comp: string, sx: number, x: number, y: number, z: number, w: number, h: number, color: Color3, tag: string?)
+	local p = add(ctx, comp, "DoorOutline", "block", Vector3.new(0.02, h, w), CFrame.new(sx * x, y, z), Color3.new(1, 1, 1), { transparency = 1, tag = tag })
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = if sx > 0 then Enum.NormalId.Right else Enum.NormalId.Left
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 24
+	gui.LightInfluence = 1
+	gui.Parent = p
+	local f = Instance.new("Frame")
+	f.Size = UDim2.fromScale(1, 1)
+	f.BackgroundTransparency = 1
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = color
+	stroke.Thickness = 2
+	stroke.Parent = f
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0.12, 0)
+	c.Parent = f
+	f.Parent = gui
+end
+
+-- A swept blade antenna standing on (or hanging under) the skin at `base`.
+local function bladeAntenna(ctx: Ctx, comp: string, base: Vector3, h: number, down: boolean, tag: string?)
+	local cf = CFrame.new(base + Vector3.new(0, if down then -h / 2 else h / 2, 0))
+	if down then
+		cf *= CFrame.Angles(0, 0, math.pi)
+	end
+	add(ctx, comp, "Antenna", "wedge", Vector3.new(math.max(0.03, h * 0.12), h, h * 1.5), cf, Color3.fromRGB(70, 72, 78), { tag = tag })
+end
+
+local function detailFuselage(ctx: Ctx, kind: string)
+	local geo = ctx.cfg.geometry
+	local g = geo.fuselage
+	if not g or not g.cabinStartZ or not g.forwardSplitZ or not g.aftSplitZ or not g.cabinEndZ then
+		return
+	end
+	local R = g.radius
+	local deck = g.deck or 0
+	local HW, H = bodyHalf(g)
+	local liv = geo.livery
+	local body = rgb(liv.body)
+	local airliner = not g.canopy and not g.cabin and g.windscreen ~= false and not geo.heli
+	local hideFwd = if g.canopy then nil else "HideInCockpit"
+	local function compAt(z: number): string
+		return if z < g.forwardSplitZ then "ForwardFuselage" elseif z < g.aftSplitZ then "Fuselage" else "AftFuselage"
+	end
+	local function topAt(z: number): number
+		local h = g.hump
+		if h and z > h.startZ + h.frontTaper and z < h.endZ - h.rearTaper then
+			return h.top
+		end
+		return H
+	end
+	local antH = math.clamp(R * 0.2, 0.1, 0.55)
+
+	-- antennas: blades on the crown and belly (a whip on small cabins), none on top of a
+	-- helicopter, where the rotor mast and cowling sit
+	local zF = (g.cabinStartZ + g.forwardSplitZ) / 2
+	local zA = (g.aftSplitZ + g.cabinEndZ) / 2
+	if not geo.heli then
+		if R < 0.8 and g.cabin then
+			local z = zA
+			local base = Vector3.new(0, H - 0.02, z)
+			rod(ctx, compAt(z), "Antenna", base, base + Vector3.new(0, 0.55, 0.35), 0.025, Color3.fromRGB(40, 40, 44))
+		else
+			local zTop = if g.canopy then math.max(zA, g.canopy.z1 + 0.6) else zF
+			if zTop < g.cabinEndZ then
+				bladeAntenna(ctx, compAt(zTop), Vector3.new(0, topAt(zTop) - 0.02, zTop), antH, false, if compAt(zTop) == "ForwardFuselage" then hideFwd else nil)
+			end
+			if not g.canopy then
+				bladeAntenna(ctx, compAt(zA), Vector3.new(0, H - 0.02, zA), antH * 0.8, false)
+			end
+		end
+	end
+	local w = geo.wing
+	local fz0, fz1 = math.huge, -math.huge
+	if w and (w.mount or "low") == "low" and g.bellyFairing ~= false then
+		fz0, fz1 = w.rootLE[3] - 1.5, w.rootLE[3] + w.rootChord + 2.5
+	end
+	if not g.boatHull then
+		local bottom = -H + 0.02
+		for _, z in { zF, zA } do
+			if z < fz0 - 0.4 or z > fz1 + 0.4 then
+				bladeAntenna(ctx, compAt(z), Vector3.new(0, bottom, z + 0.3), antH * 0.7, true, if compAt(z) == "ForwardFuselage" then hideFwd else nil)
+			end
+		end
+	end
+
+	-- pitot probes and angle-of-attack vanes on both sides of an airliner nose
+	local noseLen = g.cabinStartZ - g.noseZ
+	if airliner and R >= 0.9 and noseLen > 0.8 then
+		local noseTilt = math.atan2(g.noseDrop or 0.35, noseLen)
+		local noseCF = CFrame.new(0, 0, g.cabinStartZ) * CFrame.Angles(noseTilt, 0, 0)
+		local semi = Vector3.new(HW, H, noseLen)
+		local k = math.clamp(R / 2, 0.45, 1.3)
+		for _, sx in { -1, 1 } do
+			local base = ellRingPoint(noseCF, semi, -H * 0.12, math.rad(sx * 72), 0)
+			local out = base + Vector3.new(sx * 0.14 * k, 0, 0)
+			rod(ctx, "ForwardFuselage", "PitotMast", base - Vector3.new(sx * 0.02, 0, 0), out, 0.05 * k, METAL, { material = Enum.Material.Metal, tag = "HideInCockpit" })
+			rod(ctx, "ForwardFuselage", "Pitot", out + Vector3.new(0, 0, 0.05 * k), out + Vector3.new(0, 0, -0.28 * k), 0.035 * k, METAL, { material = Enum.Material.Metal, tag = "HideInCockpit" })
+			local vane = ellRingPoint(noseCF, semi, H * 0.12, math.rad(sx * 80), 0.02)
+			add(ctx, "ForwardFuselage", "AoaVane", "block", Vector3.new(0.02, 0.07 * k, 0.16 * k), CFrame.new(vane + Vector3.new(sx * 0.05 * k, 0, 0)) * CFrame.Angles(math.rad(-30), 0, 0), DARK_METAL, { tag = "HideInCockpit" })
+		end
+	end
+
+	-- cargo doors on the lower right side of an airliner (outlines, like the cabin doors)
+	if airliner and R >= 1.5 and kind == "turbofan" then
+		local y = -R * 0.5
+		local x = math.sqrt(math.max(0.01, R * R - y * y)) + 0.01
+		local dw, dh = math.clamp(R * 1.2, 1.6, 3.4), math.clamp(R * 0.6, 0.9, 1.9)
+		local doors = { g.forwardSplitZ - dw * 0.9, g.aftSplitZ + dw * 0.6 }
+		for _, z in doors do
+			if z - dw / 2 > g.cabinStartZ + 1 and z + dw / 2 < g.cabinEndZ - 0.3 and (z + dw / 2 < fz0 or z - dw / 2 > fz1) then
+				outline(ctx, compAt(z), 1, x, y - deck / 2, z, dw, dh, darker(body, 0.35), if compAt(z) == "ForwardFuselage" then hideFwd else nil)
+			end
+		end
+	end
+
+	-- fighters: formation lights (dim green strips) on the nose sides and under the canopy
+	if g.canopy and kind == "jet" then
+		local c = g.canopy
+		local col = Color3.fromRGB(150, 255, 170)
+		for _, sx in { -1, 1 } do
+			local z = c.z0 - 0.6
+			if z > g.noseZ + 0.8 then
+				add(ctx, compAt(z), "FormationLight", "block", Vector3.new(0.02, 0.06, 0.45), CFrame.new(sx * (HW * 0.98), 0.05, z), col, { material = Enum.Material.Neon, transparency = 0.35, noShadow = true })
+			end
+			local z2 = (c.z1 + g.aftSplitZ) / 2
+			if z2 < g.cabinEndZ then
+				add(ctx, compAt(z2), "FormationLight", "block", Vector3.new(0.02, 0.06, 0.45), CFrame.new(sx * (HW * 0.98), 0.1, z2), col, { material = Enum.Material.Neon, transparency = 0.35, noShadow = true })
+			end
+		end
+	end
+end
+
+local function detailWings(ctx: Ctx, kind: string)
+	local geo = ctx.cfg.geometry
+	local w = geo.wing
+	if not w or not w.span or w.span < 1 then
+		return
+	end
+	local bigJet = kind == "turbofan" and w.span >= 9 and (w.mount or "low") ~= "high"
+	local k = math.clamp(w.span / 15, 0.4, 1.4)
+	local wickColor = Color3.fromRGB(40, 40, 44)
+	-- engine stations (wing-mounted), so fairings keep clear of the pylons
+	local engX = {}
+	for _, e in ctx.cfg.engines do
+		table.insert(engX, e.pos[1])
+	end
+	for _, sx in { -1, 1 } do
+		local comp = if sx < 0 then "LeftWing" else "RightWing"
+		-- static wicks on the trailing edge out by the tip
+		for _, f in { 0.86, 0.93, 0.99 } do
+			local le, c = surfaceAt(w, sx, w.span * f)
+			local te = le + Vector3.new(0, 0, c)
+			rod(ctx, comp, "StaticWick", te - Vector3.new(0, 0, 0.02), te + Vector3.new(0, -0.02, 0.28 * k), 0.025, wickColor)
+		end
+		-- folding wingtip: the hinge line across the upper skin
+		if w.foldAt then
+			local s = w.span * w.foldAt
+			local le, c, th = surfaceAt(w, sx, s)
+			local up = Vector3.new(0, th / 2 + 0.02, 0)
+			rod(ctx, comp, "FoldHinge", le + up + Vector3.new(0, 0, th * 0.4), le + up + Vector3.new(0, 0, c * 0.97), 0.07, darker(rgb(geo.livery.wing), 0.35))
+		end
+		-- white strobe just behind the navigation light
+		local tip = surfaceAt(w, sx, w.span)
+		local _, tc = surfaceAt(w, sx, w.span)
+		add(ctx, comp, "Strobe", "ball", Vector3.one * math.clamp(w.span / 50, 0.1, 0.2), CFrame.new(tip + Vector3.new(0, 0.04, tc * 0.85)), Color3.new(1, 1, 1), { material = Enum.Material.Neon, tag = "Strobe" })
+		if bigJet then
+			-- landing light in the wing root's leading edge
+			local le, _, th = surfaceAt(w, sx, w.span * 0.1)
+			add(ctx, comp, "WingLandingLight", "block", Vector3.new(0.3 * k, th * 0.35, 0.05), CFrame.new(le + Vector3.new(0, 0, 0.02)), Color3.fromRGB(255, 252, 235), { material = Enum.Material.Neon, noShadow = true })
+			-- flap-track fairings ("canoes") under the trailing edge
+			if ctx.cfg.aero and ctx.cfg.aero.flaps then
+				local n = math.clamp(math.floor(w.span / 6 + 0.5), 1, 4)
+				local flapEnd = w.flapEnd or 0.6
+				for i = 1, n do
+					local f = 0.1 + (flapEnd - 0.05) * (i - 0.5) / n
+					if i == n and n >= 3 then
+						f = math.min(0.9, flapEnd + 0.12) -- the outermost one under the aileron
+					end
+					local s = w.span * f
+					local le2, c, th2 = surfaceAt(w, sx, s)
+					local clear = true
+					for _, ex in engX do
+						if ex * sx > 0 and math.abs(le2.X - ex) < 1.2 * k then
+							clear = false
+						end
+					end
+					if clear then
+						local hh = math.clamp(c * 0.07, 0.12, 0.45)
+						ellipsoid(ctx, comp, "FlapFairing", CFrame.new(le2.X, le2.Y - th2 * 0.5 - hh * 0.45, le2.Z + c * 0.8), Vector3.new(math.clamp(c * 0.04, 0.07, 0.3), hh, c * 0.42), darker(rgb(geo.livery.wing), 0.05))
+					end
+				end
+			end
+		end
+	end
+	-- wicks on the tailplane tips and the top of the fin
+	local h = geo.hstab
+	if h and h.span and h.span > 0.5 then
+		for _, sx in { -1, 1 } do
+			for _, f in { 0.8, 0.97 } do
+				local le, c = surfaceAt(h, sx, h.span * f)
+				local te = le + Vector3.new(0, 0, c)
+				rod(ctx, "HorizontalStab", "StaticWick", te - Vector3.new(0, 0, 0.02), te + Vector3.new(0, -0.02, 0.22 * k), 0.025, wickColor)
+			end
+		end
+	end
+	local v = geo.vstab
+	if v and v.height and v.height > 0.5 then
+		local fins = if (v.count or 1) == 2 then { -1, 1 } else { 0 }
+		for _, fs in fins do
+			local cant = math.rad(v.cantDeg or 0) * fs
+			local upDir = Vector3.new(math.sin(cant), math.cos(cant), 0)
+			for _, f in { 0.75, 0.95 } do
+				local hgt = v.height * f
+				local le = Vector3.new(fs * (v.spacing or 0) / 2, v.rootLE[2], v.rootLE[3]) + upDir * hgt + Vector3.new(0, 0, hgt * math.tan(math.rad(v.sweepDeg)))
+				local c = v.rootChord + (v.tipChord - v.rootChord) * f
+				local te = le + Vector3.new(0, 0, c)
+				rod(ctx, "VerticalStab", "StaticWick", te - Vector3.new(0, 0, 0.02), te + Vector3.new(0, -0.03, 0.22 * k), 0.025, wickColor)
+			end
+		end
+	end
+end
+
+local function detailEngines(ctx: Ctx, kind: string)
+	local geo = ctx.cfg.geometry
+	local eg = geo.engine
+	if not eg then
+		return
+	end
+	for _, e in ctx.cfg.engines do
+		local p = v3(e.pos)
+		local comp = e.component
+		if kind == "turbofan" and eg.length and eg.radius then
+			-- thrust-reverser sleeve seam and a fan-cowl hinge line
+			local L, R = eg.length, eg.radius
+			local zf = p.Z - L / 2
+			add(ctx, comp, "ReverserSeam", "cylinder", Vector3.new(0.04, R * 2.02, R * 2.02), CFrame.new(p.X, p.Y, zf + L * 0.47) * ALONG_Z, darker(rgb(geo.livery.engine), 0.3))
+			add(ctx, comp, "CowlLatch", "block", Vector3.new(0.03, 0.05, L * 0.22), CFrame.new(p.X, p.Y - R * 1.0, zf + L * 0.38), darker(rgb(geo.livery.engine), 0.25))
+		elseif kind == "jet" and e.afterburner then
+			-- variable nozzle petals ("turkey feathers") closing in a little at the back
+			local rn = eg.nozzleRadius or 0.45
+			local n = 12
+			local wdt = 2 * math.pi * rn / n * 1.08
+			for b = 0, n - 1 do
+				local a = 2 * math.pi * (b + 0.5) / n
+				local radial = Vector3.new(math.cos(a), math.sin(a), 0)
+				local tangent = Vector3.new(-math.sin(a), math.cos(a), 0)
+				local cf = CFrame.fromMatrix(p + radial * (rn * 0.97) + Vector3.new(0, 0, 0.02), radial, tangent) * CFrame.Angles(0, math.rad(-7), 0)
+				add(ctx, comp, "NozzlePetal", "block", Vector3.new(0.04, wdt, 0.34), cf, if b % 2 == 0 then HOT_METAL else DARK_METAL, { material = Enum.Material.Metal })
+			end
+		end
+	end
+end
+
+-- Oleo struts: a thick upper cylinder over the chrome slider, torque links, and a brace
+-- on the main legs. Welded to the leg, so they fold away with it.
+local function detailGear(ctx: Ctx)
+	if ctx.cfg.gear.fixed then
+		return
+	end
+	for _, u in ctx.cfg.gear.units do
+		if u.skid or u.brace or (u.wheelRadius or 0) < 0.28 then
+			continue
+		end
+		local comp = ctx.comps[u.component]
+		if not comp then
+			continue
+		end
+		local leg: BasePart? = nil
+		for _, d in (comp :: any):GetDescendants() do
+			if d.ClassName == "Motor6D" and d.Name == "GearMotor" and d:GetAttribute("GearName") == u.name then
+				leg = d.Part1
+			end
+		end
+		if not leg then
+			continue
+		end
+		local attach = v3(u.pos)
+		local L = u.strutLength
+		local legD = u.legDiameter or math.clamp(u.wheelRadius * 0.6, 0.07, 0.26)
+		local strut = Color3.fromRGB(150, 152, 158)
+		local function onLeg(part: BasePart?)
+			if part then
+				weld(leg :: BasePart, part)
+			end
+		end
+		onLeg(rod(ctx, u.component, "OleoCylinder", attach - Vector3.new(0, 0.02, 0), attach - Vector3.new(0, L * 0.52, 0), legD * 1.35, strut, { noWeld = true, material = Enum.Material.Metal }))
+		-- torque links on the side away from the wheels' travel: ahead of a nose leg, behind a main leg
+		local nose = (u.steerMaxDeg or 0) > 0
+		local dz = if nose then -1 else 1
+		local a = attach - Vector3.new(0, L * 0.5, 0) + Vector3.new(0, 0, dz * legD * 0.7)
+		local knee = attach - Vector3.new(0, L * 0.66, 0) + Vector3.new(0, 0, dz * legD * 2.2)
+		local b = attach - Vector3.new(0, L * 0.82, 0) + Vector3.new(0, 0, dz * legD * 0.7)
+		onLeg(rod(ctx, u.component, "TorqueLink", a, knee, legD * 0.35, strut, { noWeld = true }))
+		onLeg(rod(ctx, u.component, "TorqueLink", knee, b, legD * 0.35, strut, { noWeld = true }))
+		if not nose then
+			-- side brace up into the wing / body
+			local sx = if attach.X < 0 then -1 elseif attach.X > 0 then 1 else 0
+			if sx ~= 0 then
+				onLeg(rod(ctx, u.component, "SideBrace", attach - Vector3.new(0, L * 0.42, 0), attach + Vector3.new(-sx * L * 0.45, -0.05, 0), legD * 0.5, strut, { noWeld = true, material = Enum.Material.Metal }))
+			end
+		end
+	end
+end
+
+local function detailHelicopter(ctx: Ctx)
+	local geo = ctx.cfg.geometry
+	local h = geo.heli
+	if not h then
+		return
+	end
+	local g = geo.fuselage
+	local HW, H = bodyHalf(g)
+	local liv = geo.livery
+	local body = rgb(liv.body)
+	local metal = Color3.fromRGB(150, 154, 160)
+	local function compAt(z: number): string
+		return if z < g.forwardSplitZ then "ForwardFuselage" elseif z < g.aftSplitZ then "Fuselage" else "AftFuselage"
+	end
+	-- sliding cabin doors: outline and the rail they run on, each side
+	local z0, z1 = g.forwardSplitZ + 0.05, math.min(g.aftSplitZ, g.cabinEndZ) - 0.1
+	if z1 - z0 > 0.8 then
+		local dw = math.min(z1 - z0, 1.6)
+		local zc = (z0 + z1) / 2
+		for _, sx in { -1, 1 } do
+			outline(ctx, "Fuselage", sx, HW + 0.03, -H * 0.1, zc, dw, H * 1.25, darker(body, 0.4))
+			rod(ctx, "Fuselage", "DoorRail", Vector3.new(sx * (HW + 0.04), H * 0.55, zc - dw / 2), Vector3.new(sx * (HW + 0.04), H * 0.55, zc + dw * 0.9), 0.05, metal, { material = Enum.Material.Metal })
+			-- step under the door (skid helicopters have the cross tubes instead)
+			if not h.skids then
+				add(ctx, "Fuselage", "Step", "block", Vector3.new(0.22, 0.04, 0.4), CFrame.new(sx * (HW + 0.1), -H * 0.85, zc - dw * 0.25), DARK_METAL)
+			end
+		end
+	end
+	-- antennas: belly blade, VHF whip on the boom, and a wire from the cabin roof to the fin
+	local bm = h.boom
+	if bm then
+		local zb = bm.z0 + (bm.z1 - bm.z0) * 0.35
+		local yb = bm.y0 + (bm.y1 - bm.y0) * 0.35 + (bm.r0 + (bm.r1 - bm.r0) * 0.35)
+		rod(ctx, "AftFuselage", "Antenna", Vector3.new(0, yb - 0.02, zb), Vector3.new(0, yb + 0.5, zb + 0.25), 0.03, Color3.fromRGB(40, 40, 44))
+		-- beacon on the boom and a tail skid guarding the tail rotor
+		add(ctx, "AftFuselage", "Beacon", "ball", Vector3.one * 0.14, CFrame.new(0, yb + 0.03, zb - 0.6), Color3.fromRGB(255, 30, 30), { material = Enum.Material.Neon, tag = "Beacon" })
+		local tailBot = bm.y1 - bm.r1
+		rod(ctx, "AftFuselage", "TailSkid", Vector3.new(0, tailBot + 0.05, bm.z1 - 1.2), Vector3.new(0, tailBot - 0.55, bm.z1 - 0.2), 0.06, metal, { material = Enum.Material.Metal })
+	end
+	bladeAntenna(ctx, compAt((g.forwardSplitZ + g.aftSplitZ) / 2), Vector3.new(0, -H + 0.02, (g.forwardSplitZ + g.aftSplitZ) / 2), 0.22, true)
+	-- engine intake screens either side of the cowling, and a pitot on the nose
+	local cw = h.cowl
+	if cw then
+		for _, sx in { -1, 1 } do
+			add(ctx, "Fuselage", "IntakeScreen", "block", Vector3.new(0.03, cw.height * 0.6, (cw.z1 - cw.z0) * 0.22), CFrame.new(sx * cw.halfWidth * 0.92, cw.y + cw.height * 0.1, cw.z0 + (cw.z1 - cw.z0) * 0.3), INTAKE_DARK)
+		end
+	end
+	local nz = g.noseZ + 0.35
+	rod(ctx, "ForwardFuselage", "Pitot", Vector3.new(HW * 0.35, -H * 0.2, nz + 0.2), Vector3.new(HW * 0.35, -H * 0.2, nz - 0.35), 0.04, METAL, { material = Enum.Material.Metal, tag = "HideInCockpit" })
+	-- landing light under the chin
+	add(ctx, "ForwardFuselage", "ChinLight", "block", Vector3.new(0.2, 0.05, 0.2), CFrame.new(0, -H * 0.92, g.cabinStartZ + 0.2), Color3.fromRGB(255, 252, 235), { material = Enum.Material.Neon, noShadow = true, tag = "HideInCockpit" })
+end
+
+local function buildFuselageDetails(ctx: Ctx)
+	local geo = ctx.cfg.geometry
+	if geo.details == false then
+		return
+	end
+	detailFuselage(ctx, (geo.engine and geo.engine.kind) or "turbofan")
+end
+
+local function buildDetails(ctx: Ctx)
+	local geo = ctx.cfg.geometry
+	if geo.details == false then
+		return
+	end
+	local kind = (geo.engine and geo.engine.kind) or "turbofan"
+	if geo.heli then
+		detailHelicopter(ctx)
+	else
+		detailWings(ctx, kind)
+		detailEngines(ctx, kind)
+	end
+	detailGear(ctx)
 end
 
 -- Core: invisible box whose size reproduces the configured principal inertias.
@@ -2179,15 +2598,36 @@ function AircraftBuilder.build(cfg: any, cf: CFrame): Model
 		getComponent(ctx, name)
 	end
 
-	buildFuselage(ctx)
+	-- Twin-fuselage aircraft (geometry.fuselage.twin = { spacing, crewSide }): the same
+	-- hull and tail are built twice, either side of the centreline, into the same
+	-- components; the flight deck goes in the crew hull only.
+	local twin = cfg.geometry and cfg.geometry.fuselage and cfg.geometry.fuselage.twin
+	local hulls: { number } = if twin then { -1, 1 } else { 0 }
+	local crewSide = if twin then (twin.crewSide or 1) else 0
+	local function onHull(sx: number, fn: (Ctx) -> ())
+		if twin then
+			ctx.shift = Vector3.new(sx * twin.spacing / 2, 0, 0)
+			ctx.crewHull = sx == crewSide
+		end
+		fn(ctx)
+		ctx.shift = nil
+		ctx.crewHull = nil
+	end
+	for _, sx in hulls do
+		onHull(sx, buildFuselage)
+		onHull(sx, buildTail)
+	end
 	buildWings(ctx)
-	buildTail(ctx)
 	buildEngines(ctx)
 	buildVtolNozzles(ctx)
 	buildHelicopter(ctx)
 	buildGear(ctx)
 	buildFloats(ctx)
-	buildCockpit(ctx)
+	onHull(crewSide, buildCockpit)
+	for _, sx in hulls do
+		onHull(sx, buildFuselageDetails)
+	end
+	buildDetails(ctx)
 
 	return model
 end

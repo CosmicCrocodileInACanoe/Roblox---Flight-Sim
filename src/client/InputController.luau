@@ -141,11 +141,31 @@ function InputController:_press(name: string)
 	end
 end
 
+-- Roblox chat opens with / by default, and / ejects while flying: move the chat key to
+-- ' while the flight keys are bound, and put it back after (the chat window and its
+-- button work as usual either way).
+local CHAT_KEY_IN_FLIGHT = Enum.KeyCode.Quote
+local function chatConfig(): any
+	local ok, cfg = pcall(function()
+		return game:GetService("TextChatService"):FindFirstChildOfClass("ChatInputBarConfiguration")
+	end)
+	return if ok then cfg else nil
+end
+
 function InputController:bind()
 	if self.bound then
 		return
 	end
 	self.bound = true
+	local chat = chatConfig()
+	if chat then
+		pcall(function()
+			if chat.KeyboardKeyCode ~= CHAT_KEY_IN_FLIGHT then
+				self.chatKey = chat.KeyboardKeyCode
+			end
+			chat.KeyboardKeyCode = CHAT_KEY_IN_FLIGHT
+		end)
+	end
 	local keys = {}
 	for k in HOLD_KEYS do
 		table.insert(keys, k)
@@ -169,6 +189,12 @@ function InputController:unbind()
 	end
 	self.bound = false
 	ContextActionService:UnbindAction("FlightControls")
+	local chat = chatConfig()
+	if chat and self.chatKey then
+		pcall(function()
+			chat.KeyboardKeyCode = self.chatKey
+		end)
+	end
 	table.clear(self.held)
 	table.clear(self.virtualHeld)
 	self.stick.active = false

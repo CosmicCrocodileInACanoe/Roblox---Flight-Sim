@@ -48,8 +48,10 @@ Controls.KEYMAP = {
 	{ action = "nozzlesUp", kind = "press", group = "Aircraft systems", label = "VTOL: nozzles / rotors forward a notch (back to flying)", keys = { "Five" } },
 	{ action = "silenceAlarms", kind = "press", group = "Aircraft systems", label = "Silence the master warning / fire bell (push the flashing light)", keys = { "Six" } },
 	{ action = "waterDrop", kind = "hold", group = "Aircraft systems", label = "Drop water (water bomber; skim the sea to refill)", keys = { "L" } },
+	-- (Slash opens the chat in Roblox; InputController moves the chat key while flying)
+	{ action = "eject", kind = "press", group = "Aircraft systems", label = "Eject / jump out with a parachute (/ or Space again opens it early; W A S D steer)", keys = { "Slash" } },
 	-- Camera and game
-	{ action = "camera", kind = "press", group = "Camera and game", label = "Camera: chase / cockpit / tower", keys = { "C", "ButtonR3" } },
+	{ action = "camera", kind = "press", group = "Camera and game", label = "Camera: chase / cockpit / wing / tail / belly / tower / free", keys = { "C", "ButtonR3" } },
 	{ action = "assist", kind = "press", group = "Camera and game", label = "Easy / Free / Assisted / Simulation mode", keys = { "T" } },
 	{ action = "controls", kind = "press", group = "Camera and game", label = "Show / hide this controls list", keys = { "K" } },
 	{ action = "panel", kind = "press", group = "Camera and game", label = "Show / hide on-screen buttons", keys = { "U" } },

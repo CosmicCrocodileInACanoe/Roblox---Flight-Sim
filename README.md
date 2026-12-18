@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 1,695 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 1,850 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `1695 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `1850 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -81,7 +81,8 @@ Expected: `1695 passed, 0 failed`. These tests do not start Roblox. (`run.sh` em
 | [ / ] | Pitch trim (Simulation mode) |
 | T | Cycle Easy (default) / Free / Assisted / Simulation |
 | U | Show / hide the on-screen buttons (throttle lever, stick, gear, flaps, brakes...) |
-| C | Camera: chase / cockpit / tower |
+| C | Camera: chase / cockpit / wing / tail / belly / tower / free (see "Camera views") |
+| / | Eject (fighters) or jump out with a parachute (any aircraft; see "Ejecting and jumping out") |
 | Right mouse drag, wheel | Look around (re-centres after 10 s), camera distance |
 | H | Hide HUD |
 | O | Background music on / off |
@@ -94,6 +95,62 @@ Expected: `1695 passed, 0 failed`. These tests do not start Roblox. (`run.sh` em
 A typical first flight: spawn at an HBR runway threshold, press I and wait for the engines,
 set flaps 2 (press F twice), hold Shift for full throttle, pull back gently at about 145 kt,
 press G after a positive climb, then press V to bring the flaps up above 180 kt.
+
+## Camera views
+
+**C** steps through seven views, and the HUD names each one as you switch:
+
+| View | Where it is |
+| --- | --- |
+| Chase | Behind the aircraft, following its heading with a little lag (the default) |
+| Cockpit | The pilot's seat |
+| Wing | Out of a left cabin window just behind the wing, looking along the wing to the tip |
+| Tail | On top of the fin, looking forward along the roof to the nose |
+| Belly | Under the fuselage, looking down and ahead at the ground going by (and the gear coming down) |
+| Tower | The nearest airport's tower, zooming in as you fly away (a spotter ahead of you away from airports) |
+| Free | Orbit anywhere round the aircraft with the right mouse, even from underneath. It doesn't turn with the aircraft, and the wheel zooms much further out |
+
+Wing, tail and belly are bolted to the airframe, so they bank and shake with it. Right mouse
+drag looks around in every view. They are placed from each aircraft's own shape, including
+planes from the hangar and the helicopters (their "wing" view looks back along the cabin side).
+
+## Passengers boarding
+
+Every flight that starts on the ground at an airport (a gate or a runway) begins with the
+passengers getting on, live, while you sit in the cockpit. The front left door opens with
+airstairs against it, an apron bus parks off the left side, and the passengers walk over,
+climb the stairs and go in. The HUD counts them ("Boarding: 96 of 179 passengers on
+board..."), and it takes about half a minute whatever the size of the aircraft. Light
+aircraft have no stairs: people just climb in. Watch it from the cockpit (look left with the
+right mouse), or press C for the wing or chase view.
+
+You don't have to wait: start taxiing whenever you like and the doors close on whoever is
+still outside ("Doors closed early: 14 of 179 passengers made it on board"). Single-seaters,
+Stunts races and flights that start in the air or on the water skip boarding.
+
+## Ejecting and jumping out
+
+Press **/** (or the red EJECT / JUMP OUT button) in any aircraft:
+
+- **Fighters, jets and racers with a bubble canopy** eject: the canopy blows off, the seat
+  fires you up and clear, then falls away when your parachute opens.
+- **Everything else** (airliners, light aircraft, helicopters): you jump out of the front
+  left door and fall clear.
+- **On the ground** (lower than 6 m and slower than 20 m/s) there's no parachute: you climb
+  out next to the aircraft.
+
+The parachute opens by itself after a second or two once you're below 900 m (above that you
+free-fall at about 200 km/h until you get there), or press **/** or **Space** again to open
+it sooner. Under the canopy you come down at about 5.5 m/s; steer with **W A S D**. Press
+**C** to swap between watching yourself and watching your aircraft. When you land you're on
+foot: walk around, or press **M** for the menu or **R** to fly again. Land in the sea and you
+swim.
+
+The empty aircraft keeps flying the way it was going for a few seconds, then the throttle
+comes back, a wing drops and it winds down into a spiral until it hits the ground (and the
+emergency services come as for any crash). From 1,500 m that takes about 25 to 40 seconds;
+from cruising height a minute or two. On the ground it just stops with the brakes on. Fix all
+doesn't work once you've left the aircraft (it would sit you back in it): press R.
 
 ## Failures and weather events
 
@@ -244,6 +301,13 @@ them arrive (helicopters hover low over the scene):
 | Crash on land | Police cars, fire trucks and ambulances drive in from the nearest airport or town, park round the wreck with their lights flashing, and the fire trucks spray it | It stays where it is |
 | Crash into the sea | Rescue boats sail out, two helicopters circle with searchlights | The wreck floats for about 8 s, then sinks: completely under by 60 s |
 | A landplane puts down on the water in one piece | Rescue boats and a ferry; life rafts take the passengers across, and the HUD counts them ("Rescued 120 of 180 passengers"); a helicopter circles | Half under after 20 s, completely under after 60 s; the HUD counts down |
+
+**Evacuation slides.** After a crash on land the emergency exits open, the slides inflate and
+the passengers slide down and walk to the ambulances. The exits wait until the wreck has
+stopped sliding and been still for 2 seconds (the call goes out while it's still moving), and
+the doors and slides ride on the wreck if it shifts afterwards. A door that faces the sky or
+the ground (a wreck on its side), is under the ground, or was on a part that broke off stays
+shut; if no door can open, the passengers climb out through the gaps beside the wreck.
 
 Seaplanes and amphibians (Puffin, Rainmaker) on the water in one piece are fine: nothing
 sinks and nobody is called. Wrecked, they sink like anything else.

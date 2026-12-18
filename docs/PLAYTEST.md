@@ -529,7 +529,7 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
 4. Paint tab: click the left wing on the plane: it gets a yellow outline and "Left wing" is
    picked. Click red: only the left wing turns red (control surfaces a shade darker). Try an
    engine, the fin, the stripe and the tail logo. "Paint the whole plane" works.
-5. Start from → each of the twelve designs loads and looks right: the Seaplane has two
+5. Start from → each of the 21 designs loads and looks right: the Seaplane has two
    floats, the Biplane two stacked wings and a two-seat canopy, the Electric an H-tail and
    forward-swept wings, the Six-engine giant three engines under each wing. With the Biplane,
    only "Low wing" can be picked.
@@ -546,6 +546,21 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
    apart like any other aircraft.
 10. Rejoin (published place with API access): your design comes back in the hangar and the
     menu.
+11. Materials: pick the Wings group, then Steel: the wings turn shiny metal, the weight
+    goes up and Airframe strength changes. "Build the whole plane from this material" with
+    Carbon fibre: the plane gets lighter and looks woven; paint a part, then "Bare material"
+    brings the material look back. Crash a carbon plane and a steel one at the same speed:
+    the carbon one shatters into more pieces, the steel one dents and holds together longer.
+12. Engines: fly the Warbird (radial rumble), the Open-rotor liner (propfan), the Pulse
+    racer (a buzzing pulsejet) and the Ramjet dart: the ramjet is weak on the runway, the
+    HUD shows RAM, and past Mach 1 it pulls hard with a roar and a flame.
+13. Add-ons: tick each one. Tip tanks and winglets can't both be on; the Biplane can't have
+    either. The belly tank and tip tanks are drawn, canards sit near the nose and make
+    the nose lift sooner on take-off, and X opens the airbrakes.
+14. Rocket workshop: pick a part, then Stainless steel: the part shines and the row says
+    "(Stainless steel)", the mass goes up. Build with the adapter tank, the aerospike, four
+    side boosters, the big solid booster and big fins: each draws right, the four boosters
+    sit evenly round the rocket and drop off together.
 
 ## C. Report back
 

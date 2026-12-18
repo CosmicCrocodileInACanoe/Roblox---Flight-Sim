@@ -178,6 +178,13 @@ function Crash.crashToughness(toughness: number?): number
 	return 1 + math.max(0, (toughness or 1) - 1) * Crash.STRENGTH.assistWeight
 end
 
+-- What a component is built from (hangar materials) scales its profile. In `crash`:
+--   toughness (x1 = aluminium): harder hits before it dents, holes or tears
+--   softness (x1): how deep it dents
+--   brittleness (0 metal .. 1 composite or wood): shallower dents, but it cracks into
+--   more, smaller pieces, which split again more easily
+local MATERIAL_KEYS = { toughness = true, softness = true, brittleness = true }
+
 -- Profile for one component. `cfg.components[name].crash` overrides any field;
 -- `crash.sections = false` disables break points, a list replaces the derived ones.
 function Crash.profile(cfg: any, name: string, toughness: number?): Profile
@@ -190,9 +197,23 @@ function Crash.profile(cfg: any, name: string, toughness: number?): Profile
 		p[k] = v
 	end
 	for k, v in over do
-		if k ~= "sections" then
+		if k ~= "sections" and not MATERIAL_KEYS[k] then
 			p[k] = v
 		end
+	end
+	local tq = if type(over.toughness) == "number" then math.clamp(over.toughness, 0.2, 5) else 1
+	local soft = if type(over.softness) == "number" then math.clamp(over.softness, 0.1, 3) else 1
+	local brittle = if type(over.brittleness) == "number" then math.clamp(over.brittleness, 0, 1) else 0
+	if tq ~= 1 or soft ~= 1 or brittle ~= 0 then
+		p.dentThreshold *= tq
+		p.sectionBreakDv *= tq
+		p.secondaryBreakDv *= tq * (1 - 0.3 * brittle)
+		p.holeDv *= tq
+		p.maxDent *= soft
+		p.maxTotalDent *= soft
+		p.maxChunks = math.floor(p.maxChunks * (1 + brittle) + 0.5)
+		p.shards = math.floor(p.shards * (1 + brittle) + 0.5)
+		p.integrity += math.floor(brittle * 2 + 0.5)
 	end
 	if over.sections == false then
 		p.sections = {}

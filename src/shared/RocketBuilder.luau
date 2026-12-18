@@ -184,15 +184,31 @@ function RocketBuilder.build(design: any, at: CFrame, weld: boolean?): (Model, n
 		elseif p.decoupler then
 			table.insert(list, cyl(ctx, d * 1.04, h, 0, y0 + h / 2, 0, col))
 			table.insert(list, cyl(ctx, d * 1.06, h * 0.25, 0, y0 + h / 2, 0, Color3.fromRGB(240, 200, 40)))
+		elseif p.adapter then
+			-- a cone-shaped tank: narrow on top (to fit the part above), wide at the bottom
+			local dTop = Rocket.DIAMETERS.S * SPM
+			cone(ctx, d, dTop, h, 0, y0, 0, col, 5, list)
+			table.insert(list, cyl(ctx, d * 1.02, math.min(0.6, h * 0.1), 0, y0 + 0.3, 0, METAL, Enum.Material.Metal))
 		elseif p.category == "tank" then
 			table.insert(list, cyl(ctx, d, h, 0, y0 + h / 2, 0, col))
 			table.insert(list, cyl(ctx, d * 1.02, math.min(0.6, h * 0.1), 0, y0 + 0.3, 0, METAL, Enum.Material.Metal))
 			table.insert(list, cyl(ctx, d * 1.02, math.min(0.6, h * 0.1), 0, y0 + h - 0.3, 0, METAL, Enum.Material.Metal))
+		elseif p.category == "engine" and p.spike then
+			-- an aerospike: the housing, then a spike tapering down where the bell would be
+			table.insert(list, cyl(ctx, d, h * 0.35, 0, y0 + h * 0.825, 0, col))
+			table.insert(list, cyl(ctx, d * 0.9, h * 0.08, 0, y0 + h * 0.61, 0, DARK, Enum.Material.Metal))
+			cone(ctx, d * 0.12, d * 0.7, h * 0.57, 0, y0, 0, METAL, 4, list) -- (wide at the top, pointing down)
+			local nozzle = Instance.new("Attachment")
+			nozzle.Name = "Nozzle"
+			nozzle.CFrame = CFrame.new(0, y0, 0)
+			nozzle:SetAttribute("FlameSize", d * 0.8)
+			nozzle.Parent = ctx.root
+			table.insert(flames, nozzle :: any)
 		elseif p.category == "engine" then
 			-- a short housing on top, the bell below it (sticks out under the stack)
 			table.insert(list, cyl(ctx, d, h * 0.35, 0, y0 + h * 0.825, 0, col))
 			bell(ctx, d * 0.85, h * 0.65, 0, y0 + h * 0.65, 0, list, flames)
-		elseif id == "srb" then
+		elseif p.solid and not p.attach then
 			table.insert(list, cyl(ctx, d, h * 0.92, 0, y0 + h * 0.54, 0, col))
 			table.insert(list, cyl(ctx, d * 1.02, 0.5, 0, y0 + h * 0.3, 0, Color3.fromRGB(200, 40, 40)))
 			bell(ctx, d * 0.8, h * 0.08, 0, y0 + h * 0.08, 0, list, flames)
@@ -203,8 +219,9 @@ function RocketBuilder.build(design: any, at: CFrame, weld: boolean?): (Model, n
 			local hy0 = bottoms[hi]
 			local hh = heights[hi]
 			if p.fins then
-				local finH = math.max(math.min(hh * 0.8, 3.2 * SPM), 1.5 * SPM)
-				local finW = 1.1 * SPM
+				local fs = p.finScale
+				local finH = math.max(math.min(hh * 0.8, 3.2 * SPM * fs), 1.5 * SPM)
+				local finW = 1.1 * SPM * fs
 				for k = 0, 3 do
 					local a = k * math.pi / 2 + math.pi / 4
 					-- a wedge: tall edge against the rocket, sloping out toward the bottom
@@ -219,16 +236,20 @@ function RocketBuilder.build(design: any, at: CFrame, weld: boolean?): (Model, n
 					table.insert(list, w)
 				end
 			elseif p.solid then
-				-- two boosters, one each side, their bottoms level with the host's bottom
+				-- boosters spaced evenly around the host (a pair: one each side), their
+				-- bottoms level with the host's bottom
 				local bd = 1.25 * SPM
 				local bh = 6 * SPM
-				for _, side in { -1, 1 } do
-					local bx = side * (hd / 2 + bd / 2 + 0.1)
+				local n = math.max(1, p.boosterCount)
+				local r = hd / 2 + bd / 2 + 0.1
+				for k = 0, n - 1 do
+					local a = math.pi + 2 * math.pi * k / n -- (a pair: -x then +x)
+					local bx, bz = math.cos(a) * r, -math.sin(a) * r
 					local blist: { BasePart } = {}
-					table.insert(blist, cyl(ctx, bd, bh * 0.8, bx, hy0 + bh * 0.48, 0, col))
-					cone(ctx, bd, bd * 0.15, bh * 0.15, bx, hy0 + bh * 0.88, 0, col, 4, blist)
-					table.insert(blist, block(ctx, Vector3.new(math.abs(hd / 2 + bd / 2 + 0.1) * 0.9, 0.8, 0.8), CFrame.new(bx / 2, hy0 + bh * 0.7, 0), METAL, Enum.Material.Metal))
-					bell(ctx, bd * 0.8, bh * 0.1, bx, hy0 + bh * 0.08, 0, blist, flames)
+					table.insert(blist, cyl(ctx, bd, bh * 0.8, bx, hy0 + bh * 0.48, bz, col))
+					cone(ctx, bd, bd * 0.15, bh * 0.15, bx, hy0 + bh * 0.88, bz, col, 4, blist)
+					table.insert(blist, block(ctx, Vector3.new(r * 0.9, 0.8, 0.8), CFrame.new(bx / 2, hy0 + bh * 0.7, bz / 2) * CFrame.Angles(0, a, 0), METAL, Enum.Material.Metal))
+					bell(ctx, bd * 0.8, bh * 0.1, bx, hy0 + bh * 0.08, bz, blist, flames)
 					for _, bp in blist do
 						tag(bp, i, section[i], i)
 					end
@@ -240,6 +261,27 @@ function RocketBuilder.build(design: any, at: CFrame, weld: boolean?): (Model, n
 		end
 		for _, f in flames do
 			tag(f, i, section[i], if p.attach then i else nil)
+		end
+	end
+
+	-- materials: each part's painted panels in its material's look (steel shines,
+	-- carbon fibre is woven); metal fittings, glass and bells stay as they are
+	for _, part in model:GetDescendants() do
+		local i = part:GetAttribute("PartIndex")
+		if part:IsA("BasePart") and type(i) == "number" then
+			local mat = Rocket.materialOf(design, i)
+			if mat.id ~= "aluminium" then
+				local c, pc = colorOf(design, i), part.Color
+				if math.abs(c.R - pc.R) < 0.004 and math.abs(c.G - pc.G) < 0.004 and math.abs(c.B - pc.B) < 0.004 then
+					local ok, m = pcall(function()
+						return (Enum.Material :: any)[mat.look.material]
+					end)
+					if ok and m then
+						part.Material = m
+						part.Reflectance = mat.look.reflectance
+					end
+				end
+			end
 		end
 	end
 

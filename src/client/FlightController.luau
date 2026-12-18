@@ -1114,7 +1114,7 @@ function FlightController:updateTelemetry(cf: CFrame, v: Vector3, r: any, raw: a
 	t.engineIndex, t.engineCount = self.engineIndex, #self.cfg.engines
 	t.n1 = {}
 	for i, e in fm.engines do
-		t.n1[i] = { n1 = e.n1, running = e.running, starting = e.starting, failed = e.failed, reverser = e.reverser, afterburner = e.afterburner }
+		t.n1[i] = { n1 = e.n1, running = e.running, starting = e.starting, failed = e.failed, reverser = e.reverser, afterburner = e.afterburner, ram = e.cfg.ramjet ~= nil }
 	end
 	t.flapLabel = self.cfg.aero.flaps.labels[math.clamp(math.floor(fm.flapPos + 0.5), 1, #self.cfg.aero.flaps.labels)]
 	t.flapCmd = self.cfg.aero.flaps.labels[self.ctl.flaps]

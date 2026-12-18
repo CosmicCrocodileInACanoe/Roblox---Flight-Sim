@@ -220,6 +220,18 @@ AudioConfig.profiles = {
 	radial = { whine = "pistonEngine", rumble = "propRumble", pitch = 0.72, rumbleGain = 0.9 }, -- vintage biplane
 	stunt = { whine = "stuntEngine", rumble = "propRumble", pitch = 1.15, rumbleGain = 0.5 }, -- high-revving aerobatic
 	electric = { whine = "turbineHum", rumble = "propRumble", pitch = 1.45, whineGain = 0.55, rumbleGain = 0.35 }, -- quiet motor hum (hangar builds)
+	-- hangar engines
+	propfan = { -- open rotor: a fast, rasping propeller buzz over a jet core
+		whine = "propDrone", rumble = "jetRumble", pitch = 1.35, whineGain = 1.1, rumbleGain = 0.6,
+		extra = { { slot = "turbineHum", follow = "n1", gain = 0.5 } },
+	},
+	pulsejet = { -- a deep, rattling drone: the tube banging about 50 times a second
+		whine = "pistonEngine", rumble = "jetRoar", pitch = 0.5, whineGain = 1.3, rumbleGain = 1.0,
+	},
+	ramjet = { -- a turbojet core that turns into a ramjet's roar as the ram burner lights
+		whine = "jetWhine", rumble = "jetRoar", pitch = 0.85, whineGain = 0.45, rumbleGain = 1.1,
+		extra = { { slot = "afterburner", follow = "afterburner", gain = 1.2 } },
+	},
 	helicopter = { -- turbine whine over a deep, slow rotor drone (the rotor's beat)
 		whine = "turbineHum", rumble = "propDrone", pitch = 0.62, whineGain = 1.3, rumbleGain = 1.15,
 		extra = { { slot = "propRumble", follow = "n1", gain = 0.7 } },

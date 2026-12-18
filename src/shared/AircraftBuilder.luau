@@ -55,6 +55,7 @@ type Ctx = {
 	cfg: any,
 	hull: PhysicalProperties,
 	paint: { [string]: { base: Color3, new: Color3 } },
+	skin: { [string]: { material: any, reflectance: number, base: Color3 } },
 }
 
 -- Per-part paint (hangar designs): geometry.paint[component] = { r, g, b } recolours
@@ -76,12 +77,9 @@ local function paintBaseKey(comp: string): string?
 	return nil
 end
 
-local function repaint(ctx: Ctx, comp: string, c: Color3): Color3
-	local p = ctx.paint[comp]
-	if not p then
-		return c
-	end
-	local b = p.base
+-- If c is the base colour or one of its darker shades (down to 70%), how bright a shade
+-- it is (1 = the base itself); otherwise nil.
+local function shadeOf(b: Color3, c: Color3): number?
 	local bb = b.R * b.R + b.G * b.G + b.B * b.B
 	local f
 	if bb < 1e-6 then
@@ -92,6 +90,15 @@ local function repaint(ctx: Ctx, comp: string, c: Color3): Color3
 			f = nil
 		end
 	end
+	return f
+end
+
+local function repaint(ctx: Ctx, comp: string, c: Color3): Color3
+	local p = ctx.paint[comp]
+	if not p then
+		return c
+	end
+	local f = shadeOf(p.base, c)
 	if not f then
 		return c
 	end
@@ -200,6 +207,13 @@ local function add(ctx: Ctx, comp: string, name: string, shape: string, sizeM: V
 	p.Size = Vector3.new(math.max(0.05, sizeM.X * S), math.max(0.05, sizeM.Y * S), math.max(0.05, sizeM.Z * S))
 	p.CFrame = worldCF(ctx, localCF)
 	p.Color = repaint(ctx, comp, color)
+	-- hangar materials (geometry.materials): the component's painted panels are steel,
+	-- carbon fibre, wood... (checked against the colour the builder drew them in)
+	local sk = ctx.skin[comp]
+	if name == "WingCentreSection" then
+		sk = ctx.skin.LeftWing -- (drawn on the body, but it is the wing)
+	end
+	local skinned = sk ~= nil and not o.material and not o.transparency and name ~= "Wheel" and shadeOf(sk.base, color) ~= nil
 	if o.material then
 		p.Material = o.material
 	end
@@ -210,6 +224,10 @@ local function add(ctx: Ctx, comp: string, name: string, shape: string, sizeM: V
 		p.Reflectance = o.reflectance
 	end
 	finish(p, name, o)
+	if skinned and sk then
+		p.Material = sk.material
+		p.Reflectance = sk.reflectance
+	end
 	if o.hull then
 		p.CanCollide = true
 		p.CanTouch = true
@@ -1091,7 +1109,7 @@ local function buildTail(ctx: Ctx)
 	local v = geo.vstab
 	local count = v.count or 1
 	local tanSweep = math.tan(math.rad(v.sweepDeg))
-	local fins = if count == 2 then { -1, 1 } else { 0 }
+	local fins = if count == 2 then { -1, 1 } elseif count == 3 then { -1, 0, 1 } else { 0 }
 	local accent = rgb(liv.accent)
 	for _, fs in fins do
 		local x0 = fs * (v.spacing or 0) / 2
@@ -1357,6 +1375,19 @@ local function buildPiston(ctx: Ctx, comp: string, index: number, p: Vector3, eg
 	end
 	local ex = p + Vector3.new(HW * 0.45, -H * 0.85, (eg.exhaustZ or 1.1))
 	rod(ctx, comp, "Exhaust", ex, ex + Vector3.new(0.02, -0.08, 0.28), 0.09, DARK_METAL, { material = Enum.Material.Metal })
+	-- radial engine: a ring of finned cylinders behind the propeller, in a cowling ring
+	local nc = eg.radialCylinders
+	if nc and nc > 0 then
+		local ring = math.min(HW, H) * 0.92
+		local cz = p.Z + sl * 1.1
+		torus(ctx, comp, "Cowl", Vector3.new(p.X, p.Y, cz - 0.05), ring, math.max(0.05, ring * 0.12), 16, nac, { hull = true })
+		for k = 0, nc - 1 do
+			local a = 2 * math.pi * k / nc
+			local dir = Vector3.new(math.cos(a), math.sin(a), 0)
+			local base = Vector3.new(p.X, p.Y, cz) + dir * (sr * 1.1)
+			rod(ctx, comp, "Cylinder", base, base + dir * math.max(0.08, ring * 0.72 - sr * 1.1), math.max(0.06, ring * 0.22), DARK_METAL, { material = Enum.Material.Metal })
+		end
+	end
 end
 
 -- Jet buried in the fuselage (fighters): a metal nozzle with a dark inside, a turbine
@@ -1520,7 +1551,7 @@ local function buildEngines(ctx: Ctx)
 		end
 		-- afterburner flame behind the nozzle (hidden; the client fades it in with reheat)
 		local buried = kind == "jet" or kind == "rocket"
-		if (e.afterburner or e.rocket) and (kind == "turbofan" or buried) then
+		if (e.afterburner or e.rocket or e.ramjet) and (kind == "turbofan" or buried) then
 			-- (a buried fighter jet or rocket: the flame comes out of its nozzle, just behind pos)
 			local L = if buried then (eg.flameLength or 4.0) / 0.9 else eg.length
 			local R = if buried then (eg.nozzleRadius or 0.45) * (if (eg.chambers or 1) > 1 then 2.6 else 1.6) else eg.radius
@@ -1849,6 +1880,30 @@ local function buildGear(ctx: Ctx)
 	end
 end
 
+-- Extra parts (geometry.extras, hangar add-ons): each one a shape on a component.
+--   { component, name, shape = "ellipsoid" | "block", pos = {x,y,z}, size = {x,y,z}
+--     (an ellipsoid's semi-axes, a block's full size), rot = {x,y,z} degrees, color, hull }
+local function buildExtras(ctx: Ctx)
+	local list = ctx.cfg.geometry and ctx.cfg.geometry.extras
+	if not list then
+		return
+	end
+	for _, e in list do
+		if not ctx.cfg.components[e.component] then
+			continue
+		end
+		local r = e.rot or { 0, 0, 0 }
+		local cf = CFrame.new(v3(e.pos)) * CFrame.Angles(math.rad(r[1]), math.rad(r[2]), math.rad(r[3]))
+		local color = if e.color then rgb(e.color) else Color3.fromRGB(200, 204, 210)
+		local opts = { hull = e.hull == true }
+		if e.shape == "ellipsoid" then
+			ellipsoid(ctx, e.component, e.name, cf, v3(e.size), color, opts)
+		else
+			add(ctx, e.component, e.name, "block", v3(e.size), cf, color, opts)
+		end
+	end
+end
+
 -- Floats (seaplane): two long hulls with an upturned bow, a stepped planing bottom and
 -- struts up to the fuselage. Each float is its own component (it can be torn off).
 local function buildFloats(ctx: Ctx)
@@ -2145,6 +2200,7 @@ function AircraftBuilder.build(cfg: any, cf: CFrame): Model
 		cfg = cfg,
 		hull = PhysicalProperties.new(0.7, 0.35, 0.05, 1, 1),
 		paint = {},
+		skin = {},
 	}
 	local liv = cfg.geometry and cfg.geometry.livery
 	if liv and cfg.geometry.paint then
@@ -2156,6 +2212,24 @@ function AircraftBuilder.build(cfg: any, cf: CFrame): Model
 				if bc ~= nc then
 					ctx.paint[comp] = { base = bc, new = nc }
 				end
+			end
+		end
+	end
+	-- Materials: which components get a different surface, and the colour their panels
+	-- are drawn in (before paint), so only those panels change.
+	local looks = cfg.geometry and cfg.geometry.materials
+	if liv and looks then
+		for comp, look in looks do
+			local key = paintBaseKey(comp)
+			local base = key and (liv[key] or (key == "hstab" and liv.wing))
+			if (comp == "LeftFloat" or comp == "RightFloat") and cfg.geometry.floats then
+				base = cfg.geometry.floats.color
+			end
+			local ok, mat = pcall(function()
+				return (Enum.Material :: any)[look.material]
+			end)
+			if base and ok and mat then
+				ctx.skin[comp] = { material = mat, reflectance = look.reflectance or 0, base = rgb(base) }
 			end
 		end
 	end
@@ -2187,6 +2261,7 @@ function AircraftBuilder.build(cfg: any, cf: CFrame): Model
 	buildHelicopter(ctx)
 	buildGear(ctx)
 	buildFloats(ctx)
+	buildExtras(ctx)
 	buildCockpit(ctx)
 
 	return model

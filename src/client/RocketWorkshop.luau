@@ -121,7 +121,7 @@ function RocketWorkshop.new(callbacks: any)
 	})
 	round(clear, 8)
 	clear.Activated:Connect(function()
-		self.design = { parts = {}, colors = {}, name = "My rocket" }
+		self.design = { parts = {}, colors = {}, materials = {}, name = "My rocket" }
 		self.selected = nil
 		self:refresh()
 	end)
@@ -160,7 +160,7 @@ function RocketWorkshop.new(callbacks: any)
 	-- middle: 3D preview and paint
 	local mid = make("Frame", { Parent = frame, Position = UDim2.fromOffset(372, 76), Size = UDim2.fromOffset(400, H - 150), BackgroundTransparency = 1 })
 	local vp = make("ViewportFrame", {
-		Parent = mid, Size = UDim2.new(1, 0, 1, -62), BackgroundColor3 = Color3.fromRGB(30, 40, 58),
+		Parent = mid, Size = UDim2.new(1, 0, 1, -114), BackgroundColor3 = Color3.fromRGB(30, 40, 58),
 		Ambient = Color3.fromRGB(160, 160, 170), LightColor = Color3.fromRGB(255, 250, 240), LightDirection = Vector3.new(-1, -1, -0.6),
 	})
 	round(vp, 10)
@@ -171,7 +171,7 @@ function RocketWorkshop.new(callbacks: any)
 	vp.CurrentCamera = vcam
 	self.vcam = vcam
 	self.spin = 0
-	local paint = make("Frame", { Parent = mid, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 54), BackgroundTransparency = 1 })
+	local paint = make("Frame", { Parent = mid, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -52), Size = UDim2.new(1, 0, 0, 54), BackgroundTransparency = 1 })
 	make("TextLabel", {
 		Parent = paint, Text = "PAINT THE PICKED PART", Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1,
 		Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Left,
@@ -191,6 +191,34 @@ function RocketWorkshop.new(callbacks: any)
 				self:setInfo("Pick a part in the stack (right) first, then a colour.")
 			end
 		end)
+	end
+
+	-- material of the picked part (changes its weight and how hard a landing it survives)
+	local mat = make("Frame", { Parent = mid, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 50), BackgroundTransparency = 1 })
+	make("TextLabel", {
+		Parent = mat, Text = "MATERIAL OF THE PICKED PART", Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	local matRow = make("Frame", { Parent = mat, Position = UDim2.fromOffset(0, 20), Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1 })
+	make("UIListLayout", { Parent = matRow, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) })
+	self.materialButtons = {}
+	for mi, m in Rocket.MATERIALS do
+		local b = make("TextButton", {
+			Parent = matRow, Text = m.name, Size = UDim2.new(1 / #Rocket.MATERIALS, -6, 1, 0), BackgroundColor3 = BTN,
+			Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = WHITE, TextWrapped = true,
+		})
+		round(b, 6)
+		b.Activated:Connect(function()
+			if self.selected and self.design.parts[self.selected] then
+				self.design.materials = self.design.materials or {}
+				self.design.materials[self.selected] = mi
+				self:setInfo(m.name .. ": " .. m.desc)
+				self:refresh()
+			else
+				self:setInfo("Pick a part in the stack (right) first, then a material.")
+			end
+		end)
+		self.materialButtons[mi] = b
 	end
 
 	-- right: the stack and the numbers
@@ -304,6 +332,11 @@ function RocketWorkshop:add(id: string)
 	local at = if self.selected then self.selected + 1 else #d.parts + 1
 	table.insert(d.parts, at, id)
 	table.insert(d.colors, at, Rocket.defaultColor(id))
+	d.materials = d.materials or {}
+	for k = #d.materials + 1, at - 1 do
+		d.materials[k] = 1
+	end
+	table.insert(d.materials, math.min(at, #d.materials + 1), 1)
 	self.selected = at
 	self:setInfo(Rocket.byId[id].name .. ": " .. Rocket.byId[id].desc)
 	self:refresh()
@@ -317,6 +350,8 @@ function RocketWorkshop:move(i: number, step: number)
 	end
 	d.parts[i], d.parts[j] = d.parts[j], d.parts[i]
 	d.colors[i], d.colors[j] = d.colors[j], d.colors[i]
+	d.materials = d.materials or {}
+	d.materials[i], d.materials[j] = d.materials[j] or 1, d.materials[i] or 1
 	self.selected = j
 	self:refresh()
 end
@@ -325,6 +360,9 @@ function RocketWorkshop:remove(i: number)
 	local d = self.design
 	table.remove(d.parts, i)
 	table.remove(d.colors, i)
+	if d.materials and d.materials[i] ~= nil then
+		table.remove(d.materials, i)
+	end
 	if self.selected then
 		if self.selected >= i then
 			self.selected -= 1
@@ -344,6 +382,14 @@ function RocketWorkshop:refresh()
 			c:Destroy()
 		end
 	end
+	local function matTag(i: number): string
+		local m = Rocket.materialOf(d, i)
+		return if m.id == "aluminium" then "" else " (" .. m.name .. ")"
+	end
+	local pickedMat = if self.selected and d.parts[self.selected] then (d.materials and d.materials[self.selected] or 1) else nil
+	for mi, b in self.materialButtons do
+		b.BackgroundColor3 = if pickedMat == mi then SEL else BTN
+	end
 	local section = Rocket.layout(d)
 	local nSections = 0
 	for _, s in section do
@@ -360,7 +406,7 @@ function RocketWorkshop:refresh()
 		local chip = make("Frame", { Parent = row, Position = UDim2.fromOffset(6, 8), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = Color3.fromRGB(c.rgb[1], c.rgb[2], c.rgb[3]) })
 		round(chip, 4)
 		make("TextLabel", {
-			Parent = row, Text = (if p.attach then "   ↳ " else "") .. p.name, Position = UDim2.fromOffset(28, 0), Size = UDim2.new(1, -150, 1, 0),
+			Parent = row, Text = (if p.attach then "   ↳ " else "") .. p.name .. matTag(i), Position = UDim2.fromOffset(28, 0), Size = UDim2.new(1, -150, 1, 0),
 			BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		})

@@ -27,6 +27,7 @@ export type Section = {
 	normal: Vec, -- unit vector in body axes pointing *into* the section
 	offset: number, -- the plane: dot(p, normal) = offset
 	lost: number, -- fraction of the component's lift/mass lost with the section (0..1)
+	within: string?, -- id of a bigger section this one lies inside (a wingtip inside the outer wing)
 }
 
 export type Profile = {
@@ -54,27 +55,27 @@ local DEFAULTS: { [string]: any } = {
 	wing = {
 		dentThreshold = 5, dentScale = 12, maxDent = 0.8, maxTotalDent = 1.6, dentRadius = 4.5,
 		maxTwistDeg = 10, maxParts = 8, sectionBreakDv = 13, secondaryBreakDv = 11, integrity = 2,
-		shards = 8, sparkScale = 1.0, holeDv = 9, maxHoleRadius = 0.9, maxHoles = 6, maxChunks = 10,
+		shards = 8, sparkScale = 1.0, holeDv = 9, maxHoleRadius = 0.9, maxHoles = 6, maxChunks = 14,
 	},
 	engine = {
 		dentThreshold = 3, dentScale = 10, maxDent = 0.6, maxTotalDent = 1.1, dentRadius = 2.2,
 		maxTwistDeg = 14, maxParts = 6, sectionBreakDv = math.huge, secondaryBreakDv = 9, integrity = 1,
-		shards = 6, sparkScale = 1.4, holeDv = 8, maxHoleRadius = 0.6, maxHoles = 3, maxChunks = 4,
+		shards = 6, sparkScale = 1.4, holeDv = 8, maxHoleRadius = 0.6, maxHoles = 3, maxChunks = 6,
 	},
 	fuselage = {
 		dentThreshold = 6, dentScale = 14, maxDent = 1.2, maxTotalDent = 2.2, dentRadius = 5,
-		maxTwistDeg = 6, maxParts = 10, sectionBreakDv = math.huge, secondaryBreakDv = 13, integrity = 3,
-		shards = 10, sparkScale = 1.2, holeDv = 10, maxHoleRadius = 1.2, maxHoles = 8, maxChunks = 10,
+		maxTwistDeg = 6, maxParts = 10, sectionBreakDv = 24, secondaryBreakDv = 13, integrity = 3,
+		shards = 10, sparkScale = 1.2, holeDv = 10, maxHoleRadius = 1.2, maxHoles = 8, maxChunks = 14,
 	},
 	tail = {
 		dentThreshold = 4, dentScale = 10, maxDent = 0.5, maxTotalDent = 1.0, dentRadius = 2.5,
 		maxTwistDeg = 12, maxParts = 6, sectionBreakDv = 10, secondaryBreakDv = 9, integrity = 1,
-		shards = 5, sparkScale = 0.8, holeDv = 8, maxHoleRadius = 0.6, maxHoles = 4, maxChunks = 5,
+		shards = 5, sparkScale = 0.8, holeDv = 8, maxHoleRadius = 0.6, maxHoles = 4, maxChunks = 7,
 	},
 	gear = {
 		dentThreshold = 4, dentScale = 8, maxDent = 0.45, maxTotalDent = 0.8, dentRadius = 1.6,
 		maxTwistDeg = 18, maxParts = 4, sectionBreakDv = math.huge, secondaryBreakDv = 8, integrity = 1,
-		shards = 4, sparkScale = 1.5, holeDv = math.huge, maxHoleRadius = 0, maxHoles = 0, maxChunks = 2,
+		shards = 4, sparkScale = 1.5, holeDv = math.huge, maxHoleRadius = 0, maxHoles = 0, maxChunks = 3,
 	},
 }
 Crash.DEFAULTS = DEFAULTS
@@ -109,8 +110,11 @@ end
 
 -- Break planes derived from the parametric geometry (if the aircraft has it).
 local WING_BREAK_AT = 0.55 -- fraction of semispan
+local WING_TIP_AT = 0.82 -- the wingtip (winglet, outer aileron) can go on its own first
 local STAB_BREAK_AT = 0.5
 local FIN_BREAK_AT = 0.55
+local NOSE_LOST = 0.08 -- radome / nose cone
+local TAILCONE_LOST = 0.12
 local CHILD_CLEARANCE = 2.5 -- metres a break plane keeps clear of a child component
 
 function Crash.deriveSections(cfg: any, name: string): { Section }
@@ -131,6 +135,37 @@ function Crash.deriveSections(cfg: any, name: string): { Section }
 				-- may slide outboard past an outer engine, up to here (the wing end)
 				maxOffset = w.rootLE[1] + w.span * 0.85, endOffset = w.rootLE[1] + w.span,
 			})
+			-- (listed second: the outer wing stays the first break point everywhere)
+			table.insert(out, {
+				id = "Tip", normal = { s, 0, 0 }, within = "Outer",
+				offset = w.rootLE[1] + w.span * WING_TIP_AT, lost = (1 - WING_TIP_AT) * 0.85,
+				maxOffset = w.rootLE[1] + w.span * 0.93, endOffset = w.rootLE[1] + w.span,
+			})
+		end
+	elseif kind == "fuselage" and name == "ForwardFuselage" and geo.fuselage and geo.fuselage.noseZ then
+		-- The nose cone (radome) ahead of the cockpit. Never the cockpit itself: the plane
+		-- stays a metre ahead of the pilot's eye, and short noses get no break point.
+		local f = geo.fuselage
+		local eye = cfg.cameras and cfg.cameras.cockpit
+		local cut = f.noseZ + (f.cabinStartZ - f.noseZ) * 0.45
+		if eye then
+			cut = math.min(cut, eye[3] - 1.0)
+		end
+		if cut > f.noseZ + 0.6 then
+			table.insert(out, { id = "Nose", normal = { 0, 0, -1 }, offset = -cut, lost = NOSE_LOST })
+		end
+	elseif kind == "fuselage" and name == "AftFuselage" and geo.fuselage and geo.fuselage.tailEndZ and not geo.heli then
+		-- The tail cone behind the tail surfaces (APU, tail light).
+		local f = geo.fuselage
+		local cut = f.tailEndZ - (f.tailEndZ - f.cabinEndZ) * 0.3
+		if geo.vstab then
+			cut = math.max(cut, geo.vstab.rootLE[3] + geo.vstab.rootChord * 0.9)
+		end
+		if geo.hstab then
+			cut = math.max(cut, geo.hstab.rootLE[3] + geo.hstab.rootChord * 0.9)
+		end
+		if cut < f.tailEndZ - 0.8 then
+			table.insert(out, { id = "TailCone", normal = { 0, 0, 1 }, offset = cut, lost = TAILCONE_LOST })
 		end
 	elseif kind == "tail" and (string.find(name, "Horizontal") or string.find(name, "HStab")) and geo.hstab then
 		local h = geo.hstab
@@ -200,7 +235,7 @@ function Crash.profile(cfg: any, name: string, toughness: number?): Profile
 		p.sections = {}
 		for _, s in over.sections do
 			table.insert(p.sections, {
-				id = s.id, normal = normalized(s.normal), offset = s.offset, lost = s.lost or 0.3,
+				id = s.id, normal = normalized(s.normal), offset = s.offset, lost = s.lost or 0.3, within = s.within,
 			})
 		end
 	else
@@ -227,7 +262,17 @@ function Crash.profile(cfg: any, name: string, toughness: number?): Profile
 					continue
 				end
 			end
-			table.insert(p.sections, { id = sec.id, normal = sec.normal, offset = sec.offset, lost = sec.lost })
+			table.insert(p.sections, { id = sec.id, normal = sec.normal, offset = sec.offset, lost = sec.lost, within = sec.within })
+		end
+		-- A nested section whose container was dropped (a child in the way) stands alone.
+		local ids: { [string]: boolean } = {}
+		for _, sec in p.sections do
+			ids[sec.id] = true
+		end
+		for _, sec in p.sections do
+			if sec.within and not ids[sec.within] then
+				sec.within = nil
+			end
 		end
 	end
 	-- Tear-offs come sooner (Crash.STRENGTH), unless the aircraft file sets its own.
@@ -374,16 +419,27 @@ end
 
 -- Section (if any) that an impact at `point` with local dv should tear off.
 -- `broken` is a set of section ids already gone.
+-- When sections nest (a wingtip inside the outer wing), an ordinary tear takes the
+-- smallest one the point is in, and a much harder hit (BIG_TEAR x the tear speed) the
+-- biggest. A section inside one that's already gone can't go again.
+local BIG_TEAR = 1.4
 function Crash.sectionToBreak(profile: Profile, point: Vec?, dv: number, broken: { [string]: boolean }?): Section?
 	if not point or dv ~= dv or dv < profile.sectionBreakDv then
 		return nil
 	end
+	local big = dv >= profile.sectionBreakDv * BIG_TEAR
+	local best: Section? = nil
 	for _, s in profile.sections do
-		if not (broken and broken[s.id]) and Crash.inSection(s, point, 0.5) then
-			return s
+		if broken and (broken[s.id] or (s.within and broken[s.within])) then
+			continue
+		end
+		if Crash.inSection(s, point, 0.5) then
+			if not best or (if big then s.lost > best.lost else s.lost < best.lost) then
+				best = s
+			end
 		end
 	end
-	return nil
+	return best
 end
 
 -- Plane for splitting a loose debris piece in two: across its longest extent, at the

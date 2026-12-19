@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `1695 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `1776 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -580,6 +580,16 @@ children with it: a wing takes its engines and gear. A wrecked centre fuselage b
 plane into pieces. Outer wing sections and stabiliser tips can tear off before the whole
 wing goes, and debris splits again on hard secondary hits.
 
+**Break points** (where a component can lose a piece and stay on, from `Crash.deriveSections`):
+
+- **Wing tip** (outer 18%: winglet and outer aileron). An ordinary tear at the tip takes just
+  the tip; a much harder one (1.4 times the tear speed) takes the whole outer wing.
+- **Outer wing** (outboard of about 55% of the span, kept clear of engines and gear). Losing
+  it after the tip doesn't count the tip twice.
+- **Stabiliser tips and fin top**, as before.
+- **Nose cone** (radome) ahead of the cockpit, always at least a metre ahead of the pilot.
+- **Tail cone** behind the tail surfaces, on aircraft with a separate rear fuselage.
+
 **Slow vs fast crashes** (`Crash.STRENGTH.breakupDv` 22 m/s, `shatterDv` 34 m/s):
 
 - **Slow** (a hit under 22 m/s, or scraping along the ground). Wings, tailplanes and body
@@ -597,6 +607,19 @@ wing goes, and debris splits again on hard secondary hits.
 Planes are built in smaller pieces for this: wing and tail skins are grids of panels (strips
 about 3 m wide, split front and back on wide chords) and the fuselage barrel is a row of
 rings about 3 m long.
+Shattered components make more chunks than before (`maxChunks`: wings and fuselage 14,
+tails 7, engines 6, gear 3).
+
+**Model detail.** Every plane also gets real-looking small parts from the builder's detail
+pass (`geometry.details = false` turns it off): antennas, pitot probes and angle-of-attack
+vanes, static wicks on the trailing edges, double-flash white strobes on the wingtips, cargo
+door outlines on big jets, wing-root landing lights and flap-track fairings, thrust-reverser
+seams and cowl latches on turbofans, nozzle petals on afterburning jets, and oleo struts,
+torque links and side braces on the landing gear. Helicopters get door rails, steps, tail
+skids, a tail beacon, intake screens and chin lights. Rockets get ring frames and cable
+raceways on tanks, turbopumps and feed lines on engines, gimbal rings on the nozzles, RCS
+thrusters and a hatch on the capsule, separation bolts on decouplers, segment joints on solid
+boosters, solar panels on the probe, and an ogive nose cone.
 
 Set `breakApart = false` to keep planes in one piece. A wrecked component then stays
 attached and collapses instead: wings droop, gear folds and the fuselage sags. Parts come
@@ -626,8 +649,8 @@ Two more layers on top, in `src/shared/SoftBody.luau`:
 
 ## Aircraft
 
-Seventeen original, unbranded aircraft, smallest to largest (the menu shows them in this order).
-All of them pass the same offline flight tests.
+Original, unbranded aircraft (the main ones below), smallest to largest (the menu shows them
+in this order). All of them pass the same offline flight tests.
 
 | Aircraft | Type | Notes |
 |---|---|---|
@@ -651,6 +674,9 @@ All of them pass the same offline flight tests.
 | Arrowstar | Supersonic-style airliner | delta wing, needle nose, four engines with afterburners (full throttle, gear up); passes Mach 2 above about 1,200 ft, held near Mach 1 right down low. The HUD shows the Mach number |
 | Celestia 800 | Double-deck superjumbo | four engines, the biggest passenger jet in the game |
 | Colossus 6 | Six-engine heavy-lift freighter | sized like the largest cargo planes ever flown: 87 m wing, 84 m body, six engines, twin tail fins, 28 main wheels. Too wide for the gate stands, so it always starts on a runway |
+| Zenith 990 | Giant long-haul twinjet | the biggest twin: 73 m body, 72 m wing with folding tips, two turbofans as wide as a narrow-body's fuselage; an engine failure needs a big boot of rudder |
+| Leviathan 8 | Eight-engine giant flying boat (amphibian) | boat hull with a planing step, 97 m high wing with eight turboprops, wingtip floats; lands and takes off on the sea or a runway. Too wide for the gates: starts on the water, or on a runway |
+| Twinspan 6 | Twin-fuselage six-engine giant | two 28 m-apart hulls joined by a 117 m wing, the widest in the game; the crew sit in the right hull, each hull has its own tail and gear. Starts on a runway |
 
 The ten helicopters are listed under "Helicopters" above.
 

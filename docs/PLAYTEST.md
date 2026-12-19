@@ -555,6 +555,28 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
 10. Rejoin (published place with API access): your design comes back in the hangar and the
     menu.
 
+## Realistic models and the new jumbo planes
+
+1. Spawn the Meridian 200, Celestia 800 and Wren 172 and walk round them (or use the
+   outside camera): antennas on top and underneath, probes by the nose, static wicks on the
+   trailing edges, white strobes on the wingtips flashing twice about once a second, gear
+   legs with oleo struts and torque links. Nothing floats off the skin or pokes through it.
+2. Spawn the Zenith 990: two huge engines, wingtips with a fold line. It takes off within
+   the runway and needs lots of rudder with an engine failed (Events menu).
+3. Spawn the Leviathan 8: eight propellers all spin, it starts on the water (no gate
+   choices); take off from the water, land on a runway, then land on the sea again.
+4. Spawn the Twinspan 6: two fuselages, the cockpit view is in the right-hand one, both
+   tails move with the controls, both sets of gear retract (G). It starts on a runway.
+   Crash it into the sea: the evacuation slides and rafts appear beside the hulls, not
+   between them or inside the wing.
+5. Crashes: clip a wingtip on a building at moderate speed: only the tip comes off. Hit
+   much harder: the whole outer wing goes. A nose-first crash can knock the nose cone off
+   while the cockpit stays in one piece. A fast crash breaks the plane into more, smaller
+   chunks than before.
+6. Rockets: build the Heavy Lifter in the workshop: tanks show ring frames and a cable
+   strip, engines show a turbopump beside the bell, the capsule has RCS thrusters and a
+   hatch. Stage it: every detail leaves with its own stage.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

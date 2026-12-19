@@ -114,8 +114,10 @@ local function checkBuilt(T, cfg)
 			T.check(counts.Fan == rotors, string.format("rotors %s, expected %d", tostring(counts.Fan), rotors))
 		else
 		local spoilers = if geo.wing.spoilers == false then nil else 2
-		local rudders = geo.vstab.count or 1
-		T.check(counts.Flap == 2 and counts.Aileron == 2 and counts.Elevator == 2 and counts.Rudder == rudders and counts.Spoiler == spoilers,
+		-- a twin-fuselage aircraft has a tail on each hull
+		local hulls = if geo.fuselage.twin then 2 else 1
+		local rudders = (geo.vstab.count or 1) * hulls
+		T.check(counts.Flap == 2 and counts.Aileron == 2 and counts.Elevator == 2 * hulls and counts.Rudder == rudders and counts.Spoiler == spoilers,
 			string.format("surfaces F%s A%s E%s R%s S%s", tostring(counts.Flap), tostring(counts.Aileron), tostring(counts.Elevator), tostring(counts.Rudder), tostring(counts.Spoiler)))
 		T.check(counts.Fan == #cfg.engines, "fans " .. tostring(counts.Fan))
 		end

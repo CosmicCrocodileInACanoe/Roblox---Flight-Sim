@@ -460,6 +460,10 @@ function EmergencyController:launchRafts(inc: any)
 	local cf = if core then core.CFrame else CFrame.new(inc.pos)
 	local cfg = inc.cfg
 	local fusR = (cfg and cfg.geometry and cfg.geometry.fuselage and cfg.geometry.fuselage.radius) or 1.5
+	local twin = cfg and cfg.geometry and cfg.geometry.fuselage and cfg.geometry.fuselage.twin
+	if twin then
+		fusR += twin.spacing / 2 -- (rafts go outside the outer hulls)
+	end
 	local nose = (cfg and cfg.geometry and cfg.geometry.fuselage and cfg.geometry.fuselage.noseZ) or -6
 	local carriers: { Vehicle } = {}
 	for _, v in inc.vehicles do

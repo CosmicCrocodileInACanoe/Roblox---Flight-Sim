@@ -366,6 +366,10 @@ function Rescue.exits(cfg: any): { Exit }
 		floorY = 0
 	end
 	table.sort(zs)
+	-- a twin-fuselage aircraft: out of the outer side of each hull
+	if g.twin then
+		x += g.twin.spacing / 2
+	end
 	for _, z in zs do
 		for _, side in { -1, 1 } do
 			if #out < 10 then

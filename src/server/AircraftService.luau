@@ -747,7 +747,11 @@ retireWreck = function(p: Player)
 		if d:IsA("BasePart") then
 			d.CollisionGroup = GameConfig.CollisionGroups.Debris
 			d:SetAttribute("DebrisOwner", p.UserId)
+			CrashService.makeGritty(d)
 		end
+	end
+	if core then
+		CrashService.settle(core, model, nil)
 	end
 	model.Name = `Wreck_{p.UserId}`
 	model:SetAttribute("DebrisOwner", p.UserId)
@@ -803,6 +807,7 @@ local function detachComponent(p: Player, model: Model, compName: string, cfg: a
 			end
 			d.CollisionGroup = GameConfig.CollisionGroups.Debris
 			d:SetAttribute("DebrisOwner", p.UserId)
+			CrashService.makeGritty(d)
 		end
 	end
 	debris.PrimaryPart = root

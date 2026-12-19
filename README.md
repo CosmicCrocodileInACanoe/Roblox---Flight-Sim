@@ -655,6 +655,14 @@ the maths, `src/server/CrashService.luau` applies it, the client adds local shar
 3. **Debris breakup.** Torn pieces keep the aircraft's momentum (v + w x r) and split again
    across their longest axis on hard secondary hits, until their integrity runs out. Total
    pieces stay inside the existing debris caps.
+4. **Debris settles near the crash.** The engine has no air drag and lets wreckage skate
+   like plastic on ice, so the server looks after every loose piece ten times a second
+   (`Crash.DEBRIS`): debris grips the ground and barely bounces, wreckage sliding on the
+   ground grinds to a stop (harder the faster it goes, as it digs in) and stops rolling,
+   air drag makes light skin panels flutter down while engines fly on, and nothing slides
+   or bounces more than about 50 m from where it came off. Parts lost high in the air land
+   wherever they fall and then stay near where they landed. The pilot's own wreck grinds
+   to a stop the same way. Pieces scatter less when they shatter (`shatterPush` 4.5 m/s).
 
 Adding an aircraft needs no crash code. Profiles come from each component's name
 (Wing/Engine/Prop/Stab/Fin/Tail/Gear, anything else is fuselage) and break planes from

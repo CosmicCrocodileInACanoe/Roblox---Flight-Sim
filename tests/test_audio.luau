@@ -296,9 +296,55 @@ return { name = "Audio", run = function(T)
 		T.check(AudioMix.gpws(sn({ bank = 50 }), mix) == "calloutBankAngle", "bank angle")
 		T.check(AudioMix.gpws(sn({ bank = 20 }), mix) == nil, "normal turn")
 	end)
+	T.test("windshear: a decreasing-performance shear below 1,500 ft, siren then voice, top priority", function()
+		local function sn(o)
+			local t = { onGround = false, raFt = 800, vsFpm = -700, gearExt = 1, flapPos = 5 }
+			for k, v in o do
+				t[k] = v
+			end
+			return snap(t)
+		end
+		-- a microburst core: 16 m/s downdraft at 70 m/s
+		local f = AudioMix.shearFactor(0, 0, 0.1, -16, 70)
+		T.check(f > mix.windshearF, "a microburst downdraft is a shear")
+		T.check(AudioMix.shearFactor(-10, -6, 1, 0, 70) > 0.3, "headwind dying fast")
+		T.check(AudioMix.shearFactor(0, 0, 0.1, 2, 70) < 0, "an updraft helps")
+		T.check(AudioMix.shearFactor(0, 0, 0.1, -16, 5) == 0, "no airspeed, no shear")
+		-- smoothing: one sharp gust doesn't warn, a sustained shear does
+		local s = 0
+		s = AudioMix.smoothShear(s, 0.5, 1 / 60, mix.windshearSmoothS)
+		T.check(s < mix.windshearF, "one gust")
+		for _ = 1, 180 do
+			s = AudioMix.smoothShear(s, 0.25, 1 / 60, mix.windshearSmoothS)
+		end
+		T.check(s > mix.windshearF, "sustained")
+		T.check(AudioMix.gpws(sn({ shearF = 0.2 }), mix) == "calloutWindshear", "windshear")
+		T.check(AudioMix.gpws(sn({ shearF = 0.2, vsFpm = -6000, gearExt = 0, flapPos = 1 }), mix) == "calloutWindshear", "above pull up")
+		T.check(AudioMix.gpws(sn({ shearF = 0.2, raFt = 3000 }), mix) == nil, "only low down")
+		T.check(AudioMix.gpws(sn({ shearF = 0.05 }), mix) == nil, "light shear")
+		local w = AudioConfig.sounds.calloutWindshear
+		T.check(w.prefix == "windshearSiren" and AudioConfig.sounds.windshearSiren ~= nil, "siren first")
+		T.check(string.find(w.text, "Windshear. Windshear. Windshear.") ~= nil, "three times")
+	end)
+	T.test("caution terrain and overspeed callouts", function()
+		local function g(o)
+			local t = { onGround = false, raFt = 2000, vsFpm = 0, gearExt = 0, flapPos = 1 }
+			for k, v in o do
+				t[k] = v
+			end
+			return AudioMix.gpws(snap(t), mix)
+		end
+		T.check(g({ terrainAheadSec = 35 }) == "calloutCautionTerrain", "caution terrain")
+		T.check(g({ terrainAheadSec = 20 }) == "calloutTerrain", "then terrain")
+		T.check(g({ terrainAheadSec = 35, gearExt = 1, flapPos = 5 }) == nil, "not on a normal approach")
+		T.check(g({ overspeed = true }) == "calloutOverspeed", "overspeed")
+		T.check(g({ overspeed = true, terrainAheadSec = 8 }) == "calloutPullUp", "pull up first")
+	end)
 	T.test("pull up: whoop siren sound, then a spoken pull up", function()
 		local p = AudioConfig.sounds.calloutPullUp
-		T.check(#AudioMix.assetUrls(p.id) == 0 and AudioConfig.gpwsVoice.voiceId == "1", "spoken in the original warning voice")
+		T.check(#AudioMix.assetUrls(p.id) == 0 and AudioConfig.gpwsVoice.voiceId == "3", "spoken in the American male voice of a real GPWS")
+		T.check(p.prefix == "gpwsWhoop", "whoop whoop first")
+		T.check(p.repeatEvery <= 2.2, "repeats with no pause, like the real one")
 		T.check(AudioConfig.gpwsVoice.speaker == true, "through the cockpit speaker")
 		T.check(not string.find(p.text, "!"), "flat, like the real GPWS")
 		T.check(not string.find(string.lower(p.text), "whoop"), "the whoop is a sound, not words")

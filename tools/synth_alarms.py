@@ -104,16 +104,18 @@ def fire_bell():
 
 
 def overspeed_clacker():
-    """Mechanical overspeed clacker: a hard plastic clack about 8 times a second."""
-    L = SR // 2  # 0.5 s loop, 4 clacks
-    t = t_axis(0.06)
-    body = np.sin(2 * np.pi * 420 * t) * np.exp(-t / 0.008)
-    snap = bandnoise(len(t), 1500, 6000) * np.exp(-t / 0.004)
-    ring = np.sin(2 * np.pi * 2650 * t) * np.exp(-t / 0.006) * 0.4
-    k = 0.8 * body + 1.0 * snap + ring
-    times = np.arange(4) / 8
-    gains = [1.0, 0.93, 0.98, 0.95]
-    return normalise(circ_place(L, times, k, gains)), True
+    """Overspeed clacker, as on a Boeing: a hard, dry mechanical clack about 10 times a
+    second (an electric clapper hitting the panel), loud and impossible to ignore."""
+    L = SR // 2  # 0.5 s loop, 5 clacks
+    t = t_axis(0.045)
+    snap = bandnoise(len(t), 1800, 7500) * np.exp(-t / 0.0025)
+    body = np.sin(2 * np.pi * 520 * t) * np.exp(-t / 0.006)
+    panel = np.sin(2 * np.pi * 1730 * t) * np.exp(-t / 0.004) * 0.5
+    rattle = bandnoise(len(t), 600, 2500) * np.exp(-t / 0.012) * 0.3
+    k = 1.1 * snap + 0.7 * body + panel + rattle
+    times = np.arange(5) / 10
+    gains = [1.0, 0.94, 0.98, 0.92, 0.97]
+    return normalise(np.tanh(1.5 * normalise(circ_place(L, times, k, gains)))), True
 
 
 def stick_shaker():
@@ -157,17 +159,60 @@ def gear_horn():
     return normalise(np.tanh(1.6 * x)), True
 
 
-def gpws_whoop():
-    """GPWS 'whoop whoop' siren: two quick rising sweeps (played before the spoken PULL UP)."""
-    one_len = 0.42
-    t = t_axis(one_len)
-    f = 330 + (1450 - 330) * (t / one_len) ** 1.4
+def formant_tone(f, formants, seconds, harmonics=24):
+    """A buzzy, voice-like tone: harmonics of the gliding pitch `f` (an array, Hz), each
+    weighted by how close it sits to the (moving) formant resonances. `formants` is a list
+    of (centre Hz array or number, width Hz, gain)."""
+    n = len(f)
     phase = 2 * np.pi * np.cumsum(f) / SR
-    tone = np.sin(phase) + 0.35 * np.sin(2 * phase) + 0.15 * np.sin(3 * phase)
-    env = np.clip(t / 0.03, 0, 1) * np.clip((one_len - t) / 0.05, 0, 1)
-    w = np.tanh(1.3 * tone) * env
-    gap = np.zeros(int(0.12 * SR))
-    return normalise(np.concatenate([w, gap, w, np.zeros(int(0.05 * SR))])), False
+    out = np.zeros(n)
+    for k in range(1, harmonics + 1):
+        fk = f * k
+        w = np.zeros(n)
+        for centre, width, gain in formants:
+            w += gain * np.exp(-0.5 * ((fk - centre) / width) ** 2)
+        w *= fk < 6000  # nothing above the cockpit speaker's range
+        out += w * np.sin(k * phase) / k ** 0.3
+    return out
+
+
+def gpws_whoop():
+    """GPWS 'whoop whoop' (played before the spoken PULL UP): two fast, buzzy rising
+    sweeps that sound half like a siren and half like a voice saying "whoop", as on a
+    real airliner's ground proximity warning computer."""
+    one_len = 0.36
+    t = t_axis(one_len)
+    u = t / one_len
+    f = 190 * (760 / 190) ** (u ** 1.15)  # an exponential glide up, ending high
+    # the 'oo' opening to an 'aw' as the pitch rises
+    f1 = 300 + 520 * u
+    f2 = 800 + 500 * u
+    tone = formant_tone(f, [(f1, 140, 1.0), (f2, 220, 0.55), (2600, 500, 0.12)], one_len)
+    # swells in, then the hard stop of the 'p'
+    env = np.clip(t / 0.05, 0, 1) ** 1.5 * (0.55 + 0.45 * u) * np.clip((one_len - t) / 0.012, 0, 1)
+    w = np.tanh(2.2 * normalise(tone) * env)
+    gap = np.zeros(int(0.075 * SR))
+    tail = np.zeros(int(0.04 * SR))
+    return normalise(np.concatenate([w, gap, w, tail])), False
+
+
+def windshear_siren():
+    """Reactive windshear siren: a two-tone hi-lo siren, about a second, played before the
+    spoken WINDSHEAR WINDSHEAR WINDSHEAR."""
+    seconds = 0.96
+    t = t_axis(seconds)
+    step = 0.12  # each tone
+    hi = (np.floor(t / step) % 2) == 0
+    target = np.where(hi, 1180.0, 840.0)
+    # a short glide between the tones, like an electronic siren
+    k = np.exp(-1 / (0.006 * SR))
+    f = np.empty_like(target)
+    f[0] = target[0]
+    for i in range(1, len(target)):
+        f[i] = f[i - 1] * k + target[i] * (1 - k)
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    tone = np.sin(phase) + 0.45 * np.sin(2 * phase) + 0.25 * np.sin(3 * phase) + 0.1 * np.sin(5 * phase)
+    return normalise(fade(np.tanh(1.8 * tone), 0.004, 0.03), 0.85), False
 
 
 def autopilot_disconnect():
@@ -200,6 +245,7 @@ SOUNDS = {
     "stall_cricket_loop": stall_cricket,
     "gear_horn_loop": gear_horn,
     "gpws_whoop": gpws_whoop,
+    "windshear_siren": windshear_siren,
     "autopilot_disconnect": autopilot_disconnect,
     "cabin_chime": cabin_chime,
 }

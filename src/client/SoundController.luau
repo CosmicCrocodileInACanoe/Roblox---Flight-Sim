@@ -16,6 +16,7 @@ local AudioConfig = require(Shared.AudioConfig)
 local AudioMix = require(Shared.AudioMix)
 local Damage = require(Shared.Damage)
 local Controls = require(Shared.Controls)
+local Units = require(Shared.Units)
 
 local SoundController = {}
 SoundController.__index = SoundController
@@ -108,8 +109,8 @@ local function makeVoice(parent: Instance, name: string, text: string, style: st
 			-- The GPWS speaker: no bass, a forward midrange and a touch of grit, like the
 			-- small loudspeaker in an airliner's flight deck.
 			source = chainEffects(tts, source, {
-				{ className = "AudioEqualizer", props = { LowGain = -18, MidGain = 5, HighGain = -6 } },
-				{ className = "AudioDistortion", props = { Level = 0.12 } },
+				{ className = "AudioEqualizer", props = { LowGain = -26, MidGain = 7, HighGain = -9 } },
+				{ className = "AudioDistortion", props = { Level = 0.16 } },
 			})
 		end
 		local wire = Instance.new("Wire" :: any) :: any
@@ -196,11 +197,11 @@ end
 -- voices first (so a "pull up" never waits), then new ATC exchanges for the chatter
 -- pool. Everything generated is kept and replayed, which costs nothing.
 local WARM_ORDER = {
-	"calloutPullUp", "calloutTerrain", "calloutStall", "calloutSinkRate", "calloutTooLowGear",
+	"calloutPullUp", "calloutWindshear", "calloutTerrain", "calloutStall", "calloutSinkRate", "calloutTooLowGear",
 	"calloutDontSink", "calloutBankAngle", "calloutTooLowTerrain", "calloutTooLowFlaps",
 	"calloutEightyKnots", "calloutRotate", "calloutAlt2500", "calloutAlt1000", "calloutAlt500",
 	"calloutMinimums", "calloutAlt100", "calloutAlt50", "calloutAlt40", "calloutAlt30",
-	"calloutAlt20", "calloutAlt10",
+	"calloutAlt20", "calloutAlt10", "calloutCautionTerrain", "calloutOverspeed",
 }
 local atcPool: { any } = {} -- ready exchanges: { lines = { { tts, who } } }
 local schedulerStarted = false
@@ -449,6 +450,8 @@ function SoundController:detach()
 	self.atcTimer = 0
 	self.aheadSec = math.huge
 	self.aheadTimer = 0
+	self.shearF = 0
+	self.shearTail = nil
 	self.prev = nil
 	self.memo = {}
 	self.fc = nil
@@ -473,7 +476,7 @@ local function terrainAhead(fc: any, maxStuds: number): number
 	return math.huge
 end
 
-local function snapshot(fc: any, aheadSec: number): any
+local function snapshot(fc: any, aheadSec: number, shearF: number?): any
 	local fm = fc.fm
 	local t = fc.telemetry or {}
 	local n1, starting, rev, ab = 0, false, 0, 0
@@ -535,6 +538,7 @@ local function snapshot(fc: any, aheadSec: number): any
 		stallWarning = t.stallWarning == true,
 		stall = t.stall == true,
 		terrainAheadSec = aheadSec,
+		shearF = shearF or 0,
 		altFt = t.altFt,
 		bank = t.bank or 0,
 		fire = fire,
@@ -708,7 +712,19 @@ function SoundController:_update(dt: number, cameraMode: string?)
 		self.aheadTimer = 0.2
 		self.aheadSec = terrainAhead(fc, mix.lookAheadMaxStuds)
 	end
-	local snap = snapshot(fc, self.aheadSec)
+	-- Windshear: the energy the wind is taking away (see AudioMix.shearFactor).
+	local core = fc.model.PrimaryPart
+	local wind: Vector3 = fc.lastWind or Vector3.zero
+	if core and dt > 0 then
+		local v = core.AssemblyLinearVelocity * Units.METERS_PER_STUD
+		local air = v - wind
+		local flat = Vector3.new(v.X, 0, v.Z)
+		local tail = if flat.Magnitude > 1 then wind:Dot(flat.Unit) else 0
+		local raw = AudioMix.shearFactor(self.shearTail or tail, tail, dt, wind.Y, air.Magnitude)
+		self.shearTail = tail
+		self.shearF = AudioMix.smoothShear(self.shearF or 0, raw, dt, mix.windshearSmoothS or 1.2)
+	end
+	local snap = snapshot(fc, self.aheadSec, self.shearF)
 	local alerts = AudioMix.alerts(snap, self.memo)
 	snap.masterWarningOn = alerts.warning
 	snap.fireBellOn = alerts.fireBell
@@ -791,10 +807,12 @@ function SoundController:_update(dt: number, cameraMode: string?)
 		local voice = self.voices[ev.slot]
 		if voice then
 			local vol = ev.gain * voice.cfg.volume * master * cockpitVol
-			local whoop = ev.slot == "calloutPullUp" and self.oneShots.gpwsWhoop
+			local prefixSlot = voice.cfg.prefix
+			local whoop = prefixSlot and self.oneShots[prefixSlot]
 			if whoop then
-				-- Spoken "pull up" comes after the whoop siren, like the real GPWS.
-				self:_playOneShot("gpwsWhoop", whoop, 1, master)
+				-- The voice comes after its sound: "whoop whoop" then PULL UP, the siren
+				-- then WINDSHEAR, like the real warning computer.
+				self:_playOneShot(prefixSlot, whoop, 1, master)
 				local v = voice.tts
 				task.delay(whoop.cfg.maxSeconds or 1.2, function()
 					if self.fc then

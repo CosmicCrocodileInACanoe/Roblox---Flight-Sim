@@ -635,6 +635,24 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
    breaks up (or press J → Wing snaps near the ground). The slides don't come out until the
    wreck has stopped; then they come out of the doors (not behind the aircraft) and the
    passengers slide down them. A door on a broken-off nose or tail stays shut.
+10. **Boarding after a restart.** Meridian 200 at a gate → FLY, let boarding finish, take off,
+    climb to a few thousand feet at speed and press R. Back at the gate, the bus and stairs
+    are there again and people walk across and board ("Boarding: 179 passengers..."), not
+    "Doors closed early: 0 of 179". Repeat by crashing first and pressing R, and by opening
+    the menu (M) and pressing FLY again.
+
+## Realistic cockpit alerts
+
+1. **Pull up.** Dive at the ground from 3,000 ft with the gear up: "whoop whoop, PULL UP" in
+   the American male voice, repeating with no gap. Upload `gpws_whoop.ogg` (docs/ALARMS.md)
+   for the new whoop.
+2. **Windshear.** Menu → hazards → Wind shear, fly the approach through the microburst below
+   1,500 ft: "Windshear. Windshear. Windshear." (after the two-tone siren once
+   `windshear_siren.ogg` is uploaded). It must not go off in ordinary gusty wind.
+3. **Overspeed.** Dive past the red line: the clacker, plus "Overspeed. Overspeed." every few
+   seconds until you slow down.
+4. **Caution terrain.** Fly level at 1,000 ft toward a mountain, gear up: "Caution, terrain"
+   first, then "Terrain. Terrain.", then "Pull up".
 
 ## C. Report back
 

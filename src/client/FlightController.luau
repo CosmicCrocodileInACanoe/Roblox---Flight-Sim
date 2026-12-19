@@ -125,6 +125,7 @@ function FlightController.new(model: Model, options: any, spawnPoint: any, remot
 	self.lastImpactReport = {} :: { [string]: number }
 	self.touchCount = {} :: { [string]: number }
 	local character = Players.LocalPlayer.Character
+	self.character = character -- (Main: a newer character means this flight is over)
 	self:collectParts()
 
 	self.rayParams = RaycastParams.new()
@@ -665,6 +666,17 @@ function FlightController:step(dt: number)
 			core.AssemblyLinearVelocity = core.CFrame.LookVector * (spd * SPM)
 			core.AssemblyAngularVelocity = Vector3.zero
 		else
+			-- Still held while the server hands the aircraft over: show the real throttle
+			-- and engine state on the panel and HUD instead of a blank "idle, engines off".
+			local t = self.telemetry
+			t.throttle = raw.throttle
+			t.n1 = {}
+			for i, e in self.fm.engines do
+				t.n1[i] = { n1 = e.n1, running = e.running, starting = e.starting, failed = e.failed, reverser = e.reverser, afterburner = e.afterburner, ram = e.cfg.ramjet ~= nil }
+			end
+			t.onGround = true
+			t.parkingBrake = raw.parkingBrake
+			t.gearExt, t.gearCmd, t.flapPos = self.fm.gearExtension, self.fm.gearCommand, self.fm.flapPos
 			self:updateVisuals(dt)
 			return
 		end

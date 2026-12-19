@@ -389,8 +389,20 @@ function AircraftService.spawn(p: Player, rawOptions: any)
 	s.exited = false
 
 	-- A crashed aircraft stays where it fell, with its debris, until Fix all.
+	local hadAircraft = s.aircraft ~= nil
 	retireWreck(p)
 	destroyAircraft(p)
+	-- Coming from another flight (R, or FLY again): a fresh character, exactly as for the
+	-- first flight. Reusing the old one brought its seated state and the old flight's
+	-- speed into the new cockpit: it bounced out of the seat, which parked (froze) the new
+	-- aircraft, jolted it around the tarmac, kept the flight controller from starting (the
+	-- panel read idle with the engines off) and stopped the passengers boarding.
+	if hadAircraft or humanoid.SeatPart ~= nil or humanoid.Sit then
+		p:LoadCharacter()
+		if not p.Parent or not p.Character then
+			return
+		end
+	end
 
 	local cfg = Registry.get(options.aircraftId)
 	local sp = resolveSpawn(p, options, cfg)
@@ -436,6 +448,7 @@ placeAircraft = function(p: Player, s: PlayerState, options: any, cfg: any, sp: 
 
 	local seat = model:FindFirstChild("PilotSeat", true) :: Seat
 	s.seated = false
+	;(s :: any).pilotCharacter = character
 	EjectService.cleanup(p) -- off the parachute (a new flight after ejecting)
 	sitPilot(seat, humanoid, character)
 	-- stream the world around the aircraft, not wherever the character started
@@ -626,9 +639,18 @@ end
 
 function AircraftService.reset(p: Player)
 	local s = getState(p)
-	if s.options then
-		s.lastSpawn = -math.huge
-		AircraftService.spawn(p, s.options)
+	local st = s :: any
+	if s.options and not st.resetting then
+		st.resetting = true
+		-- (spawn gives the pilot a fresh character for the new aircraft)
+		local ok, err = pcall(function()
+			s.lastSpawn = -math.huge
+			AircraftService.spawn(p, s.options)
+		end)
+		st.resetting = false
+		if not ok then
+			error(err, 0)
+		end
 	end
 end
 
@@ -947,6 +969,19 @@ local function monitor(dt: number)
 			setCollisionGroup(model, if GameConfig.aircraftCollide and not racing then GameConfig.CollisionGroups.Aircraft else "AircraftProtected")
 		end
 		if core.Anchored then
+			-- Parked because the pilot got up: once they are back in the seat, let go again.
+			if s.exited then
+				local character = p.Character
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				local seat = model:FindFirstChild("PilotSeat", true) :: Seat?
+				if humanoid and seat and seat.Occupant == humanoid then
+					s.exited = false
+					core.Anchored = false
+					pcall(function()
+						core:SetNetworkOwner(p)
+					end)
+				end
+			end
 			continue
 		end
 		local pos, vel = core.Position, core.AssemblyLinearVelocity
@@ -955,12 +990,12 @@ local function monitor(dt: number)
 		local speedMps = vel.Magnitude * Units.METERS_PER_STUD
 		if speedMps ~= speedMps or speedMps > GameConfig.limits.maxSpeed then
 			notify(p, "Aircraft reset: impossible speed detected.")
-			AircraftService.reset(p)
+			task.spawn(AircraftService.reset, p) -- (it waits for a fresh character)
 			continue
 		end
 		if last and (pos - last.pos).Magnitude > GameConfig.limits.maxTeleportStudsPerSample * math.max(1, (now - last.t) / 0.1) then
 			notify(p, "Aircraft reset: invalid position change.")
-			AircraftService.reset(p)
+			task.spawn(AircraftService.reset, p) -- (it waits for a fresh character)
 			continue
 		end
 		if pos.Y < -600 then
@@ -978,7 +1013,8 @@ local function monitor(dt: number)
 		local seat = model:FindFirstChild("PilotSeat", true) :: Seat?
 		if humanoid and seat and seat.Occupant == humanoid then
 			s.seated = true
-		elseif humanoid and seat and s.seated and not s.exited then
+		elseif humanoid and seat and s.seated and not s.exited and os.clock() - s.lastSpawn > 3 then
+			-- (not in the first seconds: the pilot settling into a fresh seat isn't leaving)
 			-- only once the pilot has actually sat down: a slow Sit() must not park
 			-- (anchor) a freshly reset aircraft on the runway
 			s.exited = true
@@ -1063,23 +1099,31 @@ function AircraftService.init(remoteFolder: Folder)
 	;(remotes:FindFirstChild("ReportDamage") :: RemoteEvent).OnServerEvent:Connect(onReportDamage)
 	;(remotes:FindFirstChild("ReportSystems") :: RemoteEvent).OnServerEvent:Connect(onReportSystems)
 
+	-- The pilot's character goes (respawn, leaving): their flight goes with it. Not when
+	-- it is an older character than the one flying (spawn swaps in a fresh character for a
+	-- new flight; with deferred events this can arrive after the new aircraft exists).
+	local function onCharacterRemoving(p: Player, char: Model)
+		local s = getState(p) :: any
+		if s.pilotCharacter and s.pilotCharacter ~= char then
+			return
+		end
+		EjectService.cleanup(p)
+		retireWreck(p)
+		destroyAircraft(p)
+	end
 	Players.PlayerRemoving:Connect(function(p)
 		destroyAircraft(p)
 		destroyDebrisOf(p)
 		states[p] = nil
 	end)
 	Players.PlayerAdded:Connect(function(p)
-		p.CharacterRemoving:Connect(function()
-			EjectService.cleanup(p)
-			retireWreck(p)
-			destroyAircraft(p)
+		p.CharacterRemoving:Connect(function(char)
+			onCharacterRemoving(p, char)
 		end)
 	end)
 	for _, p in Players:GetPlayers() do
-		p.CharacterRemoving:Connect(function()
-			EjectService.cleanup(p)
-			retireWreck(p)
-			destroyAircraft(p)
+		p.CharacterRemoving:Connect(function(char)
+			onCharacterRemoving(p, char)
 		end)
 	end
 	CraterService.init({

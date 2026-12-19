@@ -566,10 +566,24 @@ UserInputService.InputBegan:Connect(function(io, processed)
 	end
 end)
 
-player.CharacterAdded:Connect(function()
+player.CharacterAdded:Connect(function(char)
 	eject:stop()
-	if fc then
-		stopFlying()
+	-- A reset gives a fresh character for the new aircraft: only a flight that belongs to
+	-- an older character ends here.
+	if fc and fc.character ~= char then
+		local seat = fc.model:FindFirstChild("PilotSeat", true)
+		local occupant = seat and seat:IsA("Seat") and seat.Occupant
+		if occupant and occupant.Parent == char then
+			fc.character = char -- already seated in this flight's aircraft: keep flying
+			task.defer(function()
+				if fc and camera.model then
+					workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
+					camera:setMode(camera.mode)
+				end
+			end)
+		else
+			stopFlying()
+		end
 	end
 	if rocket then
 		endRocket()

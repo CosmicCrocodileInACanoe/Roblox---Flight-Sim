@@ -84,7 +84,9 @@ function FlightController.new(model: Model, options: any, spawnPoint: any, remot
 	raw.throttle = (model:GetAttribute("Throttle") :: number?) or 0
 	raw.flaps = flaps
 	raw.gearDown = gearDown
-	raw.parkingBrake = spawnPoint.kind == "gate"
+	-- Every start on the ground (a gate or the runway, first flight or respawn) begins
+	-- with the parking brake set, so the aircraft can't creep off at idle: release it (P).
+	raw.parkingBrake = spawnPoint.kind == "gate" or spawnPoint.kind == "runway"
 	raw.speedbrake = 0
 	raw.trim = 0
 	raw.pitch, raw.roll, raw.yaw = 0, 0, 0
@@ -665,6 +667,9 @@ function FlightController:step(dt: number)
 			local spd = (self.model:GetAttribute("SpawnSpeed") :: number?) or 0
 			core.AssemblyLinearVelocity = core.CFrame.LookVector * (spd * SPM)
 			core.AssemblyAngularVelocity = Vector3.zero
+			if self.spawn and self.spawn.kind == "runway" and raw.parkingBrake then
+				self:say(string.format("Parking brake is on: press %s to release it, then add throttle", Controls.firstKey("parkingBrake") or "P"))
+			end
 		else
 			-- Still held while the server hands the aircraft over: show the real throttle
 			-- and engine state on the panel and HUD instead of a blank "idle, engines off".
@@ -793,12 +798,30 @@ function FlightController:step(dt: number)
 			mWorld = cf:VectorToWorldSpace(Vector3.new(bmx, bmy, bmz))
 		end
 	end
+	-- Parked: the parking brake holds the aircraft still on the ground. The tyre model's
+	-- friction fades to nothing at zero speed, so on its own the brakes only slow a creep
+	-- (and a slope or idle thrust keeps it moving): stop it dead, as real brakes do.
+	local parkedHold = false
+	if not self.crashed and self.ctl.parkingBrake and (r.wheelsOnGround or 0) >= 2 and not fm.failures.brakeFail then
+		local hv = Vector3.new(core.AssemblyLinearVelocity.X, 0, core.AssemblyLinearVelocity.Z)
+		if hv.Magnitude * MPS < 2.5 then
+			parkedHold = true
+			fWorld = Vector3.new(0, fWorld.Y, 0)
+			mWorld = Vector3.new(mWorld.X, 0, mWorld.Z)
+		end
+	end
 	if finite(fWorld) and finite(mWorld) then
 		self.force.Force = fWorld * kF
 		self.torque.Torque = mWorld * kT
 	else
 		self.force.Force = Vector3.zero
 		self.torque.Torque = Vector3.zero
+	end
+	if parkedHold then
+		local v0 = core.AssemblyLinearVelocity
+		core.AssemblyLinearVelocity = Vector3.new(0, v0.Y, 0)
+		local w0 = core.AssemblyAngularVelocity
+		core.AssemblyAngularVelocity = Vector3.new(w0.X, 0, w0.Z)
 	end
 	-- Hazards (tornado swirl) spin the airframe directly: the wind field is sampled at
 	-- the centre of mass only, so a vortex's roll across the wings is added here.

@@ -2,9 +2,12 @@
 -- Ejecting and jumping out (pure: no Roblox APIs, so tests/test_eject.luau can check it
 -- offline). Press / in any aircraft:
 --   seat  aircraft with a bubble canopy (fighters, jets, racers, prototypes): the canopy
---         blows off and the seat fires the pilot up and clear, then the parachute opens.
+--         blows off and the seat fires the pilot up and clear.
 --   door  everything else (airliners, light aircraft, helicopters): the pilot jumps out
---         of the front left door and falls clear, then opens the parachute.
+--         of the front left door and falls clear. Skydive passengers leave the same way.
+-- The parachute opens only when the jumper presses / or Space: nothing opens it for
+-- them. Hit the ground in free fall (or too fast under a half-open canopy) and it's
+-- fatal (Eject.landing).
 -- On the ground (slow and low) there is no parachute: the pilot just steps out.
 --
 -- The empty aircraft keeps going on its own (Eject.pilotless): for a few seconds it
@@ -38,7 +41,10 @@ Eject.P = {
 	glideMps = 7, -- steering: how fast the canopy moves over the ground toward the stick
 	steerRate = 0.9, -- 1/s: how quickly the glide follows the stick
 	maxDecelG = 4, -- opening shock limit (people, not crash test dummies)
-	autoOpenAglM = 900, -- the reserve opens itself below this height (an automatic opener)
+	warnAglM = 900, -- the altimeter turns amber: time to open
+	pullAglM = 350, -- ... and red: open NOW (a full canopy needs about 100 m to slow you)
+	safeLandingMps = 8, -- landing slower than this (down): fine
+	fatalLandingMps = 16, -- faster than this: you don't walk away
 	minFreefallS = { seat = 1.0, door = 1.5 }, -- clear of the aircraft before the canopy opens
 	deployS = 1.6, -- s for the canopy to fill
 	seatKickMps = 22, -- the seat rocket's push, straight up out of the cockpit
@@ -146,15 +152,33 @@ function Eject.exitPoint(cfg: any, kind: string, onGround: boolean?): ({ number 
 	return { x, y, z }, { -P.doorPushMps, -1, 0 }
 end
 
--- Should the canopy open now? `t` s since leaving the aircraft, `aglM` the height above
--- the ground (or water), `wantOpen` the pilot asked for it (/ or Space again).
-function Eject.shouldOpen(kind: string, t: number, aglM: number, wantOpen: boolean): boolean
-	local P = Eject.P
-	local minT = P.minFreefallS[kind] or P.minFreefallS.door
-	if t < minT then
-		return false
+-- Should the canopy open now? `t` s since leaving the aircraft, `wantOpen` the jumper
+-- pressed / or Space. Only the jumper opens it: there is no automatic opener, however
+-- low they are. (A press straight after leaving waits until they are clear.)
+function Eject.shouldOpen(kind: string, t: number, wantOpen: boolean): boolean
+	local minT = Eject.P.minFreefallS[kind] or Eject.P.minFreefallS.door
+	return wantOpen and t >= minT
+end
+
+-- The altimeter's colour in free fall: "ok" high up, "warn" time to open, "pull" open
+-- now or it's too late.
+function Eject.altitudeWarning(aglM: number): string
+	if aglM < Eject.P.pullAglM then
+		return "pull"
+	elseif aglM < Eject.P.warnAglM then
+		return "warn"
 	end
-	return wantOpen or aglM < P.autoOpenAglM
+	return "ok"
+end
+
+-- Touching down at `sinkMps` (downward speed, m/s) with the canopy `open` (0..1):
+-- "safe", "hard" (a bump, you're fine) or "fatal" (free fall into the ground or the sea).
+function Eject.landing(sinkMps: number, open: number): string
+	local P = Eject.P
+	if open < 0.5 or sinkMps >= P.fatalLandingMps then
+		return if sinkMps < P.safeLandingMps then "hard" else "fatal"
+	end
+	return if sinkMps < P.safeLandingMps then "safe" else "hard"
 end
 
 -- How full the canopy is, 0 (packed) .. 1 (open), `since` s after it started to open.
@@ -229,9 +253,9 @@ function Eject.message(kind: string, onGround: boolean): string
 	if onGround then
 		return "You climbed out. Walk around, press M for the menu or R to fly again."
 	elseif kind == Eject.SEAT then
-		return "EJECT! The canopy is off and the seat fired. Your parachute opens by itself (or press / or Space)."
+		return "EJECT! The canopy is off and the seat fired. Press / or Space to open your parachute: it won't open by itself!"
 	end
-	return "You jumped out! Your parachute opens by itself (or press / or Space). Steer with W A S D."
+	return "You jumped! Press / or Space to open your parachute: it won't open by itself! Then steer with W A S D."
 end
 
 return Eject

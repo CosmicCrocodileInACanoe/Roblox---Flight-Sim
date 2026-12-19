@@ -616,16 +616,19 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
 4. **/ does not open the chat while flying** (the chat key moves to ' in flight and back to /
    on foot). If it does, report it: that's the one thing here that depends on Roblox's chat.
 5. **Eject from a fighter.** Starlance F4 in the air at about 3,000 m, press /. The canopy
-   flies off, you shoot up on a grey seat, then fall face-down; below 900 m (or press Space)
-   the orange and white canopy opens from the middle out, the seat drops away and you hang
+   flies off, you shoot up on a grey seat, then fall face-down. The altimeter at the top
+   counts down and does NOT open anything by itself (it turns amber at 900 m, flashing red at
+   350 m). Press Space: the orange and white canopy opens from the middle out, the seat drops away and you hang
    upright. W A S D steers. Press C: the view swaps to your aircraft, which flies straight for
    a few seconds, then banks into a spiral and crashes (fire trucks come). C again: back to
    you. Land: "You landed safely!", you can walk, M and R work.
 6. **Jump out of an airliner.** Celestia 800 at cruise, press /. You appear outside the front
-   left door, the aircraft doesn't hit you, you free-fall, then the parachute opens at 900 m.
+   left door, the aircraft doesn't hit you, you free-fall, and the parachute stays packed
+   until you press / or Space. Try once without opening it: you hit the ground, the message
+   says you didn't open it, and you respawn at the terminal.
    The airliner flies on and crashes within a couple of minutes.
-7. **Helicopter and the ground.** Hover a Mule U7 at 100 m and press /: out of the door, the
-   parachute opens after about a second and a half, the helicopter falls and crashes. Parked at
+7. **Helicopter and the ground.** Hover a Mule U7 at 100 m, press / and straight away press
+   Space: out of the door, the parachute opens after about a second and a half, the helicopter falls and crashes. Parked at
    a gate in any aircraft, press /: you climb out next to it (no parachute) and it stays
    parked.
 8. **Back to flying.** While still under the canopy press R: you're back in a fresh aircraft,
@@ -642,6 +645,29 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     the menu (M) and pressing FLY again. Each time: the aircraft sits still on the tarmac
     (no hopping or jolting), and the panel's throttle and ENGINES buttons match what the
     engines are really doing from the first second.
+
+## Skydiving (the SKYDIVE button)
+
+1. **Getting on.** Menu → 🪂 SKYDIVE. You're sitting in the cabin of a Kestrel 72, the panel
+   at the top says what the pilot is doing ("Boarding: take-off in 20 s", "Climbing...") with
+   a red light, and the camera follows you. Press it again from the air, mid-flight in your own
+   plane, and under a parachute: each time you end up on a plane, and nothing of your old
+   flight is left (no HUD, no flight keys).
+2. **Smooth ride.** The plane rolls down the runway, lifts off, climbs and banks round the
+   pattern without jerking or stuttering (watch from inside and from a friend's view if you
+   can). The engines drone. Space does nothing; / does not open the chat (the chat key is ' ).
+3. **Green light.** At 3,000 m on the straight run over the runway, the light by the door and
+   the panel turn green: "GREEN LIGHT: jump now!". Press / or J: you're outside the front left
+   door, falling, the plane flies on. The parachute does NOT open until you press / or Space.
+   C watches the plane fly away and land.
+4. **Too low / on the ground.** Just after take-off, / says "Too low to jump!". Rolling on
+   the runway: "Wait until the plane stops". Parked (boarding or back after landing): / climbs
+   out next to the door, on the ground.
+5. **The Board prompt.** Walk up to a parked plane's front left door while it's boarding: the
+   "Board" prompt appears and sits you inside. It disappears when the plane taxis.
+6. **Several players.** Up to 10 per plane; when one is full the button puts you on another.
+7. **Back to flying.** On the plane, press M → FLY: you get your own aircraft as usual, and
+   you're not thrown out of the skydive plane into the sky.
 
 ## Realistic cockpit alerts
 

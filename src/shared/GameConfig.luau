@@ -22,9 +22,11 @@ GameConfig.Remotes = {
 	"ReportEmergency", -- (model, situation: "land_crash"|"water_crash"|"ditch") call the rescue services
 	"SaveDesign", -- (design) hangar: save this plane design (the server checks it and registers it)
 	"RequestLeave", -- () leave the aircraft (to go to the hangar): it is removed and you respawn
-	"RequestEject", -- (action: "eject"|"open"|"landed") / key: eject or jump out, open the parachute, landed
+	"RequestEject", -- (action: "eject"|"open"|"landed"|"splat") / key: eject or jump out, open the parachute, landed (or hit the ground in free fall)
+	"RequestSkydive", -- (action: "board"|"jump") ride a skydive plane (menu button), jump out of it
 	-- server -> client
 	"AircraftAssigned",
+	"SkydiveBoarded", -- server -> rider (planeModel): you're sitting in a skydive plane
 	"Ejected", -- server -> owner (kind: "seat"|"door", onGround, worldPos: Vector3, velocity: Vector3)
 	"MissionUpdate",
 	"LandingResult",

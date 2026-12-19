@@ -108,11 +108,11 @@ function Menu.new(callbacks: any)
 
 	make("TextLabel", {
 		Parent = frame, Text = "OPEN SKIES  ·  Flight & Crash Simulator", Position = UDim2.fromOffset(24, 14),
-		Size = UDim2.new(1, -230, 0, 36), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack,
+		Size = UDim2.new(1, -410, 0, 36), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack,
 		TextColor3 = WHITE, TextSize = 28, TextXAlignment = Enum.TextXAlignment.Left,
 	})
 	self.status = make("TextLabel", {
-		Parent = frame, Text = "", Position = UDim2.fromOffset(24, 50), Size = UDim2.new(1, -230, 0, 24),
+		Parent = frame, Text = "", Position = UDim2.fromOffset(24, 50), Size = UDim2.new(1, -410, 0, 24),
 		BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextColor3 = DIM, TextSize = 17,
 		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 	})
@@ -431,6 +431,20 @@ function Menu.new(callbacks: any)
 			self.callbacks.onRockets()
 		end
 	end)
+
+	-- Skydive: ride a bot-flown jump plane up and jump out
+	local skydive = make("TextButton", {
+		Parent = frame, Text = "🪂 SKYDIVE", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -206, 0, 16),
+		Size = UDim2.fromOffset(170, 44), BackgroundColor3 = Color3.fromRGB(30, 150, 200), Font = Enum.Font.GothamBlack,
+		TextColor3 = WHITE, TextSize = 20,
+	})
+	round(skydive, 10)
+	skydive.Activated:Connect(function()
+		if self.callbacks.onSkydive then
+			self.callbacks.onSkydive()
+		end
+	end)
+	self.skydiveButton = skydive
 
 	-- Bottom buttons
 	local fly = make("TextButton", {

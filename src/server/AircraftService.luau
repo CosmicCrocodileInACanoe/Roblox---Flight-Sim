@@ -24,6 +24,7 @@ local CrashService = require(script.Parent.CrashService)
 local CraterService = require(script.Parent.CraterService)
 local EmergencyService = require(script.Parent.EmergencyService)
 local EjectService = require(script.Parent.EjectService)
+local SkydiveService = require(script.Parent.SkydiveService)
 local Rescue = require(Shared.Rescue)
 local Crash = require(Shared.Crash)
 local WorldGen = require(Shared.WorldGen)
@@ -387,6 +388,7 @@ function AircraftService.spawn(p: Player, rawOptions: any)
 	s.lastSpawn = now
 	s.options = options
 	s.exited = false
+	SkydiveService.forget(p) -- (off a skydive plane: the fresh character below unseats them)
 
 	-- A crashed aircraft stays where it fell, with its debris, until Fix all.
 	local hadAircraft = s.aircraft ~= nil
@@ -1168,6 +1170,18 @@ function AircraftService.init(remoteFolder: Folder)
 		markExited = function(p: Player)
 			getState(p).exited = true
 		end,
+		notify = notify,
+	})
+	SkydiveService.init({
+		remotes = remotes,
+		leaveFlight = function(p: Player)
+			if getState(p).aircraft then
+				destroyAircraft(p)
+			end
+		end,
+		cleanupParachute = EjectService.cleanup,
+		isParachuting = EjectService.isParachuting,
+		launch = EjectService.launch,
 		notify = notify,
 	})
 	EmergencyService.init({

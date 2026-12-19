@@ -32,7 +32,7 @@ Workspace.Gravity = Units.GRAVITY_STUDS
 
 -- Collision groups ------------------------------------------------------------------
 local CG = GameConfig.CollisionGroups
-for _, g in { CG.Aircraft, CG.Debris, "AircraftProtected" } do
+for _, g in { CG.Aircraft, CG.Debris, "AircraftProtected", CG.Parachutist } do
 	pcall(function()
 		PhysicsService:RegisterCollisionGroup(g)
 	end)
@@ -42,6 +42,9 @@ PhysicsService:CollisionGroupSetCollidable("AircraftProtected", CG.Aircraft, fal
 PhysicsService:CollisionGroupSetCollidable("AircraftProtected", "AircraftProtected", false)
 PhysicsService:CollisionGroupSetCollidable("AircraftProtected", CG.Debris, false)
 PhysicsService:CollisionGroupSetCollidable(CG.Debris, CG.Debris, true)
+for _, g in { CG.Aircraft, CG.Debris, "AircraftProtected", CG.Parachutist } do
+	PhysicsService:CollisionGroupSetCollidable(CG.Parachutist, g, false)
+end
 
 -- Remotes --------------------------------------------------------------------------
 local remotes = Instance.new("Folder")

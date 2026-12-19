@@ -10,6 +10,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
 local Registry = require(Shared.AircraftRegistry)
 local Controls = require(Shared.Controls)
+local Eject = require(Shared.Eject)
+local Boarding = require(Shared.Boarding)
 
 local Client = script.Parent
 local InputController = require(Client.InputController)
@@ -38,6 +40,8 @@ local HangarSync = require(Client.HangarSync)
 local RocketWorkshop = require(Client.RocketWorkshop)
 local RocketController = require(Client.RocketController)
 local RocketFx = require(Client.RocketFx)
+local EjectController = require(Client.EjectController)
+local BoardingController = require(Client.BoardingController)
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
@@ -81,6 +85,33 @@ end)
 local emergency = EmergencyController.new(remotes, function(text: string)
 	hud:notify(text, 5)
 end)
+-- Passengers walking out to the aircraft and getting on before departure
+local boarding = BoardingController.new(function(text: string, seconds: number?)
+	hud:notify(text, seconds or 5)
+end)
+-- After / : the parachute, and the aircraft flying on without you
+local eject = EjectController.new(remotes, {
+	notify = function(text: string, seconds: number?)
+		hud:notify(text, seconds or 5)
+	end,
+	getAircraft = function(): Model?
+		if fc and fc.model and fc.model.Parent then
+			return fc.model
+		end
+		-- it crashed and the flight controller is gone: the wreck is still lying there
+		for _, folderName in { "Aircraft", "Debris" } do
+			local f = workspace:FindFirstChild(folderName)
+			if f then
+				for _, m in f:GetChildren() do
+					if m:IsA("Model") and (m:GetAttribute("OwnerUserId") == player.UserId or m.Name == `Wreck_{player.UserId}`) and m.PrimaryPart then
+						return m
+					end
+				end
+			end
+		end
+		return nil
+	end,
+})
 local stunts = StuntsHud.new({
 	onRetry = function()
 		(remotes:WaitForChild("RequestReset") :: RemoteEvent):FireServer()
@@ -101,7 +132,12 @@ end
 local flightPanel: any
 local input = InputController.new({
 	camera = function()
-		camera:cycle()
+		hud:notify("Camera: " .. camera:cycle(), 2)
+	end,
+	eject = function()
+		if fc and not fc.pilotless then
+			(remotes:WaitForChild("RequestEject") :: RemoteEvent):FireServer("eject")
+		end
 	end,
 	hud = function()
 		hud:toggle()
@@ -160,6 +196,8 @@ local function stopFlying()
 		fc:destroy()
 		fc = nil
 	end
+	boarding:stop()
+	eject:stop()
 	sound:detach()
 	input:unbind()
 	camera:detach()
@@ -290,6 +328,8 @@ local function onAssigned(model: Model, options: any, sp: any, repaired: boolean
 		fc:destroy()
 		fc = nil
 	end
+	eject:stop() -- back in a cockpit after ejecting
+	boarding:stop()
 	hazards:attach(nil, repaired)
 	weatherCtl:attach(nil)
 	sound:detach()
@@ -325,7 +365,41 @@ local function onAssigned(model: Model, options: any, sp: any, repaired: boolean
 	minimap:setFlying(true)
 	menu.flying = true
 	menu:hide()
+	if not repaired and type(sp) == "table" and Boarding.applies(cfg, sp.kind, options.mode) then
+		boarding:start(model, cfg)
+	end
 end
+
+-- / : the server has put the pilot outside the aircraft. Everything that belongs to
+-- flying it stops; the aircraft keeps going on its own (FlightController pilotless) and
+-- the parachute takes over.
+local function onEjected(kind: string, onGround: boolean, pos: Vector3, vel: Vector3)
+	if not fc or fc.pilotless then
+		return
+	end
+	fc:abandon(onGround)
+	boarding:stop()
+	input:unbind()
+	camera:detach()
+	sound:detach()
+	hud:setFlying(false)
+	flightPanel:setFlying(false)
+	minimap:setFlying(false)
+	hazardPanel:setFlying(false)
+	controlsPopup:hide()
+	menu.flying = false -- (nothing to resume: the menu offers FLY)
+	eject:start(kind, onGround, pos, vel)
+	hud:notify(Eject.message(kind, onGround), 6)
+end
+;(remotes:WaitForChild("Ejected") :: RemoteEvent).OnClientEvent:Connect(function(kind: any, onGround: any, pos: any, vel: any)
+	if type(kind) ~= "string" or typeof(pos) ~= "Vector3" or typeof(vel) ~= "Vector3" then
+		return
+	end
+	local ok, err = xpcall(onEjected, debug.traceback, kind, onGround == true, pos, vel)
+	if not ok then
+		warn("[Eject] " .. tostring(err))
+	end
+end)
 ;(remotes:WaitForChild("AircraftAssigned") :: RemoteEvent).OnClientEvent:Connect(function(model: Model, options: any, sp: any, repaired: any)
 	requestId += 1 -- answered
 	local ok, err = xpcall(onAssigned, debug.traceback, model, options, sp, repaired == true)
@@ -356,6 +430,8 @@ end)
 			return
 		end
 		-- leave the plane behind (the server already took it away)
+		eject:stop()
+		boarding:stop()
 		if fc then
 			fc:destroy()
 			fc = nil
@@ -469,7 +545,8 @@ end
 local menuKeys, controlsKeys, musicKeys = keysFor("menu"), keysFor("controls"), keysFor("music")
 local resetKeys = keysFor("reset")
 UserInputService.InputBegan:Connect(function(io, processed)
-	if processed or fc or rocket or workshop:isOpen() or hangar:isOpen() then
+	-- (after ejecting, the aircraft flies on without you: the menu and R work again)
+	if processed or (fc and not fc.pilotless) or rocket or workshop:isOpen() or hangar:isOpen() then
 		return -- (the rocket, the workshop and the hangar have their own keys)
 	end
 	if menuKeys[io.KeyCode] then
@@ -490,6 +567,7 @@ UserInputService.InputBegan:Connect(function(io, processed)
 end)
 
 player.CharacterAdded:Connect(function()
+	eject:stop()
 	if fc then
 		stopFlying()
 	end
@@ -501,10 +579,17 @@ player.CharacterAdded:Connect(function()
 end)
 
 RunService.PreSimulation:Connect(function(dt)
+	eject:step(dt)
 	if fc then
 		fc:step(dt)
 		if not fc.alive then
-			stopFlying()
+			if fc.pilotless then
+				-- the empty aircraft is gone (lost at sea, cleared away): you're still out here
+				fc:destroy()
+				fc = nil
+			else
+				stopFlying()
+			end
 		end
 	end
 end)
@@ -548,17 +633,19 @@ RunService.Heartbeat:Connect(function(dt)
 	updateFireDistances(dt)
 	RocketFx.update(dt)
 	emergency:update(dt)
+	boarding:update(dt)
 	crowd:update(dt)
 	WorldFx.update(dt, if fc then fc.model else nil)
 	regionSky:update(dt)
 	hazards:update(dt)
 	weatherCtl:update(dt)
 	hazardPanel:setStatus(hazards:status() .. "\n" .. weatherCtl:statusLine())
-	if fc then
+	local piloting = fc ~= nil and not fc.pilotless
+	if piloting then
 		sound:update(dt, camera.mode)
 	end
 	sound:updateMusic(dt)
-	if fc then
+	if piloting then
 		hud:update(fc.telemetry, destination)
 		flightPanel:update(fc.telemetry)
 		minimap:update(fc.telemetry, destination, fc.model)

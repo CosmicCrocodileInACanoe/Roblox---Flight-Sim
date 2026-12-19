@@ -6,7 +6,7 @@ local HOLD = { pitchDown = 1, pitchUp = 1, rollLeft = 1, rollRight = 1, yawLeft 
 	throttleUp = 1, throttleDown = 1, trimDown = 1, trimUp = 1, brake = 1, reverse = 1, waterDrop = 1 }
 local PRESS = { gear = 1, flapsDown = 1, flapsUp = 1, parkingBrake = 1, speedbrake = 1, engines = 1,
 	assist = 1, camera = 1, panel = 1, hud = 1, debug = 1, menu = 1, reset = 1, fixAll = 1, controls = 1, minimap = 1, events = 1, music = 1, silenceAlarms = 1,
-	autoland = 1, refillWater = 1, autoScoop = 1, nozzlesDown = 1, nozzlesUp = 1 }
+	autoland = 1, refillWater = 1, autoScoop = 1, nozzlesDown = 1, nozzlesUp = 1, eject = 1 }
 -- Keys Roblox reserves or that would fight the default player scripts.
 local RESERVED = { Escape = true, Tab = true, Slash = true, Backquote = true, F9 = true, F11 = true, Space = true,
 	ButtonStart = true, ButtonSelect = true } -- the Roblox menu and gamepad UI navigation
@@ -38,7 +38,9 @@ return {
 			for _, b in Controls.KEYMAP do
 				for _, k in b.keys do
 					T.check(owner[k] == nil, string.format("%s bound to %s and %s", k, tostring(owner[k]), b.action))
-					T.check(not RESERVED[k], k .. " is reserved by Roblox")
+					-- the one exception: / ejects, as asked (InputController moves the chat key
+					-- off / while flying)
+					T.check(not RESERVED[k] or (k == "Slash" and b.action == "eject"), k .. " is reserved by Roblox")
 					owner[k] = b.action
 				end
 			end

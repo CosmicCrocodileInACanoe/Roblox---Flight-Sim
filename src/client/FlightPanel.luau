@@ -316,6 +316,8 @@ function FlightPanel.new(input: any, callbacks: { [string]: () -> () })
 	-- VTOL only: swing the thrust down (hover) or forward (fly), one notch per tap
 	tapButton("NozzlesDown", withKey("HOVER: THRUST DOWN", "nozzlesDown"), "nozzlesDown", -300).Visible = false
 	tapButton("NozzlesUp", withKey("FLY: THRUST FORWARD", "nozzlesUp"), "nozzlesUp", -352).Visible = false
+	-- everyone: eject (fighters) or jump out with a parachute
+	tapButton("Eject", withKey("EJECT / JUMP OUT", "eject"), "eject", -404).BackgroundColor3 = Color3.fromRGB(150, 40, 36)
 	return self
 end
 

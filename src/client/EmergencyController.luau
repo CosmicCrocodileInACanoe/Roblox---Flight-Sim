@@ -641,41 +641,97 @@ end
 -- The exits open with slides, the passengers slide down and walk to the ambulances, and
 -- each ambulance drives off with a load and comes back for more (Rescue.EVAC).
 
--- Where the wreck is: the owner's aircraft (it stays until they respawn), or the scene.
-local function wreckFrame(inc: any): CFrame
+-- The owner's wreck (it stays until they respawn), if it is still around.
+local function findWreck(inc: any): Model?
+	local cached = inc.wreck
+	if cached and cached.Parent and cached.PrimaryPart then
+		return cached
+	end
 	for _, folderName in { "Aircraft", "Debris" } do
 		local f = Workspace:FindFirstChild(folderName)
 		if f then
 			for _, m in f:GetChildren() do
 				if m:IsA("Model") and (m:GetAttribute("OwnerUserId") == inc.ownerUserId or m.Name == `Wreck_{inc.ownerUserId}`) then
-					local core = m.PrimaryPart
-					if core then
-						return core.CFrame
+					if m.PrimaryPart then
+						inc.wreck = m
+						return m
 					end
 				end
 			end
 		end
 	end
+	return nil
+end
+
+-- Where the wreck is: the owner's aircraft, or the scene.
+local function wreckFrame(inc: any): CFrame
+	local m = findWreck(inc)
+	if m then
+		return (m.PrimaryPart :: BasePart).CFrame
+	end
 	return CFrame.new(inc.pos)
+end
+
+-- Has the wreck stopped sliding? The call goes out while it is still moving (under
+-- 20 m/s), so the exits wait until it has been lying still for a moment: slides put out
+-- earlier were left behind as the wreck slid on.
+function EmergencyController:wreckSettled(inc: any, dt: number): boolean
+	local m = findWreck(inc)
+	local still = true
+	if m then
+		local core = m.PrimaryPart :: BasePart
+		still = Rescue.atRest(core.AssemblyLinearVelocity.Magnitude * Units.METERS_PER_STUD, core.AssemblyAngularVelocity.Magnitude)
+	end
+	inc.restT = if still then (inc.restT or 0) + dt else 0
+	return Rescue.evacReady(inc.t, inc.restT)
+end
+
+-- Is any of the wreck still there near this door (or was that part torn off)?
+local function fuselageAt(wreck: Model?, door: Vector3): boolean
+	if not wreck then
+		return true
+	end
+	-- (most aircraft parts can't be found by spatial queries, so measure to each part's box)
+	local reach = 2.5 * SPM
+	local ok, found = pcall(function()
+		for _, d in wreck:GetDescendants() do
+			if d:IsA("BasePart") and d.Transparency < 1 and d ~= wreck.PrimaryPart then
+				local rel = d.CFrame:PointToObjectSpace(door)
+				local h = d.Size / 2
+				local c = Vector3.new(math.clamp(rel.X, -h.X, h.X), math.clamp(rel.Y, -h.Y, h.Y), math.clamp(rel.Z, -h.Z, h.Z))
+				if (rel - c).Magnitude < reach then
+					return true
+				end
+			end
+		end
+		return false
+	end)
+	return not ok or found
 end
 
 function EmergencyController:openExits(inc: any)
 	local E = Rescue.EVAC
+	local wreck = findWreck(inc)
 	local cf = wreckFrame(inc)
 	local params = rayParams()
-	local evac = { exits = {}, people = {}, taken = 0, total = inc.passengers, announced = false }
+	local evac = { exits = {}, people = {}, taken = 0, total = inc.passengers, announced = false, wreck = wreck, cf0 = cf }
 	inc.evac = evac
-	for i, e in Rescue.exits(inc.cfg) do
+	for _, e in Rescue.exits(inc.cfg) do
 		local door = cf:PointToWorldSpace(Vector3.new(e.side * e.x, e.y, e.z) * SPM)
 		local outW = cf:VectorToWorldSpace(Vector3.new(e.side, 0, 0))
 		local out = Vector3.new(outW.X, 0, outW.Z)
 		out = if out.Magnitude > 0.1 then out.Unit else Vector3.new(e.side, 0, 0)
 		local gy = groundY(params, door.X + out.X * 4, door.Z + out.Z * 4)
 		local h = door.Y - gy
+		-- (a door facing the sky or the ground, under the ground, or on a section that
+		-- broke off stays shut)
+		if not Rescue.exitUsable(outW.Y, h / SPM, fuselageAt(wreck, door)) then
+			continue
+		end
 		local foot: Vector3
 		local ex = {
-			door = door, out = out, slide = nil :: BasePart?, openAt = inc.t + (i - 1) * 0.25, h = h,
-			fullSize = nil :: Vector3?, fullCF = nil :: CFrame?, foot = door,
+			door = door, out = out, slide = nil :: BasePart?, openAt = inc.t + #evac.exits * 0.25, h = h,
+			fullSize = nil :: Vector3?, fullCF = nil :: CFrame?, foot = door, doorModel = nil :: Model?,
 		}
 		if h > 1.5 then
 			-- a slide from the sill down to the ground
@@ -697,8 +753,27 @@ function EmergencyController:openExits(inc: any)
 			local d = ResponderModels.exitDoor()
 			d.Parent = inc.folder
 			;(d.PrimaryPart :: BasePart).CFrame = CFrame.lookAt(door, door + out) * CFrame.new(0, -0.3, 0)
+			ex.doorModel = d
 		end
 		table.insert(evac.exits, ex)
+	end
+	if #evac.exits == 0 then
+		-- no door can open (upside down, or broken up): they climb out through the gaps
+		local look = cf.LookVector
+		local side = Vector3.new(-look.Z, 0, look.X)
+		side = if side.Magnitude > 0.1 then side.Unit else Vector3.new(1, 0, 0)
+		local half = ((inc.cfg and inc.cfg.geometry and inc.cfg.geometry.fuselage and inc.cfg.geometry.fuselage.halfWidth) or 2) + 1
+		local p = cf.Position + side * half * SPM
+		local g = Vector3.new(p.X, groundY(params, p.X, p.Z), p.Z)
+		table.insert(evac.exits, {
+			door = g, out = side, slide = nil, openAt = inc.t, h = 0, fullSize = nil, fullCF = nil, foot = g + side * 3, doorModel = nil,
+		})
+	end
+	-- remember everything relative to the wreck, so it all stays on it if it shifts
+	for _, ex in evac.exits do
+		ex.door0, ex.out0, ex.foot0 = ex.door, ex.out, ex.foot
+		ex.fullCF0 = ex.fullCF
+		ex.doorCF0 = if ex.doorModel then (ex.doorModel.PrimaryPart :: BasePart).CFrame else nil
 	end
 	local nEx = math.max(1, #evac.exits)
 	for i, share in Rescue.evacuees(inc.passengers) do
@@ -766,6 +841,27 @@ function EmergencyController:stepEvac(inc: any, _dt: number)
 		params = params or rayParams()
 		return Vector3.new(pos.X, groundY(params :: RaycastParams, pos.X, pos.Z), pos.Z)
 	end
+	-- the wreck shifted (settling, or nudged by a fire truck): doors and slides go with it
+	local wreck = evac.wreck :: Model?
+	if wreck and wreck.Parent and wreck.PrimaryPart then
+		local cur = (wreck.PrimaryPart :: BasePart).CFrame
+		local delta = cur * (evac.cf0 :: CFrame):Inverse()
+		if delta.Position.Magnitude > 0.05 or delta.LookVector:Dot(Vector3.new(0, 0, -1)) < 0.99999 then
+			for _, ex in evac.exits do
+				ex.door = delta * ex.door0
+				ex.foot = delta * ex.foot0
+				local o = delta:VectorToWorldSpace(ex.out0)
+				o = Vector3.new(o.X, 0, o.Z)
+				ex.out = if o.Magnitude > 0.1 then o.Unit else ex.out0
+				if ex.fullCF0 then
+					ex.fullCF = delta * ex.fullCF0
+				end
+				if ex.doorModel and ex.doorCF0 and ex.doorModel.PrimaryPart then
+					(ex.doorModel.PrimaryPart :: BasePart).CFrame = delta * ex.doorCF0
+				end
+			end
+		end
+	end
 	-- slides inflate
 	for _, ex in evac.exits do
 		if ex.slide and ex.fullSize and ex.fullCF then
@@ -790,7 +886,7 @@ function EmergencyController:stepEvac(inc: any, _dt: number)
 			end
 		elseif p.state == "slide" then
 			local f = math.clamp((t - p.t0) / E.slideDownS, 0, 1)
-			p.pos = p.from:Lerp(p.exit.foot, f)
+			p.pos = p.exit.door:Lerp(p.exit.foot, f) -- (the exit's current place: it rides on the wreck)
 			placePerson(p, p.pos, p.exit.out, t, false)
 			if f >= 1 then
 				p.state = "walk"
@@ -887,7 +983,7 @@ function EmergencyController:stepIncident(inc: any, dt: number)
 		self:stepVehicle(inc, v, dt)
 	end
 	if inc.situation == Rescue.LAND_CRASH then
-		if not inc.evac and inc.t >= Rescue.EVAC.openS then
+		if not inc.evac and self:wreckSettled(inc, dt) then
 			self:openExits(inc)
 		end
 		if inc.evac then

@@ -592,6 +592,47 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
    strip, engines show a turbopump beside the bell, the capsule has RCS thrusters and a
    hatch. Stage it: every detail leaves with its own stage.
 
+## Boarding, ejecting and camera views
+
+1. **Boarding at a gate.** Menu → Meridian 200 at a gate → FLY. The front left door is open
+   with airstairs against it, a white and blue bus is parked off the left side, and people
+   walk from it, climb the stairs and vanish into the door. The HUD says "Boarding: 179
+   passengers..." and counts up every 10 s, then "Boarding complete: all 179 on board".
+   Nothing in it can be bumped into, and the aircraft doesn't move or take damage.
+2. **Boarding cut short.** Start again, and as soon as people are walking, release the
+   parking brake (P) and taxi: within a couple of metres everything vanishes and the HUD says
+   "Doors closed early: N of 179". Repeat on a runway start, and with the Wren (one or two
+   people climb in, no stairs) and a fighter (no boarding at all).
+3. **Camera views.** In flight press C seven times: Chase, Cockpit, Wing view, Tail camera,
+   Belly camera, Tower, Free camera, and back to Chase; the HUD names each. Wing: the left
+   wing out to its tip from beside the fuselage. Tail: from above the fin looking forward
+   along the roof. Belly: the ground going by, the gear coming down when you press G. None of
+   them is inside a part (nothing should vanish or look hollow). Free: right-drag all the way
+   round and underneath; turn the aircraft and the view stays put; the wheel zooms far out.
+   Check a big jet, a fighter, a helicopter and a hangar plane.
+4. **/ does not open the chat while flying** (the chat key moves to ' in flight and back to /
+   on foot). If it does, report it: that's the one thing here that depends on Roblox's chat.
+5. **Eject from a fighter.** Starlance F4 in the air at about 3,000 m, press /. The canopy
+   flies off, you shoot up on a grey seat, then fall face-down; below 900 m (or press Space)
+   the orange and white canopy opens from the middle out, the seat drops away and you hang
+   upright. W A S D steers. Press C: the view swaps to your aircraft, which flies straight for
+   a few seconds, then banks into a spiral and crashes (fire trucks come). C again: back to
+   you. Land: "You landed safely!", you can walk, M and R work.
+6. **Jump out of an airliner.** Celestia 800 at cruise, press /. You appear outside the front
+   left door, the aircraft doesn't hit you, you free-fall, then the parachute opens at 900 m.
+   The airliner flies on and crashes within a couple of minutes.
+7. **Helicopter and the ground.** Hover a Mule U7 at 100 m and press /: out of the door, the
+   parachute opens after about a second and a half, the helicopter falls and crashes. Parked at
+   a gate in any aircraft, press /: you climb out next to it (no parachute) and it stays
+   parked.
+8. **Back to flying.** While still under the canopy press R: you're back in a fresh aircraft,
+   no parachute left on your back, the flight controls work. Eject over the sea: you splash
+   down and swim.
+9. **Slides after a crash.** Belly-land an airliner hard on grass so it slides a long way and
+   breaks up (or press J → Wing snaps near the ground). The slides don't come out until the
+   wreck has stopped; then they come out of the doors (not behind the aircraft) and the
+   passengers slide down them. A door on a broken-off nose or tail stays shut.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

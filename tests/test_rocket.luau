@@ -236,6 +236,57 @@ return { name = "Rockets: workshop, staging, spaceflight", run = function(T)
 		local b = drop(true)
 		T.check(b and b.kind == "landed" and b.speed < Rocket.WATER_CRASH_SPEED, "chute: lands at " .. tostring(b and b.speed))
 	end)
+	-- a short hop: burn, cut the engine, float down under a parachute big enough for a
+	-- rocket that still has most of its fuel
+	local function hopAndLand(env)
+		local s = Rocket.newState({ parts = { "chute_l", "pod", "tank_s", "eng_s", "fins" }, colors = {} }, PAD)
+		Rocket.stage(s)
+		Rocket.advance(s, { throttle = 1 }, 3, 1, env)
+		Rocket.armChute(s)
+		local kinds = {}
+		for _ = 1, 30 * 600 do
+			for _, e in Rocket.step(s, { throttle = 0 }, 1 / 30, env) do
+				kinds[e.kind] = e
+			end
+			if s.landed or s.crashed then
+				break
+			end
+		end
+		return s, kinds
+	end
+	for _, env in { { ground = PAD, water = false }, SEA } do
+		local where = if env.water then "sea" else "ground"
+		T.test("after a soft touchdown (" .. where .. ") the rocket takes off again with fuel left", function()
+			local s, kinds = hopAndLand(env)
+			T.check(s.landed and not s.crashed, "landed softly")
+			T.check(kinds.chute_open ~= nil and kinds.landed ~= nil, "parachute opened, touchdown reported")
+			T.check(s.chute == "stowed", "the parachute is packed again: " .. s.chute)
+			local left = Rocket.stageFuel(s)
+			T.check(left > 0, "fuel left: " .. left)
+			local all = Rocket.advance(s, { throttle = 0 }, 1, 1, env)
+			T.check(s.landed and #all == 0, "stays down with the throttle closed")
+			all = Rocket.advance(s, { throttle = 1 }, 0.5, 1, env)
+			local took = false
+			for _, e in all do
+				T.check(e.kind ~= "liftoff" and e.kind ~= "crash", "no " .. e.kind)
+				took = took or e.kind == "takeoff"
+			end
+			T.check(took and not s.landed, "takeoff")
+			local h0 = Rocket.altitude(s)
+			Rocket.advance(s, { throttle = 1 }, 2, 1, env)
+			T.check(Rocket.altitude(s) > h0 + 10, "climbing again")
+			T.check(Rocket.armChute(s)[1].kind == "chute_armed", "the parachute can be armed for the next landing")
+		end)
+	end
+	T.test("after a touchdown with the tanks empty the rocket stays down", function()
+		local s = hopAndLand({ ground = PAD, water = false })
+		T.check(s.landed and not s.crashed, "landed softly")
+		for i in s.fuel do
+			s.fuel[i] = 0
+		end
+		Rocket.advance(s, { throttle = 1 }, 3, 1, { ground = PAD, water = false })
+		T.check(s.landed, "can't lift off with no fuel")
+	end)
 	T.test("air drag: a coasting rocket slows faster low down than high up", function()
 		local function decel(h)
 			local s = Rocket.newState(Rocket.fromPreset("hopper"), 0)

@@ -643,7 +643,11 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     are there again and people walk across and board ("Boarding: 179 passengers..."), not
     "Doors closed early: 0 of 179". Repeat by crashing first and pressing R, and by opening
     the menu (M) and pressing RESPAWN, on a runway start as well as a gate. Boarding sets
-    the parking brake; the doors only close once you release it (P) and taxi. Each time: the aircraft sits still on the tarmac
+    the parking brake; the doors only close once you release it (P) and taxi.
+11. **Parked means parked.** Every ground start (gate or runway, FLY, R, M → RESPAWN):
+    the PARK BRAKE button is lit red and the aircraft does not move at all, even with the
+    engines at idle, on any aircraft. Full throttle with the brake on still holds it.
+    Press P: it rolls. Set P again while rolling slowly: it stops dead. Each time: the aircraft sits still on the tarmac
     (no hopping or jolting), and the panel's throttle and ENGINES buttons match what the
     engines are really doing from the first second.
 

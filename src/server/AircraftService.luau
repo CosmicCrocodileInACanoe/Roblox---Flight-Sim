@@ -23,6 +23,7 @@ local Hangar = require(Shared.Hangar)
 local CrashService = require(script.Parent.CrashService)
 local CraterService = require(script.Parent.CraterService)
 local EmergencyService = require(script.Parent.EmergencyService)
+local EjectService = require(script.Parent.EjectService)
 local Rescue = require(Shared.Rescue)
 local Crash = require(Shared.Crash)
 local WorldGen = require(Shared.WorldGen)
@@ -430,6 +431,7 @@ placeAircraft = function(p: Player, s: PlayerState, options: any, cfg: any, sp: 
 
 	local seat = model:FindFirstChild("PilotSeat", true) :: Seat
 	s.seated = false
+	EjectService.cleanup(p) -- off the parachute (a new flight after ejecting)
 	sitPilot(seat, humanoid, character)
 	-- stream the world around the aircraft, not wherever the character started
 	p.ReplicationFocus = model.PrimaryPart
@@ -589,6 +591,11 @@ function AircraftService.repair(p: Player)
 	local old = s.aircraft
 	local options = s.options
 	if not old or not options or not old.PrimaryPart then
+		return
+	end
+	if old:GetAttribute("Pilotless") then
+		-- the pilot ejected: Fix all would sit them back in it in mid-air
+		notify(p, "You're not in the aircraft any more. Press R (or the menu) to fly again.")
 		return
 	end
 	local now = os.clock()
@@ -1058,12 +1065,14 @@ function AircraftService.init(remoteFolder: Folder)
 	end)
 	Players.PlayerAdded:Connect(function(p)
 		p.CharacterRemoving:Connect(function()
+			EjectService.cleanup(p)
 			retireWreck(p)
 			destroyAircraft(p)
 		end)
 	end)
 	for _, p in Players:GetPlayers() do
 		p.CharacterRemoving:Connect(function()
+			EjectService.cleanup(p)
 			retireWreck(p)
 			destroyAircraft(p)
 		end)
@@ -1101,6 +1110,16 @@ function AircraftService.init(remoteFolder: Folder)
 			end
 			return list
 		end,
+	})
+	EjectService.init({
+		remotes = remotes,
+		getAircraft = function(p: Player): Model?
+			return getState(p).aircraft
+		end,
+		markExited = function(p: Player)
+			getState(p).exited = true
+		end,
+		notify = notify,
 	})
 	EmergencyService.init({
 		remotes = remotes,

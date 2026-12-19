@@ -31,6 +31,7 @@ local Autopilot = require(Shared.Autopilot)
 local Controls = require(Shared.Controls)
 local Hazards = require(Shared.Hazards)
 local Rescue = require(Shared.Rescue)
+local Eject = require(Shared.Eject)
 local Effects = require(script.Parent.Effects)
 
 local MPS = Units.METERS_PER_STUD
@@ -401,6 +402,36 @@ function FlightController:command(name: string)
 	end
 end
 
+-- The pilot ejected or jumped out (/): nobody is at the controls any more. The aircraft
+-- keeps flying itself for a moment, then winds down into a spiral and crashes
+-- (Shared/Eject.pilotless). On the ground it just stops.
+function FlightController:abandon(onGround: boolean)
+	if self.pilotless then
+		return
+	end
+	self:disengageAutopilot(nil) -- (hands its throttle, flaps and trim back first)
+	local r = table.clone(self.input.raw)
+	if onGround then
+		r.parkingBrake = true
+	end
+	self.pilotless = { t = 0, throttle0 = r.throttle, onGround = onGround, raw = r }
+end
+
+function FlightController:pilotlessControls(dt: number): any
+	local pl = self.pilotless
+	pl.t += dt
+	local c = Eject.pilotless(pl.t, pl.throttle0, pl.onGround)
+	local r = pl.raw
+	r.pitch, r.roll, r.yaw, r.throttle, r.brake = c.pitch, c.roll, c.yaw, c.throttle, c.brake
+	r.reverse, r.waterDrop = false, false
+	if not c.hold and self.assist.mode ~= "simulation" then
+		-- hands off: the controls pass straight through, trimmed where they were
+		r.trim = self.assist.autoTrim
+		self.assist.mode = "simulation"
+	end
+	return r
+end
+
 -- A one-line message for the HUD (shown as a toast by Hud:update).
 function FlightController:say(text: string)
 	self.noticeId = (self.noticeId or 0) + 1
@@ -624,7 +655,7 @@ function FlightController:step(dt: number)
 	end
 	dt = math.clamp(dt, 1 / 240, 1 / 20)
 	self.time += dt
-	local raw = self.input:update(dt)
+	local raw = if self.pilotless then self:pilotlessControls(dt) else self.input:update(dt)
 
 	if not self.started then
 		if not core.Anchored then
@@ -1114,7 +1145,7 @@ function FlightController:updateTelemetry(cf: CFrame, v: Vector3, r: any, raw: a
 	t.engineIndex, t.engineCount = self.engineIndex, #self.cfg.engines
 	t.n1 = {}
 	for i, e in fm.engines do
-		t.n1[i] = { n1 = e.n1, running = e.running, starting = e.starting, failed = e.failed, reverser = e.reverser, afterburner = e.afterburner }
+		t.n1[i] = { n1 = e.n1, running = e.running, starting = e.starting, failed = e.failed, reverser = e.reverser, afterburner = e.afterburner, ram = e.cfg.ramjet ~= nil }
 	end
 	t.flapLabel = self.cfg.aero.flaps.labels[math.clamp(math.floor(fm.flapPos + 0.5), 1, #self.cfg.aero.flaps.labels)]
 	t.flapCmd = self.cfg.aero.flaps.labels[self.ctl.flaps]

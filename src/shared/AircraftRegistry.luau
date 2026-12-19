@@ -30,6 +30,9 @@ Registry.types = {
 	arrowstar = req("Arrowstar"),
 	celestia800 = req("Celestia800"),
 	colossus6 = req("Colossus6"),
+	zenith990 = req("Zenith990"),
+	leviathan8 = req("Leviathan8"),
+	twinspan6 = req("Twinspan6"),
 	rainmaker = req("Rainmaker"),
 	hoverhawk = req("Hoverhawk"),
 	herontr = req("HeronTR"),
@@ -61,7 +64,7 @@ Registry.types = {
 }
 
 -- Smallest to largest; the menu shows them in this order.
-Registry.order = { "bumble", "sunglider", "meadowlark4", "wren172", "sprite", "ridgehopper", "redline", "puffin", "breezetwin", "silverline8", "swiftletj3", "vectorx1", "hoverhawk", "nightjart2", "starlancef4", "gyrfalconf2", "stormcresti25", "wraiths5", "kestrel72", "herontr", "rainmaker", "skylark90", "meridian200", "hauler4", "horizon350", "atlas400", "arrowstar", "nightstreakr3", "whitecrestxb", "cometxr", "crosswindx9", "hushdartx", "sonicjet55", "celestia800", "colossus6",
+Registry.order = { "bumble", "sunglider", "meadowlark4", "wren172", "sprite", "ridgehopper", "redline", "puffin", "breezetwin", "silverline8", "swiftletj3", "vectorx1", "hoverhawk", "nightjart2", "starlancef4", "gyrfalconf2", "stormcresti25", "wraiths5", "kestrel72", "herontr", "rainmaker", "skylark90", "meridian200", "hauler4", "horizon350", "atlas400", "zenith990", "arrowstar", "nightstreakr3", "whitecrestxb", "cometxr", "crosswindx9", "hushdartx", "sonicjet55", "celestia800", "colossus6", "leviathan8", "twinspan6",
 	-- helicopters, smallest to largest
 	"dragonflyh1", "wasph2", "kingfisherh3", "lifelinem4", "whirlwindx10", "ironwinga6", "muleu7", "tidewatchs5", "packhorsec9", "titant8" }
 

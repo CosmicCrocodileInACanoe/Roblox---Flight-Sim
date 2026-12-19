@@ -684,7 +684,7 @@ function SoundController:updateMusic(dt: number)
 	end
 end
 
--- cameraMode: "chase" | "cockpit" | "tower"
+-- cameraMode: "chase" | "cockpit" | "wing" | "tail" | "belly" | "tower" | "free"
 function SoundController:update(dt: number, cameraMode: string?)
 	local fc = self.fc
 	if not fc or not self.folder then
@@ -723,7 +723,7 @@ function SoundController:_update(dt: number, cameraMode: string?)
 	local exteriorVol = 1
 	if inCockpit then
 		exteriorVol = AudioConfig.cockpitMuffle.volume
-	elseif cameraMode == "tower" then
+	elseif cameraMode == "tower" or cameraMode == "free" then -- (the free camera can be far out too)
 		local cam = Workspace.CurrentCamera
 		local core = fc.model.PrimaryPart
 		if cam and core then

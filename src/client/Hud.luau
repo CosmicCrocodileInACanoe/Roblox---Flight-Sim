@@ -472,7 +472,7 @@ function Hud:update(t: any, destId: string?)
 			end
 			local reheat = (e.afterburner or 0) > 0.5
 			if reheat then
-				status ..= " AB"
+				status ..= if e.ram then " RAM" else " AB" -- (a ramjet's ram burner is lit)
 			end
 			b.text.Text = status
 			b.fill.BackgroundColor3 = if e.failed then RED elseif e.starting then AMBER elseif reheat then ORANGE else GREEN

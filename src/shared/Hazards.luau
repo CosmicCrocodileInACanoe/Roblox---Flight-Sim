@@ -314,7 +314,13 @@ function Hazards.plan(id: string, fm: any, rng: Rng): (Plan?, string?)
 		end
 		msg = "The tail rotor has failed and the helicopter is spinning. Lower the throttle and land, or keep some speed so the fin helps"
 	elseif id == "wingTip" then
-		local free = freeSections(fm, Hazards.componentsOfKind(fm, "wing"))
+		-- the outer wing, not just the wingtip inside it
+		local free = {}
+		for _, f in freeSections(fm, Hazards.componentsOfKind(fm, "wing")) do
+			if not f.section.within then
+				table.insert(free, f)
+			end
+		end
 		local s = pick(free, rng)
 		if s then
 			table.insert(actions, { op = "section", component = s.component, section = s.section.id, lost = s.section.lost, amount = 0.25, dent = 14 })

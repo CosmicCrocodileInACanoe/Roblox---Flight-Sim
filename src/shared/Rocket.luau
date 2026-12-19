@@ -63,6 +63,10 @@ export type PartDef = {
 	nose: boolean, -- pointy top: less drag
 	decoupler: boolean,
 	fins: boolean,
+	adapter: boolean, -- narrow on top, wide at the bottom
+	spike: boolean, -- an aerospike: a spike instead of a bell
+	boosterCount: number, -- side boosters: how many around the part above
+	finScale: number, -- fins: their size (1 = the small set)
 	desc: string,
 }
 
@@ -82,6 +86,10 @@ local function def(t: any): PartDef
 	t.nose = t.nose == true
 	t.decoupler = t.decoupler == true
 	t.fins = t.fins == true
+	t.adapter = t.adapter == true
+	t.spike = t.spike == true
+	t.boosterCount = t.boosterCount or (if t.attach and t.solid then 2 else 0)
+	t.finScale = t.finScale or 1
 	return t :: PartDef
 end
 
@@ -118,6 +126,10 @@ Rocket.PARTS = {
 	def({ id = "tank_l", name = "Large tank", category = "tank", size = "L", height = 2.0, dry = 900, fuel = 8000, desc = "8 tonnes of fuel." }),
 	def({ id = "tank_l_long", name = "Large tank (long)", category = "tank", size = "L", height = 4.0, dry = 1800, fuel = 16000, desc = "16 tonnes of fuel." }),
 	def({ id = "tank_l_xl", name = "Large tank (huge)", category = "tank", size = "L", height = 8.0, dry = 3600, fuel = 32000, desc = "32 tonnes of fuel." }),
+	def({ id = "tank_s_xl", name = "Small tank (huge)", category = "tank", size = "S", height = 6.0, dry = 720, fuel = 6000, desc = "6 tonnes of fuel in a tall, thin tank." }),
+	def({ id = "tank_l_mega", name = "Large tank (mega)", category = "tank", size = "L", height = 12.0, dry = 5400, fuel = 48000, desc = "48 tonnes of fuel, for giant first stages." }),
+	def({ id = "tank_adapter", name = "Adapter tank", category = "tank", size = "L", height = 2.0, dry = 500, fuel = 4000, adapter = true,
+		desc = "Narrow on top, wide at the bottom: joins a narrow stage to a wide one, with 4 tonnes of fuel inside." }),
 	-- liquid engines: burn the fuel in the tanks of their own section
 	def({ id = "eng_tiny", name = "Nudge 8 thruster", category = "engine", size = "S", height = 0.5, dry = 60, thrust = 8000, ispVac = 315, ispSL = 200,
 		desc = "Tiny and efficient. For probes already in space." }),
@@ -129,11 +141,21 @@ Rocket.PARTS = {
 		desc = "A big first-stage engine." }),
 	def({ id = "eng_l_big", name = "Colossus 1300 engine", category = "engine", size = "L", height = 3.2, dry = 7000, thrust = 1300000, ispVac = 300, ispSL = 280,
 		desc = "Huge thrust for giant rockets." }),
+	def({ id = "eng_spike", name = "Spike 200 aerospike", category = "engine", size = "S", height = 1.4, dry = 1500, thrust = 200000, ispVac = 325, ispSL = 300, spike = true,
+		desc = "A spike instead of a bell: almost as good in thick air as in space. Great for one-stage rockets." }),
+	def({ id = "eng_nuke", name = "Atom 70 nuclear engine", category = "engine", size = "S", height = 2.4, dry = 3000, thrust = 70000, ispVac = 800, ispSL = 190,
+		desc = "Heavy and weak in the air, but it sips fuel in space: enormous range for an upper stage." }),
+	def({ id = "eng_l_vac", name = "Abyss 250 vacuum engine", category = "engine", size = "L", height = 2.6, dry = 2200, thrust = 250000, ispVac = 360, ispSL = 110,
+		desc = "A big upper-stage engine with a huge bell. Very efficient in space, poor at launch." }),
 	-- solid boosters: light once and burn to the end
 	def({ id = "srb", name = "Solid booster", category = "booster", size = "S", height = 6.0, dry = 1200, fuel = 9000, thrust = 200000, ispVac = 240, ispSL = 220, solid = true,
 		desc = "Fuel and engine in one. Can't be throttled or stopped once lit." }),
 	def({ id = "boosters", name = "Side boosters (pair)", category = "booster", size = "S", dry = 2400, fuel = 18000, thrust = 400000, ispVac = 240, ispSL = 220, solid = true, attach = true,
 		desc = "Two solid boosters strapped to the side of the part above. They fire at launch and drop off when empty." }),
+	def({ id = "boosters4", name = "Side boosters (four)", category = "booster", size = "S", dry = 4800, fuel = 36000, thrust = 800000, ispVac = 240, ispSL = 220, solid = true, attach = true, boosterCount = 4,
+		desc = "Four solid boosters around the part above. They fire at launch and drop off when empty." }),
+	def({ id = "srb_l", name = "Big solid booster", category = "booster", size = "L", height = 10.0, dry = 4500, fuel = 36000, thrust = 900000, ispVac = 250, ispSL = 230, solid = true,
+		desc = "A giant solid booster: wide, tall and enormously strong. Can't be throttled or stopped once lit." }),
 	-- structure
 	def({ id = "dec_s", name = "Decoupler (small)", category = "structure", size = "S", height = 0.3, dry = 50, decoupler = true,
 		desc = "Splits the rocket into stages. Everything below it drops off when you stage." }),
@@ -141,7 +163,47 @@ Rocket.PARTS = {
 		desc = "A decoupler for wide rockets." }),
 	def({ id = "fins", name = "Fins (set of 4)", category = "structure", size = "S", dry = 120, fins = true, attach = true,
 		desc = "Fitted around the part above. They keep the rocket pointing straight in the air." }),
+	def({ id = "fins_l", name = "Big fins (set of 4)", category = "structure", size = "L", dry = 320, fins = true, attach = true, finScale = 1.7,
+		desc = "Large fins for big rockets: they steer it straight more strongly than the small set." }),
 }
+
+-- What a part is built from. mass: x the part's structure (an engine is mostly engine,
+-- so only part of it changes); strength: how fast a touchdown it survives when it is the
+-- part that hits the ground. look: the Roblox material and shine of its painted panels.
+Rocket.MATERIALS = {
+	{ id = "aluminium", name = "Aluminium", mass = 1, strength = 1, look = { material = "SmoothPlastic", reflectance = 0 },
+		desc = "The standard: light and strong enough." },
+	{ id = "steel", name = "Stainless steel", mass = 1.6, strength = 1.6, look = { material = "Metal", reflectance = 0.25 },
+		desc = "Heavy but very tough: survives a much harder landing. Shiny." },
+	{ id = "titanium", name = "Titanium", mass = 1.15, strength = 1.4, look = { material = "Metal", reflectance = 0.12 },
+		desc = "Strong and fairly light: survives a harder landing." },
+	{ id = "carbon", name = "Carbon fibre", mass = 0.65, strength = 1.1, look = { material = "Fabric", reflectance = 0.05 },
+		desc = "Very light, so more push for the same fuel. A little tougher than aluminium." },
+}
+
+local function materialShare(p: PartDef): number
+	if p.thrust > 0 and not p.solid then
+		return 0.3 -- (the engine itself: pumps, chamber and bell)
+	elseif p.command then
+		return 0.6 -- (seats, computers and the heat shield stay the same)
+	elseif p.chute > 0 then
+		return 0.4 -- (the canopy is cloth)
+	end
+	return 1
+end
+
+-- The material of part i of a design (its definition).
+function Rocket.materialOf(design: any, i: number): any
+	local m = design.materials and design.materials[i]
+	return Rocket.MATERIALS[m or 1] or Rocket.MATERIALS[1]
+end
+
+-- Dry mass of part i of a design, with its material.
+function Rocket.dryOf(design: any, i: number): number
+	local p = Rocket.byId[design.parts[i]]
+	local mat = Rocket.materialOf(design, i)
+	return p.dry * (1 + (mat.mass - 1) * materialShare(p))
+end
 
 Rocket.byId = {} :: { [string]: PartDef }
 for _, p in Rocket.PARTS do
@@ -176,7 +238,7 @@ Rocket.PRESETS = {
 
 -- Design --------------------------------------------------------------------------
 
-export type Design = { parts: { string }, colors: { number }, name: string? }
+export type Design = { parts: { string }, colors: { number }, materials: { number }?, name: string? }
 
 local function defaultColor(p: PartDef): number
 	if p.category == "engine" then
@@ -204,7 +266,7 @@ function Rocket.sanitize(raw: any): Design?
 	if type(partsIn) ~= "table" then
 		return nil
 	end
-	local parts, colors = {}, {}
+	local parts, colors, materials = {}, {}, {}
 	for i = 1, math.min(#partsIn, Rocket.MAX_PARTS) do
 		local id = partsIn[i]
 		if type(id) ~= "string" or not Rocket.byId[id] then
@@ -216,22 +278,28 @@ function Rocket.sanitize(raw: any): Design?
 			c = defaultColor(Rocket.byId[id])
 		end
 		table.insert(colors, math.floor(c))
+		local m = if type(raw.materials) == "table" then raw.materials[i] else nil
+		if type(m) ~= "number" or m ~= m or m < 1 or m > #Rocket.MATERIALS then
+			m = 1
+		end
+		table.insert(materials, math.floor(m))
 	end
 	if #parts == 0 then
 		return nil
 	end
 	local name = if type(raw.name) == "string" then string.sub(raw.name, 1, 24) else nil
-	return { parts = parts, colors = colors, name = name }
+	return { parts = parts, colors = colors, materials = materials, name = name }
 end
 
 function Rocket.fromPreset(id: string): Design?
 	for _, p in Rocket.PRESETS do
 		if p.id == id then
-			local colors = {}
-			for _, pid in p.parts do
+			local colors, materials = {}, {}
+			for i, pid in p.parts do
 				table.insert(colors, Rocket.defaultColor(pid))
+				table.insert(materials, if p.materials then p.materials[i] or 1 else 1)
 			end
-			return { parts = table.clone(p.parts), colors = colors, name = p.name }
+			return { parts = table.clone(p.parts), colors = colors, materials = materials, name = p.name }
 		end
 	end
 	return nil
@@ -271,7 +339,7 @@ function Rocket.analyze(design: Design)
 	local mass, height, fins = 0, 0, false
 	for i, id in parts do
 		local p = Rocket.byId[id]
-		mass += p.dry + p.fuel
+		mass += Rocket.dryOf(design, i) + p.fuel
 		height += p.height
 		if p.command then
 			commands += 1
@@ -321,7 +389,7 @@ function Rocket.analyze(design: Design)
 		for i, id in parts do
 			if section[i] <= k then
 				local p = Rocket.byId[id]
-				wet += p.dry + p.fuel
+				wet += Rocket.dryOf(design, i) + p.fuel
 				if section[i] == k then
 					if p.fuel > 0 and (p.solid or p.thrust == 0) then
 						fuelK += p.fuel
@@ -375,14 +443,22 @@ function Rocket.analyze(design: Design)
 		for i, id in parts do
 			local p = Rocket.byId[id]
 			if section[i] == 1 then
-				landMass += p.dry
+				landMass += Rocket.dryOf(design, i)
 				area += p.chute
 			end
 		end
 		local v = math.sqrt(2 * landMass * Rocket.G0 / (1.225 * math.max(area, 1)))
+		-- (what touches down is the bottom of the top stage: its material sets the limit)
+		local lowest = nil :: number?
+		for i, id in parts do
+			if section[i] == 1 and not Rocket.byId[id].attach then
+				lowest = i
+			end
+		end
+		local limit = Rocket.CRASH_SPEED * (if lowest then Rocket.materialOf(design, lowest).strength else 1)
 		if area == 0 then
 			table.insert(warnings, "The parachute must be in the top stage.")
-		elseif v > Rocket.CRASH_SPEED * 0.9 then
+		elseif v > limit * 0.9 then
 			table.insert(warnings, string.format("The parachute is too small: you would land at %d m/s. Use the large one or add another.", math.floor(v + 0.5)))
 		end
 	end
@@ -503,7 +579,7 @@ function Rocket.mass(s: any): number
 	local m = 0
 	for i in s.design.parts do
 		if Rocket.attached(s, i) then
-			m += partOf(s, i).dry + s.fuel[i]
+			m += Rocket.dryOf(s.design, i) + s.fuel[i]
 		end
 	end
 	return m
@@ -518,6 +594,19 @@ function Rocket.bottomOffset(s: any): number
 		end
 	end
 	return if lo == math.huge then 0 else lo
+end
+
+-- How tough the bottom of the rocket is (its lowest attached stack part's material):
+-- it scales the touchdown speed the rocket survives.
+function Rocket.toughness(s: any): number
+	local best, lo = 1, math.huge
+	for i in s.design.parts do
+		if s.section[i] <= s.bottom and not partOf(s, i).attach and s.offsets[i] < lo then
+			lo = s.offsets[i]
+			best = Rocket.materialOf(s.design, i).strength
+		end
+	end
+	return best
 end
 
 function Rocket.altitude(s: any): number
@@ -594,7 +683,7 @@ end
 
 local function dragArea(s: any): (number, number, number)
 	-- frontal area of the widest attached part, pointiness of the top, fins
-	local wide, top, fins, boosters = 0, nil :: PartDef?, false, 0
+	local wide, top, fins, boosters = 0, nil :: PartDef?, 0, 0
 	for i in s.design.parts do
 		if Rocket.attached(s, i) then
 			local p = partOf(s, i)
@@ -605,15 +694,15 @@ local function dragArea(s: any): (number, number, number)
 					top = p
 				end
 			elseif p.fins then
-				fins = true
+				fins = math.max(fins, p.finScale)
 			elseif p.solid then
-				boosters += 1
+				boosters += p.boosterCount
 			end
 		end
 	end
-	local area = math.pi * wide * wide / 4 + boosters * 2 * math.pi * 1.25 * 1.25 / 4
+	local area = math.pi * wide * wide / 4 + boosters * math.pi * 1.25 * 1.25 / 4
 	local cd = if top and top.nose then 0.3 elseif top and top.command then 0.45 else 0.85
-	return area, cd, if fins then 1 else 0
+	return area, cd, fins
 end
 
 -- Stage: the first press lights the bottom engines; then each press drops the lowest
@@ -856,7 +945,7 @@ function Rocket.step(s: any, input: Input, dt: number, env: any?): { any }
 			local aoa = wrapPi(s.angle - pro)
 			local L = math.max(s.height - Rocket.bottomOffset(s), 1)
 			local inertia = mass * (L * L / 12 + 0.4)
-			local k = if fins > 0 then 0.35 elseif L > 12 then -0.03 else 0.08
+			local k = if fins > 0 then 0.35 * math.min(fins, 1.6) elseif L > 12 then -0.03 else 0.08
 			local torque = -k * q * area * L * math.sin(aoa)
 			s.angVel += torque / inertia * dt
 			s.angVel *= math.exp(-dt * math.clamp(q / 20000, 0, 2)) -- air damps wobble
@@ -946,7 +1035,7 @@ function Rocket.step(s: any, input: Input, dt: number, env: any?): { any }
 		local vDown = -(s.vx * nx + s.vy * ny)
 		local v = math.sqrt(s.vx * s.vx + s.vy * s.vy)
 		local tilt = math.abs(wrapPi(s.angle - math.atan2(nx, ny)))
-		local limit = if water then Rocket.WATER_CRASH_SPEED else Rocket.CRASH_SPEED
+		local limit = (if water then Rocket.WATER_CRASH_SPEED else Rocket.CRASH_SPEED) * Rocket.toughness(s)
 		-- put the base back on the surface
 		local want = R + ground - Rocket.bottomOffset(s)
 		s.x, s.y = nx * want, ny * want
@@ -960,6 +1049,11 @@ function Rocket.step(s: any, input: Input, dt: number, env: any?): { any }
 			s.vx, s.vy, s.angVel = 0, 0, 0
 			if not water then
 				s.angle = math.atan2(nx, ny) -- settle upright
+			end
+			-- the canopy is let go on touchdown and packed again, so the rocket can take
+			-- off once more (with fuel left) and land under the parachute next time
+			if s.chute ~= "stowed" then
+				s.chute = "stowed"
 			end
 			if s.launched then
 				table.insert(ev, { kind = "landed", speed = v, water = water })

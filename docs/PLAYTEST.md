@@ -508,12 +508,20 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
 46. **Autopilot to orbit and home.** Relaunch (R), press 1 and wait: "ORBIT!" after about
     3 minutes. The orbit map shows a closed loop. Press . a few times: time speeds up and the
     planet turns under you. Press 2: it turns round, burns, falls back, glows with re-entry
-    heat, drops the spent stage, opens the parachute, and you land in the sea near the island
-    ("SPLASHDOWN!"). FLY AGAIN and WORKSHOP on the panel both work.
+    heat, drops the spent stage, opens the parachute, and you land in the sea near the island.
+    Touching down shows no message and no panel: the HUD's WHERE reads "at sea" and the
+    RELAUNCH (R) and WORKSHOP (M) buttons on the right both work.
 47. **Crash and other players.** Launch the Speedy Probe (no parachute) and let it fall back:
-    explosion and "CRASHED!". With a second player: both rockets stand side by side on the pad,
+    explosion and a "FLIGHT OVER" panel (it never says "crashed"); FLY AGAIN and WORKSHOP on
+    the panel both work. With a second player: both rockets stand side by side on the pad,
     each sees the other's flames and parachute. Fly a plane after a rocket (menu → FLY): the
     rocket goes away and the plane works normally.
+48. **Land and take off again.** In the workshop build parachute (large), pod, small tank,
+    Climber 130 engine and fins. Launch, press Space, and after about 3 seconds press X
+    (engine off) and P (parachute). It floats down and touches down with no message. Hold
+    Shift (or press Z): it lifts off again from where it landed, and the parachute can be
+    armed again with P for the next landing. Burn the tank dry and land again: now the
+    engine can't lift it, and it just stays put.
 
 ## Hangar (build and paint your own plane)
 
@@ -529,7 +537,7 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
 4. Paint tab: click the left wing on the plane: it gets a yellow outline and "Left wing" is
    picked. Click red: only the left wing turns red (control surfaces a shade darker). Try an
    engine, the fin, the stripe and the tail logo. "Paint the whole plane" works.
-5. Start from → each of the twelve designs loads and looks right: the Seaplane has two
+5. Start from → each of the 21 designs loads and looks right: the Seaplane has two
    floats, the Biplane two stacked wings and a two-seat canopy, the Electric an H-tail and
    forward-swept wings, the Six-engine giant three engines under each wing. With the Biplane,
    only "Low wing" can be picked.
@@ -546,6 +554,87 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
    apart like any other aircraft.
 10. Rejoin (published place with API access): your design comes back in the hangar and the
     menu.
+11. Materials: pick the Wings group, then Steel: the wings turn shiny metal, the weight
+    goes up and Airframe strength changes. "Build the whole plane from this material" with
+    Carbon fibre: the plane gets lighter and looks woven; paint a part, then "Bare material"
+    brings the material look back. Crash a carbon plane and a steel one at the same speed:
+    the carbon one shatters into more pieces, the steel one dents and holds together longer.
+12. Engines: fly the Warbird (radial rumble), the Open-rotor liner (propfan), the Pulse
+    racer (a buzzing pulsejet) and the Ramjet dart: the ramjet is weak on the runway, the
+    HUD shows RAM, and past Mach 1 it pulls hard with a roar and a flame.
+13. Add-ons: tick each one. Tip tanks and winglets can't both be on; the Biplane can't have
+    either. The belly tank and tip tanks are drawn, canards sit near the nose and make
+    the nose lift sooner on take-off, and X opens the airbrakes.
+14. Rocket workshop: pick a part, then Stainless steel: the part shines and the row says
+    "(Stainless steel)", the mass goes up. Build with the adapter tank, the aerospike, four
+    side boosters, the big solid booster and big fins: each draws right, the four boosters
+    sit evenly round the rocket and drop off together.
+
+## Realistic models and the new jumbo planes
+
+1. Spawn the Meridian 200, Celestia 800 and Wren 172 and walk round them (or use the
+   outside camera): antennas on top and underneath, probes by the nose, static wicks on the
+   trailing edges, white strobes on the wingtips flashing twice about once a second, gear
+   legs with oleo struts and torque links. Nothing floats off the skin or pokes through it.
+2. Spawn the Zenith 990: two huge engines, wingtips with a fold line. It takes off within
+   the runway and needs lots of rudder with an engine failed (Events menu).
+3. Spawn the Leviathan 8: eight propellers all spin, it starts on the water (no gate
+   choices); take off from the water, land on a runway, then land on the sea again.
+4. Spawn the Twinspan 6: two fuselages, the cockpit view is in the right-hand one, both
+   tails move with the controls, both sets of gear retract (G). It starts on a runway.
+   Crash it into the sea: the evacuation slides and rafts appear beside the hulls, not
+   between them or inside the wing. Press C through the views: the wing camera looks out
+   of the left hull's side, and the tail and belly cameras sit on the right (crew) hull.
+   At a gate, the airstairs and bus go to the left hull's outer door; / at altitude jumps
+   out of that door, clear of both hulls.
+5. Crashes: clip a wingtip on a building at moderate speed: only the tip comes off. Hit
+   much harder: the whole outer wing goes. A nose-first crash can knock the nose cone off
+   while the cockpit stays in one piece. A fast crash breaks the plane into more, smaller
+   chunks than before.
+6. Rockets: build the Heavy Lifter in the workshop: tanks show ring frames and a cable
+   strip, engines show a turbopump beside the bell, the capsule has RCS thrusters and a
+   hatch. Stage it: every detail leaves with its own stage.
+
+## Boarding, ejecting and camera views
+
+1. **Boarding at a gate.** Menu → Meridian 200 at a gate → FLY. The front left door is open
+   with airstairs against it, a white and blue bus is parked off the left side, and people
+   walk from it, climb the stairs and vanish into the door. The HUD says "Boarding: 179
+   passengers..." and counts up every 10 s, then "Boarding complete: all 179 on board".
+   Nothing in it can be bumped into, and the aircraft doesn't move or take damage.
+2. **Boarding cut short.** Start again, and as soon as people are walking, release the
+   parking brake (P) and taxi: within a couple of metres everything vanishes and the HUD says
+   "Doors closed early: N of 179". Repeat on a runway start, and with the Wren (one or two
+   people climb in, no stairs) and a fighter (no boarding at all).
+3. **Camera views.** In flight press C seven times: Chase, Cockpit, Wing view, Tail camera,
+   Belly camera, Tower, Free camera, and back to Chase; the HUD names each. Wing: the left
+   wing out to its tip from beside the fuselage. Tail: from above the fin looking forward
+   along the roof. Belly: the ground going by, the gear coming down when you press G. None of
+   them is inside a part (nothing should vanish or look hollow). Free: right-drag all the way
+   round and underneath; turn the aircraft and the view stays put; the wheel zooms far out.
+   Check a big jet, a fighter, a helicopter and a hangar plane.
+4. **/ does not open the chat while flying** (the chat key moves to ' in flight and back to /
+   on foot). If it does, report it: that's the one thing here that depends on Roblox's chat.
+5. **Eject from a fighter.** Starlance F4 in the air at about 3,000 m, press /. The canopy
+   flies off, you shoot up on a grey seat, then fall face-down; below 900 m (or press Space)
+   the orange and white canopy opens from the middle out, the seat drops away and you hang
+   upright. W A S D steers. Press C: the view swaps to your aircraft, which flies straight for
+   a few seconds, then banks into a spiral and crashes (fire trucks come). C again: back to
+   you. Land: "You landed safely!", you can walk, M and R work.
+6. **Jump out of an airliner.** Celestia 800 at cruise, press /. You appear outside the front
+   left door, the aircraft doesn't hit you, you free-fall, then the parachute opens at 900 m.
+   The airliner flies on and crashes within a couple of minutes.
+7. **Helicopter and the ground.** Hover a Mule U7 at 100 m and press /: out of the door, the
+   parachute opens after about a second and a half, the helicopter falls and crashes. Parked at
+   a gate in any aircraft, press /: you climb out next to it (no parachute) and it stays
+   parked.
+8. **Back to flying.** While still under the canopy press R: you're back in a fresh aircraft,
+   no parachute left on your back, the flight controls work. Eject over the sea: you splash
+   down and swim.
+9. **Slides after a crash.** Belly-land an airliner hard on grass so it slides a long way and
+   breaks up (or press J → Wing snaps near the ground). The slides don't come out until the
+   wreck has stopped; then they come out of the doors (not behind the aircraft) and the
+   passengers slide down them. A door on a broken-off nose or tail stays shut.
 
 ## C. Report back
 

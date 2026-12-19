@@ -328,13 +328,32 @@ end
 -- Tear a section (a break point from Crash profiles) off a component. The component
 -- stays attached but loses `lost` of its lift and mass, and takes `hurtAmount` damage.
 -- Emits a "section" event (state = "section", section = id). Returns true if it broke.
+-- Sections that lie inside a bigger one (Crash.deriveSections): a wingtip can go on its
+-- own, and when the outer wing goes the tip goes with it, without counting it twice.
+Damage.NESTED_SECTIONS = { Outer = { "Tip" } } :: { [string]: { string } }
+
 function Damage.breakSection(d: DamageModel, name: string, sectionId: string, lost: number, hurtAmount: number?): boolean
 	local c = d.components[name]
 	if not c or c.state == "detached" or c.sectionsLost[sectionId] then
 		return false
 	end
+	local amounts = (c :: any).sectionAmounts
+	if not amounts then
+		amounts = {}
+		;(c :: any).sectionAmounts = amounts
+	end
+	local add = lost
+	for _, inner in Damage.NESTED_SECTIONS[sectionId] or {} do
+		if c.sectionsLost[inner] then
+			add -= amounts[inner] or 0
+		else
+			c.sectionsLost[inner] = true
+		end
+	end
+	add = math.max(0, add)
+	amounts[sectionId] = add
 	c.sectionsLost[sectionId] = true
-	c.lostFraction = math.clamp(c.lostFraction + lost, 0, 0.95)
+	c.lostFraction = math.clamp(c.lostFraction + add, 0, 0.95)
 	table.insert(d.events, { component = name, state = "section", health = c.health, section = sectionId })
 	Damage.hurt(d, name, hurtAmount or 0.2)
 	return true

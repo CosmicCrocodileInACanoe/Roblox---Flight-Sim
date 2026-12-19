@@ -318,7 +318,11 @@ end
 -- clear of the wreck to the ambulances and are driven off to hospital. Each ambulance
 -- takes a load, drives away, and comes back for more until everyone is gone.
 Rescue.EVAC = {
-	openS = 3, -- s after the call when the exits open
+	openS = 4, -- s after the call at the earliest when the exits open ...
+	restS = 2, -- ... and only once the wreck has been lying still this long (it may still be sliding when the call goes out)
+	restMps = 1.0, -- "still": slower than this (m/s) ...
+	restSpin = 0.25, -- ... and turning slower than this (rad/s)
+	maxWaitS = 45, -- a wreck that never quite stops (creeping down a slope): open anyway after this
 	slideS = 1.2, -- s the slide takes to inflate
 	everyS = 0.9, -- s between people at one exit
 	slideDownS = 1.4, -- s to slide down
@@ -328,6 +332,28 @@ Rescue.EVAC = {
 	leaveAfterS = 4, -- an ambulance with someone aboard leaves this long after the last boarded
 	awayS = 12, -- s at the hospital before it comes back
 }
+
+-- Can the exits open yet? `restS` s the wreck has been lying still, `t` s since the call.
+function Rescue.evacReady(t: number, restS: number): boolean
+	local E = Rescue.EVAC
+	if t < E.openS then
+		return false
+	end
+	return restS >= E.restS or t >= E.maxWaitS
+end
+
+-- Is the wreck lying still? Its speed (m/s) and spin (rad/s).
+function Rescue.atRest(speedMps: number, spin: number): boolean
+	return speedMps < Rescue.EVAC.restMps and spin < Rescue.EVAC.restSpin
+end
+
+-- Can this exit be used? `outY`: the up component of the door's outward direction (a
+-- door facing the sky or the ground on a wreck lying on its side can't be), `sillM` how
+-- high the sill is above the ground (a door under the ground can't be either), and
+-- whether the fuselage is still there at the door (not torn off with a section).
+function Rescue.exitUsable(outY: number, sillM: number, fuselageThere: boolean): boolean
+	return math.abs(outY) < 0.6 and sillM > -0.5 and fuselageThere
+end
 
 export type Exit = { z: number, side: number, y: number, x: number }
 
@@ -366,6 +392,10 @@ function Rescue.exits(cfg: any): { Exit }
 		floorY = 0
 	end
 	table.sort(zs)
+	-- a twin-fuselage aircraft: out of the outer side of each hull
+	if g.twin then
+		x += g.twin.spacing / 2
+	end
 	for _, z in zs do
 		for _, side in { -1, 1 } do
 			if #out < 10 then

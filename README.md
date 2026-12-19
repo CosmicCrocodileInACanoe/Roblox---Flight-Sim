@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 1,695 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 2,075 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `1695 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `2075 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -81,7 +81,8 @@ Expected: `1695 passed, 0 failed`. These tests do not start Roblox. (`run.sh` em
 | [ / ] | Pitch trim (Simulation mode) |
 | T | Cycle Easy (default) / Free / Assisted / Simulation |
 | U | Show / hide the on-screen buttons (throttle lever, stick, gear, flaps, brakes...) |
-| C | Camera: chase / cockpit / tower |
+| C | Camera: chase / cockpit / wing / tail / belly / tower / free (see "Camera views") |
+| / | Eject (fighters) or jump out with a parachute (any aircraft; see "Ejecting and jumping out") |
 | Right mouse drag, wheel | Look around (re-centres after 10 s), camera distance |
 | H | Hide HUD |
 | O | Background music on / off |
@@ -94,6 +95,62 @@ Expected: `1695 passed, 0 failed`. These tests do not start Roblox. (`run.sh` em
 A typical first flight: spawn at an HBR runway threshold, press I and wait for the engines,
 set flaps 2 (press F twice), hold Shift for full throttle, pull back gently at about 145 kt,
 press G after a positive climb, then press V to bring the flaps up above 180 kt.
+
+## Camera views
+
+**C** steps through seven views, and the HUD names each one as you switch:
+
+| View | Where it is |
+| --- | --- |
+| Chase | Behind the aircraft, following its heading with a little lag (the default) |
+| Cockpit | The pilot's seat |
+| Wing | Out of a left cabin window just behind the wing, looking along the wing to the tip |
+| Tail | On top of the fin, looking forward along the roof to the nose |
+| Belly | Under the fuselage, looking down and ahead at the ground going by (and the gear coming down) |
+| Tower | The nearest airport's tower, zooming in as you fly away (a spotter ahead of you away from airports) |
+| Free | Orbit anywhere round the aircraft with the right mouse, even from underneath. It doesn't turn with the aircraft, and the wheel zooms much further out |
+
+Wing, tail and belly are bolted to the airframe, so they bank and shake with it. Right mouse
+drag looks around in every view. They are placed from each aircraft's own shape, including
+planes from the hangar and the helicopters (their "wing" view looks back along the cabin side).
+
+## Passengers boarding
+
+Every flight that starts on the ground at an airport (a gate or a runway) begins with the
+passengers getting on, live, while you sit in the cockpit. The front left door opens with
+airstairs against it, an apron bus parks off the left side, and the passengers walk over,
+climb the stairs and go in. The HUD counts them ("Boarding: 96 of 179 passengers on
+board..."), and it takes about half a minute whatever the size of the aircraft. Light
+aircraft have no stairs: people just climb in. Watch it from the cockpit (look left with the
+right mouse), or press C for the wing or chase view.
+
+You don't have to wait: start taxiing whenever you like and the doors close on whoever is
+still outside ("Doors closed early: 14 of 179 passengers made it on board"). Single-seaters,
+Stunts races and flights that start in the air or on the water skip boarding.
+
+## Ejecting and jumping out
+
+Press **/** (or the red EJECT / JUMP OUT button) in any aircraft:
+
+- **Fighters, jets and racers with a bubble canopy** eject: the canopy blows off, the seat
+  fires you up and clear, then falls away when your parachute opens.
+- **Everything else** (airliners, light aircraft, helicopters): you jump out of the front
+  left door and fall clear.
+- **On the ground** (lower than 6 m and slower than 20 m/s) there's no parachute: you climb
+  out next to the aircraft.
+
+The parachute opens by itself after a second or two once you're below 900 m (above that you
+free-fall at about 200 km/h until you get there), or press **/** or **Space** again to open
+it sooner. Under the canopy you come down at about 5.5 m/s; steer with **W A S D**. Press
+**C** to swap between watching yourself and watching your aircraft. When you land you're on
+foot: walk around, or press **M** for the menu or **R** to fly again. Land in the sea and you
+swim.
+
+The empty aircraft keeps flying the way it was going for a few seconds, then the throttle
+comes back, a wing drops and it winds down into a spiral until it hits the ground (and the
+emergency services come as for any crash). From 1,500 m that takes about 25 to 40 seconds;
+from cruising height a minute or two. On the ground it just stops with the brakes on. Fix all
+doesn't work once you've left the aircraft (it would sit you back in it): press R.
 
 ## Failures and weather events
 
@@ -245,6 +302,13 @@ them arrive (helicopters hover low over the scene):
 | Crash into the sea | Rescue boats sail out, two helicopters circle with searchlights | The wreck floats for about 8 s, then sinks: completely under by 60 s |
 | A landplane puts down on the water in one piece | Rescue boats and a ferry; life rafts take the passengers across, and the HUD counts them ("Rescued 120 of 180 passengers"); a helicopter circles | Half under after 20 s, completely under after 60 s; the HUD counts down |
 
+**Evacuation slides.** After a crash on land the emergency exits open, the slides inflate and
+the passengers slide down and walk to the ambulances. The exits wait until the wreck has
+stopped sliding and been still for 2 seconds (the call goes out while it's still moving), and
+the doors and slides ride on the wreck if it shifts afterwards. A door that faces the sky or
+the ground (a wreck on its side), is under the ground, or was on a part that broke off stays
+shut; if no door can open, the passengers climb out through the gaps beside the wreck.
+
 Seaplanes and amphibians (Puffin, Rainmaker) on the water in one piece are fine: nothing
 sinks and nobody is called. Wrecked, they sink like anything else.
 
@@ -279,14 +343,28 @@ shed with your plane on the floor. Right-drag (or the arrow buttons) turns the v
 wheel zooms.
 
 **Parts tab.** Snap on a nose (glass cabin, airliner flight deck, bubble canopy, two-seat
-canopy or jet nose), a body (tiny, slim, medium, large, wide or jumbo, 1 to 12 sections
-long), a wing (straight, tapered, swept, forward swept, delta, biplane or glider; 10 sizes;
-slide it along the body; low, middle or high), a tail (classic, T-tail, cross tail, twin
-fins or H-tail, 5 sizes), engines (propeller, turboprop, turbofan, turbojet, afterburning
-jet, electric or rocket; small, medium or large; one, two, four or six of them, jet twins
-on the wings or the tail) and fixed wheels, retractable wheels or seaplane floats (wheels
-inside, so it lands on the sea or a runway). An electric plane is silent, starts at once
-and never burns fuel; its battery sits in the body.
+canopy or jet nose), a body (tiny, slim, medium, large, wide, jumbo or super jumbo, 1 to 12
+sections long), a wing (straight, tapered, swept, forward swept, delta, biplane, glider,
+elliptical, supercritical or ogee delta; 10 sizes; slide it along the body; low, middle or
+high), a tail (classic, T-tail, cross tail, twin fins, H-tail or triple fins, 5 sizes),
+engines (propeller, radial piston, turboprop, open-rotor propfan, turbofan, turbojet,
+pulsejet, afterburning jet, ramjet, electric or rocket; small, medium or large; one, two,
+four or six of them, jet twins on the wings or the tail) and fixed wheels, retractable
+wheels or seaplane floats (wheels inside, so it lands on the sea or a runway). Each engine
+type has its own sound, push at speed and fuel use: a ramjet is weak at take-off and comes
+alive past Mach 1 (the HUD shows RAM), a pulsejet is cheap and thirsty, a propfan sips
+fuel. An electric plane is silent, starts at once and never burns fuel; its battery sits in
+the body.
+
+**Materials.** Build the body, wings, tail and engines from aluminium, steel, titanium,
+carbon fibre, fibreglass or wood (one material per group, or the whole plane at once).
+Each changes the weight, how hard a hit the part takes before it breaks, how it dents or
+shatters in a crash (carbon fibre and wood splinter, steel dents) and the look (bare metal
+shines, carbon is woven) until you paint over it. The panel shows the airframe strength and
+the g it can pull.
+
+**Add-ons.** Winglets (less drag), tip tanks or a belly tank (more fuel), long-range tanks,
+canards (an all-moving foreplane), strakes (a later stall) and airbrakes (press X).
 
 **Paint tab.** Pick a part in the list, or click it on the plane, then a colour. Every
 part has its own colour: nose section, middle body, tail cone, each wing, fin, tailplane,
@@ -299,8 +377,10 @@ the runway you need. The yellow ball is the centre of mass and the blue one the 
 lift: keep the blue one a little behind the yellow one. **Auto-balance** (on by default)
 slides the wing there for you whenever you change a part; move the wing by hand and it
 turns off, so you can build a tail-heavy plane that flips if you want to. "Start from" loads
-one of twelve starting designs (trainer, stunt plane, twin prop, jet fighter, business jet,
-airliner, rocket plane, seaplane, biplane, electric, jet age, six-engine giant).
+one of 21 starting designs (trainer, stunt plane, twin prop, jet fighter, business jet,
+airliner, rocket plane, seaplane, biplane, electric, jet age, six-engine giant, warbird,
+open-rotor liner, ramjet dart, canard racer, long-range twin, pulse racer, wooden biplane,
+steel tank and super jumbo).
 
 **SAVE** keeps the design (it comes back next time you play, with DataStore access on) and
 puts it first in the menu's aircraft list. **FLY IT!** saves and opens the menu with your
@@ -311,9 +391,10 @@ full aircraft config like the hand-made ones, so the builder draws it and the fl
 flies it with no special cases. The server (`HangarService`) checks every design that
 arrives, registers it under `custom_<userId>_<n>` and passes the short design text to every
 client as a player attribute; each client builds the same config from it
-(`HangarSync`). The twelve starting designs pass the fleet's take-off, landing, cruise and
+(`HangarSync`). The starting designs pass the fleet's take-off, landing, cruise and
 stall checks (the rocket plane skips the automatic landing: its throttle is too touchy for
-the test pilot), and random designs are checked to stay finite and build.
+the test pilot; the ramjet dart skips the landing and slow cruise checks, as a ramjet has
+little push at low speed), and random designs are checked to stay finite and build.
 
 ## Helicopters
 
@@ -383,10 +464,15 @@ space or orbit, and what's wrong with it ("too heavy to lift off", "no parachute
 | --- | --- |
 | Command (one per rocket, in the top stage) | Pod (1 seat), Capsule (3 seats), Probe core |
 | Nose & chutes | Small and large nose cones, small and large parachutes |
-| Fuel tanks | Three narrow (1, 2, 4 t of fuel), three wide (8, 16, 32 t) |
-| Engines | Nudge 8 thruster, Void 60 vacuum engine, Climber 130, Thunder 450, Colossus 1300 |
-| Boosters | Solid booster (stacked), side boosters (a pair strapped to the part above) |
-| Decouplers & fins | Small and large decouplers (split the rocket into stages), fins |
+| Fuel tanks | Four narrow (1, 2, 4, 6 t of fuel), four wide (8, 16, 32, 48 t), an adapter tank (narrow on top, wide below, 4 t) |
+| Engines | Nudge 8 thruster, Void 60 vacuum engine, Climber 130, Thunder 450, Colossus 1300, Spike 200 aerospike, Atom 70 nuclear, Abyss 250 wide vacuum engine |
+| Boosters | Solid booster and big solid booster (stacked), side boosters (a pair or four strapped to the part above) |
+| Decouplers & fins | Small and large decouplers (split the rocket into stages), small and big fins |
+
+**Materials.** Pick a part in the stack, then a material under the preview: aluminium,
+stainless steel, titanium or carbon fibre. Steel and titanium are heavier but the part at
+the bottom survives a harder touchdown; carbon fibre is light, so the rocket gets more push.
+Steel and titanium shine, carbon fibre is woven.
 
 **Flying.** Press **Space** (or STAGE) to light the bottom engines. Each press after that
 drops the spent stage and lights the next; the last one arms the parachute. Side boosters drop
@@ -580,6 +666,16 @@ children with it: a wing takes its engines and gear. A wrecked centre fuselage b
 plane into pieces. Outer wing sections and stabiliser tips can tear off before the whole
 wing goes, and debris splits again on hard secondary hits.
 
+**Break points** (where a component can lose a piece and stay on, from `Crash.deriveSections`):
+
+- **Wing tip** (outer 18%: winglet and outer aileron). An ordinary tear at the tip takes just
+  the tip; a much harder one (1.4 times the tear speed) takes the whole outer wing.
+- **Outer wing** (outboard of about 55% of the span, kept clear of engines and gear). Losing
+  it after the tip doesn't count the tip twice.
+- **Stabiliser tips and fin top**, as before.
+- **Nose cone** (radome) ahead of the cockpit, always at least a metre ahead of the pilot.
+- **Tail cone** behind the tail surfaces, on aircraft with a separate rear fuselage.
+
 **Slow vs fast crashes** (`Crash.STRENGTH.breakupDv` 22 m/s, `shatterDv` 34 m/s):
 
 - **Slow** (a hit under 22 m/s, or scraping along the ground). Wings, tailplanes and body
@@ -597,6 +693,19 @@ wing goes, and debris splits again on hard secondary hits.
 Planes are built in smaller pieces for this: wing and tail skins are grids of panels (strips
 about 3 m wide, split front and back on wide chords) and the fuselage barrel is a row of
 rings about 3 m long.
+Shattered components make more chunks than before (`maxChunks`: wings and fuselage 14,
+tails 7, engines 6, gear 3).
+
+**Model detail.** Every plane also gets real-looking small parts from the builder's detail
+pass (`geometry.details = false` turns it off): antennas, pitot probes and angle-of-attack
+vanes, static wicks on the trailing edges, double-flash white strobes on the wingtips, cargo
+door outlines on big jets, wing-root landing lights and flap-track fairings, thrust-reverser
+seams and cowl latches on turbofans, nozzle petals on afterburning jets, and oleo struts,
+torque links and side braces on the landing gear. Helicopters get door rails, steps, tail
+skids, a tail beacon, intake screens and chin lights. Rockets get ring frames and cable
+raceways on tanks, turbopumps and feed lines on engines, gimbal rings on the nozzles, RCS
+thrusters and a hatch on the capsule, separation bolts on decouplers, segment joints on solid
+boosters, solar panels on the probe, and an ogive nose cone.
 
 Set `breakApart = false` to keep planes in one piece. A wrecked component then stays
 attached and collapses instead: wings droop, gear folds and the fuselage sags. Parts come
@@ -626,8 +735,8 @@ Two more layers on top, in `src/shared/SoftBody.luau`:
 
 ## Aircraft
 
-Seventeen original, unbranded aircraft, smallest to largest (the menu shows them in this order).
-All of them pass the same offline flight tests.
+Original, unbranded aircraft (the main ones below), smallest to largest (the menu shows them
+in this order). All of them pass the same offline flight tests.
 
 | Aircraft | Type | Notes |
 |---|---|---|
@@ -651,6 +760,9 @@ All of them pass the same offline flight tests.
 | Arrowstar | Supersonic-style airliner | delta wing, needle nose, four engines with afterburners (full throttle, gear up); passes Mach 2 above about 1,200 ft, held near Mach 1 right down low. The HUD shows the Mach number |
 | Celestia 800 | Double-deck superjumbo | four engines, the biggest passenger jet in the game |
 | Colossus 6 | Six-engine heavy-lift freighter | sized like the largest cargo planes ever flown: 87 m wing, 84 m body, six engines, twin tail fins, 28 main wheels. Too wide for the gate stands, so it always starts on a runway |
+| Zenith 990 | Giant long-haul twinjet | the biggest twin: 73 m body, 72 m wing with folding tips, two turbofans as wide as a narrow-body's fuselage; an engine failure needs a big boot of rudder |
+| Leviathan 8 | Eight-engine giant flying boat (amphibian) | boat hull with a planing step, 97 m high wing with eight turboprops, wingtip floats; lands and takes off on the sea or a runway. Too wide for the gates: starts on the water, or on a runway |
+| Twinspan 6 | Twin-fuselage six-engine giant | two 28 m-apart hulls joined by a 117 m wing, the widest in the game; the crew sit in the right hull, each hull has its own tail and gear. Starts on a runway |
 
 The ten helicopters are listed under "Helicopters" above.
 

@@ -220,11 +220,14 @@ return { name = "Emergency response and sinking", run = function(T)
 			local c = Registry.get(id)
 			local g = c.geometry.fuselage
 			local ex = Rescue.exits(c)
+			-- twin hulls: the exits are on the outer side of each hull
+			local twin = g.twin
+			local hullX = if twin then twin.spacing / 2 else 0
 			T.check(#ex >= 2 and #ex <= 10 and #ex % 2 == 0, id .. ": exits " .. #ex)
 			local left, right = 0, 0
 			for _, e in ex do
 				T.check(e.z >= g.noseZ and e.z <= g.tailEndZ, id .. ": exit on the body")
-				T.check(e.x > 0 and e.x < 6, id .. ": at the side")
+				T.check(e.x > hullX and e.x < hullX + 6, id .. ": at the side")
 				if e.side < 0 then
 					left += 1
 				else

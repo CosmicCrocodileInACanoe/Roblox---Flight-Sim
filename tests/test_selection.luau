@@ -73,19 +73,28 @@ return { name = "Aircraft and airport selection", run = function(T)
 		T.check(hasAir, "sandbox keeps the in-flight starts")
 	end)
 
+	-- The giants wider than any gate stand: they always start on a runway.
+	local RUNWAY_ONLY = { leviathan8 = true, twinspan6 = true }
 	T.test("all gates and runways of each airport are offered to every aircraft", function()
 		for _, id in Registry.order do
 			local cfg = Registry.get(id)
 			for _, ap in Airports.order do
 				T.check(Selection.runwayFits(cfg, ap), `{id} fits the {ap} runway`)
-				T.check(Selection.gateFits(cfg, ap), `{id} fits {ap} gates: {tostring(Selection.gateProblem(cfg, ap))}`)
 				local gates = 0
 				for _, s in Selection.spawnList(ap, cfg, "free") do
 					if s.kind == "gate" then
 						gates += 1
 					end
 				end
-				T.check(gates == Airports.list[ap].gates, `{id} at {ap}: all gates listed`)
+				if RUNWAY_ONLY[id] then
+					T.check(not Selection.gateFits(cfg, ap), `{id} is too wide for the {ap} gates`)
+					T.check(gates == 0, `{id} at {ap}: no gates offered`)
+					local first = Selection.spawnList(ap, cfg, "free")[1].kind
+					T.check(first == "runway" or (cfg.water ~= nil and first == "water"), `{id} at {ap}: starts on a runway (or the water): {first}`)
+				else
+					T.check(Selection.gateFits(cfg, ap), `{id} fits {ap} gates: {tostring(Selection.gateProblem(cfg, ap))}`)
+					T.check(gates == Airports.list[ap].gates, `{id} at {ap}: all gates listed`)
+				end
 			end
 		end
 	end)

@@ -154,7 +154,9 @@ function FlightModel.new(cfg: any, opts: any?)
 		self.gLimit = cfg.gLimit * (1 + (tough - 1) * 0.5)
 	end
 	self.damageComps = comps
-	self.damageOpts = { breakApart = o.breakApart == true, wreckDv = strength.wreckDv * crashTough, breakupDv = strength.breakupDv * crashTough }
+	-- (cfg.crashStrength: what the airframe is built from, hangar materials; 1 = aluminium)
+	local built = math.clamp(cfg.crashStrength or 1, 0.3, 3)
+	self.damageOpts = { breakApart = o.breakApart == true, wreckDv = strength.wreckDv * crashTough * built, breakupDv = strength.breakupDv * crashTough * built }
 	self.damage = Damage.new(comps, self.damageOpts)
 	self.failures = {} :: { [string]: any }
 	self.mass = cfg.mass
@@ -627,6 +629,10 @@ function FlightModel:step(env: any, ctl: Controls, dt: number)
 			end
 		elseif p.role == "vstab" then
 			dCl = -self.rudder * aero.rudder.clPerRad
+		elseif p.role == "canard" then
+			-- an all-moving canard (hangar add-on) ahead of the centre of mass: nose-up
+			-- elevator lifts it, the opposite way to the tailplane
+			dCl = elevTotal * aero.elevator.clPerRad * 0.5
 		end
 		Aero.panel(p, lvx, lvy, lvz, rho, cl0Add, stallAdd, dCl, dCd, dCm, scale, ind, pr)
 		-- Damaged panels also produce extra drag.

@@ -3,6 +3,7 @@
 -- land: the exits open, every passenger comes out and every one is driven off by the
 -- ambulances, which come back for more. Checks behaviour, not rendering.
 local Mock = require("./RobloxMock")
+local WorldGen = require("../src/shared/WorldGen")
 
 local function load()
 	local okR, rmSrc = pcall(require, "./generated/ResponderModels_src")
@@ -77,11 +78,11 @@ local function load()
 			return typeof(x)
 		end,
 	}, { __index = _G }))
-	return chunk()
+	return chunk(), ws
 end
 
 return { name = "Evacuation (client controller, mock Roblox)", run = function(T)
-	local okL, EC = pcall(load)
+	local okL, EC, WS = pcall(load)
 	T.test("the emergency controller loads", function()
 		T.check(okL, tostring(EC))
 	end)
@@ -96,7 +97,9 @@ return { name = "Evacuation (client controller, mock Roblox)", run = function(T)
 		local ec = EC.new(remotes, function(m)
 			table.insert(msgs, m)
 		end)
-		ec:start({ id = "1-1", situation = "land_crash", pos = Mock.Vector3.new(0, 20, 0), aircraftId = aircraftId, ownerUserId = 1, passengers = passengers, age = 0 })
+		-- the wreck lying on the ground (its doors above the ground, so they can open)
+		local gy = WorldGen.meshHeight(0, 0)
+		ec:start({ id = "1-1", situation = "land_crash", pos = Mock.Vector3.new(0, gy + 12, 0), aircraftId = aircraftId, ownerUserId = 1, passengers = passengers, age = 0 })
 		local trips, maxAway = 0, 0
 		for _ = 1, seconds * 10 do
 			ec:update(0.1)
@@ -129,6 +132,69 @@ return { name = "Evacuation (client controller, mock Roblox)", run = function(T)
 		for _, v in inc.vehicles do
 			T.check(v.state == "arrived", v.role .. " still at the scene: " .. v.state)
 		end
+	end)
+
+	T.test("the exits wait until the sliding wreck stops, then the slides stay on it if it shifts", function()
+		local V, C = Mock.Vector3, Mock.CFrame
+		local SPM = 1 / 0.28
+		local gy = WorldGen.meshHeight(0, 0)
+		local folder = Mock.Instance.new("Folder")
+		folder.Name = "Aircraft"
+		folder.Parent = WS
+		local m = Mock.Instance.new("Model")
+		m.Name = "Meridian 200 (tester)"
+		m:SetAttribute("OwnerUserId", 1)
+		local core = Mock.Instance.new("Part")
+		core.Name = "Core"
+		core.CFrame = C.new(0, gy + 12, 0)
+		core.Size = V.new(4, 4, 4)
+		core.Transparency = 1
+		core.AssemblyLinearVelocity = V.new(40, 0, 0) -- still sliding at about 11 m/s
+		core.AssemblyAngularVelocity = V.new(0, 0, 0)
+		core.Parent = m
+		m.PrimaryPart = core
+		local body = Mock.Instance.new("Part")
+		body.Name = "Skin"
+		body.CFrame = core.CFrame
+		body.Size = V.new(4 * SPM, 4 * SPM, 40 * SPM)
+		body.Transparency = 0
+		body.Parent = m
+		m.Parent = folder
+		local remotes = { WaitForChild = function()
+			return { OnClientEvent = { Connect = function() end } }
+		end }
+		local ec = EC.new(remotes, function() end)
+		ec:start({ id = "2-1", situation = "land_crash", pos = core.CFrame.Position, aircraftId = "meridian200", ownerUserId = 1, passengers = 180, age = 0 })
+		local inc = ec.incidents["2-1"]
+		for _ = 1, 100 do
+			local x = core.CFrame.Position.X + 4
+			core.CFrame = C.new(x, WorldGen.meshHeight(x, 0) + 14, 0) -- (along the ground)
+			body.CFrame = core.CFrame
+			ec:update(0.1)
+		end
+		T.check(inc.evac == nil, "no slides while it is still sliding (10 s)")
+		core.AssemblyLinearVelocity = V.new(0, 0, 0)
+		for _ = 1, 15 do
+			ec:update(0.1)
+		end
+		T.check(inc.evac == nil, "not the moment it stops")
+		for _ = 1, 15 do
+			ec:update(0.1)
+		end
+		T.check(inc.evac ~= nil and #inc.evac.exits == 6, "open once it has been still for a moment")
+		-- it settles 5 studs further on: the slides and doors go with it
+		core.CFrame = core.CFrame + V.new(5, 0, 0)
+		ec:update(0.1)
+		local slides = 0
+		for _, ex in inc.evac.exits do
+			T.near((ex.door - ex.door0).X, 5, 1e-6, "door moved with the wreck")
+			if ex.slide then
+				slides += 1
+				T.near((ex.fullCF.Position - ex.fullCF0.Position).X, 5, 1e-6, "slide moved with the wreck")
+			end
+		end
+		T.check(slides > 0, "slides out")
+		folder.Parent = nil
 	end)
 
 	T.test("light aircraft: one person out of the cabin door", function()

@@ -22,8 +22,10 @@ GameConfig.Remotes = {
 	"ReportEmergency", -- (model, situation: "land_crash"|"water_crash"|"ditch") call the rescue services
 	"SaveDesign", -- (design) hangar: save this plane design (the server checks it and registers it)
 	"RequestLeave", -- () leave the aircraft (to go to the hangar): it is removed and you respawn
+	"RequestEject", -- (action: "eject"|"open"|"landed") / key: eject or jump out, open the parachute, landed
 	-- server -> client
 	"AircraftAssigned",
+	"Ejected", -- server -> owner (kind: "seat"|"door", onGround, worldPos: Vector3, velocity: Vector3)
 	"MissionUpdate",
 	"LandingResult",
 	"Notify",
@@ -42,6 +44,9 @@ GameConfig.CollisionGroups = {
 	Aircraft = "Aircraft",
 	Debris = "Debris",
 	World = "Default",
+	-- a pilot who ejected, until they land: passes through aircraft and debris, so the
+	-- aircraft they just left can't hit them (the ground and buildings still stop them)
+	Parachutist = "Parachutist",
 }
 
 -- Aircraft-vs-aircraft collisions between different players. Spawn protection keeps

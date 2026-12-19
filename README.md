@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `1776 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `1826 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -279,14 +279,28 @@ shed with your plane on the floor. Right-drag (or the arrow buttons) turns the v
 wheel zooms.
 
 **Parts tab.** Snap on a nose (glass cabin, airliner flight deck, bubble canopy, two-seat
-canopy or jet nose), a body (tiny, slim, medium, large, wide or jumbo, 1 to 12 sections
-long), a wing (straight, tapered, swept, forward swept, delta, biplane or glider; 10 sizes;
-slide it along the body; low, middle or high), a tail (classic, T-tail, cross tail, twin
-fins or H-tail, 5 sizes), engines (propeller, turboprop, turbofan, turbojet, afterburning
-jet, electric or rocket; small, medium or large; one, two, four or six of them, jet twins
-on the wings or the tail) and fixed wheels, retractable wheels or seaplane floats (wheels
-inside, so it lands on the sea or a runway). An electric plane is silent, starts at once
-and never burns fuel; its battery sits in the body.
+canopy or jet nose), a body (tiny, slim, medium, large, wide, jumbo or super jumbo, 1 to 12
+sections long), a wing (straight, tapered, swept, forward swept, delta, biplane, glider,
+elliptical, supercritical or ogee delta; 10 sizes; slide it along the body; low, middle or
+high), a tail (classic, T-tail, cross tail, twin fins, H-tail or triple fins, 5 sizes),
+engines (propeller, radial piston, turboprop, open-rotor propfan, turbofan, turbojet,
+pulsejet, afterburning jet, ramjet, electric or rocket; small, medium or large; one, two,
+four or six of them, jet twins on the wings or the tail) and fixed wheels, retractable
+wheels or seaplane floats (wheels inside, so it lands on the sea or a runway). Each engine
+type has its own sound, push at speed and fuel use: a ramjet is weak at take-off and comes
+alive past Mach 1 (the HUD shows RAM), a pulsejet is cheap and thirsty, a propfan sips
+fuel. An electric plane is silent, starts at once and never burns fuel; its battery sits in
+the body.
+
+**Materials.** Build the body, wings, tail and engines from aluminium, steel, titanium,
+carbon fibre, fibreglass or wood (one material per group, or the whole plane at once).
+Each changes the weight, how hard a hit the part takes before it breaks, how it dents or
+shatters in a crash (carbon fibre and wood splinter, steel dents) and the look (bare metal
+shines, carbon is woven) until you paint over it. The panel shows the airframe strength and
+the g it can pull.
+
+**Add-ons.** Winglets (less drag), tip tanks or a belly tank (more fuel), long-range tanks,
+canards (an all-moving foreplane), strakes (a later stall) and airbrakes (press X).
 
 **Paint tab.** Pick a part in the list, or click it on the plane, then a colour. Every
 part has its own colour: nose section, middle body, tail cone, each wing, fin, tailplane,
@@ -299,8 +313,10 @@ the runway you need. The yellow ball is the centre of mass and the blue one the 
 lift: keep the blue one a little behind the yellow one. **Auto-balance** (on by default)
 slides the wing there for you whenever you change a part; move the wing by hand and it
 turns off, so you can build a tail-heavy plane that flips if you want to. "Start from" loads
-one of twelve starting designs (trainer, stunt plane, twin prop, jet fighter, business jet,
-airliner, rocket plane, seaplane, biplane, electric, jet age, six-engine giant).
+one of 21 starting designs (trainer, stunt plane, twin prop, jet fighter, business jet,
+airliner, rocket plane, seaplane, biplane, electric, jet age, six-engine giant, warbird,
+open-rotor liner, ramjet dart, canard racer, long-range twin, pulse racer, wooden biplane,
+steel tank and super jumbo).
 
 **SAVE** keeps the design (it comes back next time you play, with DataStore access on) and
 puts it first in the menu's aircraft list. **FLY IT!** saves and opens the menu with your
@@ -311,9 +327,10 @@ full aircraft config like the hand-made ones, so the builder draws it and the fl
 flies it with no special cases. The server (`HangarService`) checks every design that
 arrives, registers it under `custom_<userId>_<n>` and passes the short design text to every
 client as a player attribute; each client builds the same config from it
-(`HangarSync`). The twelve starting designs pass the fleet's take-off, landing, cruise and
+(`HangarSync`). The starting designs pass the fleet's take-off, landing, cruise and
 stall checks (the rocket plane skips the automatic landing: its throttle is too touchy for
-the test pilot), and random designs are checked to stay finite and build.
+the test pilot; the ramjet dart skips the landing and slow cruise checks, as a ramjet has
+little push at low speed), and random designs are checked to stay finite and build.
 
 ## Helicopters
 
@@ -383,10 +400,15 @@ space or orbit, and what's wrong with it ("too heavy to lift off", "no parachute
 | --- | --- |
 | Command (one per rocket, in the top stage) | Pod (1 seat), Capsule (3 seats), Probe core |
 | Nose & chutes | Small and large nose cones, small and large parachutes |
-| Fuel tanks | Three narrow (1, 2, 4 t of fuel), three wide (8, 16, 32 t) |
-| Engines | Nudge 8 thruster, Void 60 vacuum engine, Climber 130, Thunder 450, Colossus 1300 |
-| Boosters | Solid booster (stacked), side boosters (a pair strapped to the part above) |
-| Decouplers & fins | Small and large decouplers (split the rocket into stages), fins |
+| Fuel tanks | Four narrow (1, 2, 4, 6 t of fuel), four wide (8, 16, 32, 48 t), an adapter tank (narrow on top, wide below, 4 t) |
+| Engines | Nudge 8 thruster, Void 60 vacuum engine, Climber 130, Thunder 450, Colossus 1300, Spike 200 aerospike, Atom 70 nuclear, Abyss 250 wide vacuum engine |
+| Boosters | Solid booster and big solid booster (stacked), side boosters (a pair or four strapped to the part above) |
+| Decouplers & fins | Small and large decouplers (split the rocket into stages), small and big fins |
+
+**Materials.** Pick a part in the stack, then a material under the preview: aluminium,
+stainless steel, titanium or carbon fibre. Steel and titanium are heavier but the part at
+the bottom survives a harder touchdown; carbon fibre is light, so the rocket gets more push.
+Steel and titanium shine, carbon fibre is woven.
 
 **Flying.** Press **Space** (or STAGE) to light the bottom engines. Each press after that
 drops the spent stage and lights the next; the last one arms the parachute. Side boosters drop

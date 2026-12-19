@@ -505,6 +505,83 @@ function HangarUI:buildPartsList()
 	end, 2)
 	sectionTitle(list, nextOrder(), "LANDING GEAR")
 	choices("gear", Hangar.GEARS, nil, 3)
+
+	-- Materials: pick a part group, then what it is built from
+	sectionTitle(list, nextOrder(), "MATERIALS")
+	self.matGroup = self.matGroup or "body"
+	self.matGroupButtons, self.materialButtons, self.extraButtons = {}, {}, {}
+	local function grid(n: number, count: number): Frame
+		local rows = math.ceil(count / n)
+		local f = make("Frame", { Parent = list, LayoutOrder = nextOrder(), Size = UDim2.new(1, -8, 0, rows * 44 - 4), BackgroundTransparency = 1 })
+		local g = Instance.new("UIGridLayout")
+		g.CellSize = UDim2.new(1 / n, -4, 0, 40)
+		g.CellPadding = UDim2.fromOffset(4, 4)
+		g.SortOrder = Enum.SortOrder.LayoutOrder
+		g.Parent = f
+		return f
+	end
+	local function button(parent: Instance, order: number, text: string, onHover: string?, fn: () -> ()): TextButton
+		local b = make("TextButton", {
+			Parent = parent, LayoutOrder = order, Text = text, BackgroundColor3 = BTN, Font = Enum.Font.GothamBold,
+			TextColor3 = WHITE, TextSize = 14, TextWrapped = true,
+		})
+		round(b, 7)
+		if onHover then
+			b.MouseEnter:Connect(function()
+				self:setStatus(onHover)
+			end)
+		end
+		b.Activated:Connect(fn)
+		return b
+	end
+	local groupRow = grid(4, #Hangar.MATERIAL_GROUPS)
+	for i, g in Hangar.MATERIAL_GROUPS do
+		self.matGroupButtons[g.id] = button(groupRow, i, g.label, `Pick what the {string.lower(g.label)} are built from.`, function()
+			self.matGroup = g.id
+			self:refreshPanels()
+		end)
+	end
+	local matRow = grid(3, #Hangar.MATERIALS)
+	for i, m in Hangar.MATERIALS do
+		self.materialButtons[m.id] = button(matRow, i, m.label, `{m.label}: {m.desc}`, function()
+			self.design.materials[self.matGroup] = m.id
+			self:changed()
+			self:setStatus(`{Hangar.byId(Hangar.MATERIAL_GROUPS, self.matGroup).label}: {m.label}. {m.desc}`)
+		end)
+	end
+	local allRow = grid(1, 1)
+	button(allRow, 1, "Build the whole plane from this material", nil, function()
+		local m = self.design.materials[self.matGroup]
+		for _, g in Hangar.MATERIAL_GROUPS do
+			self.design.materials[g.id] = m
+		end
+		self:changed()
+	end)
+
+	-- Add-ons: tap to fit or remove
+	sectionTitle(list, nextOrder(), "ADD-ONS (tap to fit or remove)")
+	local exRow = grid(2, #Hangar.EXTRAS)
+	for i, e in Hangar.EXTRAS do
+		self.extraButtons[e.id] = button(exRow, i, e.label, `{e.label}: {e.desc}`, function()
+			local d = self.design
+			local at = table.find(d.extras, e.id)
+			if at then
+				table.remove(d.extras, at)
+			else
+				-- winglets and tip tanks both sit on the wing tips: fitting one removes the other
+				local other = if e.id == "winglets" then "tiptanks" elseif e.id == "tiptanks" then "winglets" else nil
+				local o = other and table.find(d.extras, other)
+				if o then
+					table.remove(d.extras, o)
+				end
+				table.insert(d.extras, e.id)
+			end
+			self:changed()
+			if not table.find(self.design.extras, e.id) and not at then
+				self:setStatus(`{e.label} can't go on a biplane's wings.`)
+			end
+		end)
+	end
 	make("Frame", { Parent = list, LayoutOrder = nextOrder(), Size = UDim2.new(1, -8, 0, 8), BackgroundTransparency = 1 })
 end
 
@@ -550,6 +627,24 @@ function HangarUI:buildPaintList()
 			end
 		end
 		self:changed(true)
+	end)
+	local bare = make("TextButton", {
+		Parent = list, LayoutOrder = 7, Text = "Bare material (no paint) on this part", Size = UDim2.new(1, -8, 0, 38),
+		BackgroundColor3 = BTN, Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 14,
+	})
+	round(bare, 8)
+	bare.Activated:Connect(function()
+		local slot = self.paintSlot
+		self.design.paint[slot] = nil
+		local shared = slot:find("Engine") ~= nil and self.design.paint.Engine ~= nil
+		if shared then
+			-- (the engines share one colour: bare metal goes on every engine using it)
+			self.design.paint.Engine = nil
+		end
+		self:changed(true)
+		local mat = Hangar.materialOf(self.design, slot)
+		local what = if shared then "Engines" else Hangar.partLabel(slot)
+		self:setStatus(`{what}: bare {string.lower(mat.label)}.`)
 	end)
 	local engines = make("TextButton", {
 		Parent = list, LayoutOrder = 6, Text = "Same colour on every engine", Size = UDim2.new(1, -8, 0, 38),
@@ -655,6 +750,21 @@ function HangarUI:refreshPanels()
 		o.button.AutoButtonColor = allowed
 	end
 	self.mountRow.Visible = eng.mounts ~= nil and d.engineCount == 2
+	for id, b in self.matGroupButtons do
+		b.BackgroundColor3 = if id == self.matGroup then BTN_ON else BTN
+	end
+	local current = d.materials[self.matGroup]
+	for id, b in self.materialButtons do
+		b.BackgroundColor3 = if id == current then BTN_ON else BTN
+	end
+	for id, b in self.extraButtons do
+		local on = Hangar.has(d, id)
+		local allowed = d.wing ~= "biplane" or (id ~= "winglets" and id ~= "tiptanks")
+		b.BackgroundColor3 = if on then BTN_ON elseif allowed then BTN else Color3.fromRGB(26, 30, 38)
+		b.TextColor3 = if allowed then WHITE else Color3.fromRGB(90, 96, 106)
+		local label = Hangar.byId(Hangar.EXTRAS, id).label
+		b.Text = if on then "✓ " .. label else label
+	end
 	for _, s in self.steppers do
 		s.label.Text = s.text()
 	end
@@ -677,7 +787,8 @@ function HangarUI:refreshPanels()
 		line("Landing speed", `{st.vrefKt} kt`),
 		line("Cruise", `{st.cruiseKt} kt`) .. "   " .. line("Top", `{st.topKt} kt`),
 		line("Runway needed", `{st.runwayM} m`),
-		line("Seats", tostring(st.seats)),
+		line("Seats", tostring(st.seats)) .. "   " .. line("Fuel", string.format("%s kg", tostring(math.floor(st.fuelKg / 10 + 0.5) * 10))),
+		line("Airframe", string.format("%.1fx as strong", st.strength)) .. "   " .. line("Max g", string.format("%.1f", st.gLimit)),
 		`<font color="{powerColour}">{st.powerText}</font>`,
 	}, "\n")
 	-- balance: margin 0 (tail-heavy) .. 1 (nose-heavy) across the bar

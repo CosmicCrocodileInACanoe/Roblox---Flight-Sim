@@ -377,6 +377,15 @@ local function onAssigned(model: Model, options: any, sp: any, repaired: boolean
 	model:WaitForChild("Core", 10)
 	local cfg = Registry.get(model:GetAttribute("AircraftId") :: string)
 	fc = FlightController.new(model, options, sp, remotes, input)
+	-- Passengers get on first (before anything below can fail and skip it).
+	if not repaired and type(sp) == "table" and Boarding.applies(cfg, sp.kind, options.mode) then
+		local okB, errB = pcall(function()
+			boarding:start(model, cfg, input)
+		end)
+		if not okB then
+			warn("[Boarding] " .. tostring(errB))
+		end
+	end
 	fc.windProvider = function(pos: Vector3, t: number): Vector3
 		return WorldFx.wind(pos, t) + hazards:windAt(pos, t)
 	end
@@ -392,9 +401,6 @@ local function onAssigned(model: Model, options: any, sp: any, repaired: boolean
 	minimap:setFlying(true)
 	menu.flying = true
 	menu:hide()
-	if not repaired and type(sp) == "table" and Boarding.applies(cfg, sp.kind, options.mode) then
-		boarding:start(model, cfg)
-	end
 end
 
 -- / : the server has put the pilot outside the aircraft. Everything that belongs to

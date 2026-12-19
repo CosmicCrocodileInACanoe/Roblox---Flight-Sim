@@ -130,7 +130,7 @@ local function buildBus(folder: Instance, base: CFrame, out: number)
 end
 
 -- A new flight on the ground: the passengers get on. `model` is the aircraft.
-function BoardingController:start(model: Model, cfg: any)
+function BoardingController:start(model: Model, cfg: any, input: any?)
 	self:stop()
 	local core = model.PrimaryPart
 	local total = Boarding.passengers(cfg)
@@ -184,6 +184,12 @@ function BoardingController:start(model: Model, cfg: any)
 	for i, share in shares do
 		table.insert(people, { share = share, at = (i - 1) * every + 1.5, look = math.random(), model = nil :: Model?, done = false })
 	end
+	-- Hold the aircraft while they get on (a runway start has the engines running and no
+	-- brake: it would creep off at idle and close the doors at once).
+	self.input = input
+	if input and input.raw then
+		input.raw.parkingBrake = true
+	end
 	self.active = true
 	self.model = model
 	self.core = core
@@ -212,8 +218,13 @@ function BoardingController:update(dt: number)
 	-- Where the aircraft came to rest: it is held (anchored) until the flight controller
 	-- is ready, then drops onto its gear. Measure moving off from where it settled, not
 	-- from where it was built, so the jolt of a restart doesn't close the doors at once.
-	if core.Anchored then
-		self.released = nil
+	local braked = self.input ~= nil and self.input.raw ~= nil and self.input.raw.parkingBrake == true
+	if core.Anchored or braked then
+		if core.Anchored then
+			self.released = nil
+		else
+			self.released = (self.released or 0) + dt
+		end
 		self.start = core.Position
 	else
 		self.released = (self.released or 0) + dt
@@ -225,7 +236,7 @@ function BoardingController:update(dt: number)
 	local moved = Vector3.new(core.Position.X - self.start.X, 0, core.Position.Z - self.start.Z).Magnitude / SPM
 	local v = core.AssemblyLinearVelocity
 	local speed = Vector3.new(v.X, 0, v.Z).Magnitude / SPM
-	if Boarding.movedOff(self.released, moved, speed) then
+	if Boarding.movedOff(self.released, moved, speed, braked) then
 		self:finish()
 		return
 	end

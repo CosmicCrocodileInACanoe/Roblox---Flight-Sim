@@ -144,16 +144,19 @@ end
 -- has gone from where it came to rest. `speedMps`: its ground speed now.
 -- A new aircraft drops onto its gear and can jolt (after a restart the pilot arrives
 -- with the old flight's momentum), so nothing in the first moments counts.
-function Boarding.movedOff(sinceReleaseS: number?, distM: number, speedMps: number): boolean
+-- `braked`: the parking brake is on. Boarding sets it, so an aircraft that starts with
+-- its engines running (a runway start) can't creep away at idle and shut the doors
+-- before anyone is on: only the pilot letting the brake off and rolling ends it.
+function Boarding.movedOff(sinceReleaseS: number?, distM: number, speedMps: number, braked: boolean?): boolean
 	local P = Boarding.P
-	if sinceReleaseS == nil or sinceReleaseS < P.settleS then
+	if braked or sinceReleaseS == nil or sinceReleaseS < P.settleS then
 		return false
 	end
 	return distM > P.moveCutM and speedMps > P.moveSpeedMps
 end
 
 function Boarding.startMessage(passengers: number): string
-	return string.format("Boarding: %d %s getting on. Watch from the wing or chase camera (C). Taxi when you're ready.",
+	return string.format("Boarding: %d %s getting on. Watch from the wing or chase camera (C). Parking brake is on: release it (P) and taxi when you're ready.",
 		passengers, if passengers == 1 then "passenger is" else "passengers are")
 end
 

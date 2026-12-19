@@ -88,8 +88,8 @@ GameConfig.crash = {
 	impactReportMinInterval = 0.12, -- s between dent reports for one component
 	maxCrumplesPerSecond = 12, -- server, per player
 	maxSplitsPerSecond = 6, -- server, debris secondary breakups across the game
-	splitPush = 6, -- m/s separation push for a freshly split piece
-	shatterPush = 7, -- m/s scatter for the chunks of a part shattered in a fast crash
+	splitPush = 4, -- m/s separation push for a freshly split piece
+	shatterPush = 4.5, -- m/s scatter for the chunks of a part shattered in a fast crash (kept small so the wreck stays together)
 	maxFragments = 90, -- loose skin pieces (holes, torn wreckage), per player (oldest go first)
 	-- Wreckage (Shared/Wreckage): big parts that tear apart turn into torn skin shards with
 	-- ribs, spars, frames and stringers showing. These parts exist only in wreckage.

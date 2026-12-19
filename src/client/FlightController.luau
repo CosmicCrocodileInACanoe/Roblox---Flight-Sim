@@ -64,6 +64,7 @@ function FlightController.new(model: Model, options: any, spawnPoint: any, remot
 	self.alive = true
 	self.time = 0
 	self.crashed = false
+	self.crashSite = nil :: Vector3?
 	-- Sinking (Shared/Rescue): nil, or { kind = "ditch" | "water_crash", t, half, full }
 	self.sink = nil :: any
 	self.wetTime = 0 -- seconds a landplane has been sitting in the water
@@ -273,6 +274,7 @@ end
 function FlightController:repairInPlace()
 	self.fm:repairAll()
 	self.crashed = false
+	self.crashSite = nil
 	local wasSinking = self.sink ~= nil
 	self.sink = nil
 	self.wetTime, self.dryTime = 0, 0
@@ -823,6 +825,11 @@ function FlightController:step(dt: number)
 		local w0 = core.AssemblyAngularVelocity
 		core.AssemblyAngularVelocity = Vector3.new(w0.X, 0, w0.Z)
 	end
+	-- A crashed wreck grinds to a stop on the ground and stops rolling, as real wreckage
+	-- does, and stays near where it crashed (Crash.DEBRIS), instead of skating on.
+	if self.crashed then
+		self:settleWreck(dt, core)
+	end
 	-- Hazards (tornado swirl) spin the airframe directly: the wind field is sampled at
 	-- the centre of mass only, so a vortex's roll across the wings is added here.
 	if self.spinProvider and not self.crashed then
@@ -891,6 +898,43 @@ function FlightController:step(dt: number)
 	self:updateVisuals(dt)
 	self.prevV = vWorld
 	self.prevW = wWorld
+end
+
+function FlightController:settleWreck(dt: number, core: BasePart)
+	local now = self.time
+	local grounded = false
+	for comp, n in self.touchCount do
+		local last = self.lastTouch[comp]
+		if n > 0 and last and now - last < 1.5 then
+			grounded = true
+			break
+		end
+	end
+	local pos = core.Position
+	if grounded and not self.crashSite then
+		self.crashSite = pos
+	end
+	local v = core.AssemblyLinearVelocity * MPS
+	local w = core.AssemblyAngularVelocity
+	if grounded then
+		local hs = Vector3.new(v.X, 0, v.Z).Magnitude
+		if hs > 1e-3 then
+			local k = Crash.scrapeSpeed(hs, dt) / hs
+			v = Vector3.new(v.X * k, v.Y, v.Z * k)
+		end
+	end
+	local site = self.crashSite
+	if site then
+		local off = (pos - site) * MPS
+		local vx, vz = Crash.holdNearSite(off.X, off.Z, v.X, v.Z, dt)
+		v = Vector3.new(vx, v.Y, vz)
+	end
+	w *= Crash.spinFactor(grounded, dt)
+	local nv = v * SPM
+	if finite(nv) and finite(w) then
+		core.AssemblyLinearVelocity = nv
+		core.AssemblyAngularVelocity = w
+	end
 end
 
 -- Sinking and calling the emergency services (Shared/Rescue). A wreck in the sea, or a

@@ -50,6 +50,17 @@ return { name = "Camera views", run = function(T)
 		end)
 	end
 
+	T.test("Twinspan 6: wing camera out of the left hull, tail and belly on the crew hull", function()
+		local cfg = Registry.get("twinspan6")
+		local g = cfg.geometry.fuselage
+		local half = g.twin.spacing / 2
+		local crewX = (g.twin.crewSide or 1) * half
+		local wing = CameraViews.mount(cfg, "wing")
+		T.check(wing.pos[1] < -half - (g.halfWidth or g.radius), string.format("outside the left hull: %.2f", wing.pos[1]))
+		T.near(CameraViews.mount(cfg, "tail").pos[1], crewX, 1e-9, "tail camera over the crew hull")
+		T.near(CameraViews.mount(cfg, "belly").pos[1], crewX, 1e-9, "belly camera under the crew hull")
+	end)
+
 	T.test("measured extents win over the config's guess (the game measures the real model)", function()
 		local cfg = Registry.get("meridian200")
 		local ext = CameraViews.extentsFromConfig(cfg)

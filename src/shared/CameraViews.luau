@@ -93,6 +93,11 @@ function CameraViews.mount(cfg: any, mode: string, ext: Extents?): Mount
 	local hw = halfWidth(cfg, e)
 	local R = radius(cfg)
 	local length = math.max(e.maxZ - e.minZ, 2)
+	-- a twin-fuselage aircraft: the wing camera looks out of the left hull, the tail and
+	-- belly cameras sit on the crew hull (not in the gap between the hulls)
+	local twin = g and g.twin
+	local leftX = if twin then -twin.spacing / 2 else 0
+	local crewX = if twin then (twin.crewSide or 1) * twin.spacing / 2 else 0
 	if mode == "wing" then
 		local w = geo.wing
 		if w and w.rootLE and w.rootChord then
@@ -103,7 +108,7 @@ function CameraViews.mount(cfg: any, mode: string, ext: Extents?): Mount
 			local tipZ = w.rootLE[3] + span * tan(w.sweepDeg) + (w.tipChord or w.rootChord) * 0.5
 			-- a window just behind the wing root, a little above the wing
 			local above = if w.mount == "high" then -R * 0.35 else math.max(0.5, R * 0.45)
-			local pos = { -(hw + 0.35), rootY + above, w.rootLE[3] + w.rootChord + math.max(0.6, R * 0.4) }
+			local pos = { leftX - (hw + 0.35), rootY + above, w.rootLE[3] + w.rootChord + math.max(0.6, R * 0.4) }
 			return { pos = pos, look = { tipX * 0.8, (tipY + rootY) / 2, (tipZ + w.rootLE[3]) / 2 } }
 		end
 		-- no wing (a helicopter): out of the left side of the cabin, looking back along it
@@ -114,13 +119,13 @@ function CameraViews.mount(cfg: any, mode: string, ext: Extents?): Mount
 		if vs and vs.rootLE and vs.height then
 			local top = vs.rootLE[2] + vs.height
 			local z = vs.rootLE[3] + vs.height * tan(vs.sweepDeg) + (vs.tipChord or vs.rootChord or 1) * 0.5
-			return { pos = { 0, top + math.max(0.8, R * 0.35), z }, look = { 0, R * 0.2, noseZ } }
+			return { pos = { crewX, top + math.max(0.8, R * 0.35), z }, look = { crewX, R * 0.2, noseZ } }
 		end
 		return { pos = { 0, e.maxY + 0.8, e.maxZ - length * 0.1 }, look = { 0, 0, e.minZ } }
 	elseif mode == "belly" then
 		local bottom = e.bellyY or (if g then -(R + (g.deck or 0) / 2) else e.minY * 0.6)
 		local z = if g and g.noseZ then g.noseZ * 0.35 else e.minZ * 0.3
-		return { pos = { 0, bottom - 0.35, z }, look = { 0, bottom - 4, z - 3 } }
+		return { pos = { crewX, bottom - 0.35, z }, look = { crewX, bottom - 4, z - 3 } }
 	end
 	error("not a mounted view: " .. mode)
 end

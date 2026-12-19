@@ -583,7 +583,10 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
 4. Spawn the Twinspan 6: two fuselages, the cockpit view is in the right-hand one, both
    tails move with the controls, both sets of gear retract (G). It starts on a runway.
    Crash it into the sea: the evacuation slides and rafts appear beside the hulls, not
-   between them or inside the wing.
+   between them or inside the wing. Press C through the views: the wing camera looks out
+   of the left hull's side, and the tail and belly cameras sit on the right (crew) hull.
+   At a gate, the airstairs and bus go to the left hull's outer door; / at altitude jumps
+   out of that door, clear of both hulls.
 5. Crashes: clip a wingtip on a building at moderate speed: only the tip comes off. Hit
    much harder: the whole outer wing goes. A nose-first crash can knock the nose cone off
    while the cockpit stays in one piece. A fast crash breaks the plane into more, smaller

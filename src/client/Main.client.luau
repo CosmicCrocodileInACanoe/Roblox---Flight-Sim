@@ -41,6 +41,7 @@ local RocketWorkshop = require(Client.RocketWorkshop)
 local RocketController = require(Client.RocketController)
 local RocketFx = require(Client.RocketFx)
 local EjectController = require(Client.EjectController)
+local SkydiveController = require(Client.SkydiveController)
 local BoardingController = require(Client.BoardingController)
 
 local player = Players.LocalPlayer
@@ -89,6 +90,12 @@ end)
 local boarding = BoardingController.new(function(text: string, seconds: number?)
 	hud:notify(text, seconds or 5)
 end)
+-- Riding a skydive plane as a passenger (the menu's SKYDIVE button)
+local skydive = SkydiveController.new(remotes, {
+	notify = function(text: string, seconds: number?)
+		hud:notify(text, seconds or 5)
+	end,
+})
 -- After / : the parachute, and the aircraft flying on without you
 local eject = EjectController.new(remotes, {
 	notify = function(text: string, seconds: number?)
@@ -97,6 +104,9 @@ local eject = EjectController.new(remotes, {
 	getAircraft = function(): Model?
 		if fc and fc.model and fc.model.Parent then
 			return fc.model
+		end
+		if not fc and skydive:getPlane() then
+			return skydive:getPlane() -- the skydive plane you jumped from
 		end
 		-- it crashed and the flight controller is gone: the wreck is still lying there
 		for _, folderName in { "Aircraft", "Debris" } do
@@ -191,7 +201,7 @@ local input = InputController.new({
 
 flightPanel = FlightPanel.new(input, {})
 
-local function stopFlying()
+local function stopFlying(keepMenuClosed: boolean?)
 	if fc then
 		fc:destroy()
 		fc = nil
@@ -210,7 +220,9 @@ local function stopFlying()
 	flightPanel:setFlying(false)
 	minimap:setFlying(false)
 	menu.flying = false
-	menu:show()
+	if not keepMenuClosed then
+		menu:show()
+	end
 end
 
 -- Rockets -----------------------------------------------------------------------------
@@ -293,6 +305,20 @@ menu = Menu.new({
 		menu:hide()
 		workshop:show()
 	end,
+	onSkydive = function()
+		if ReplicatedStorage:GetAttribute("WorldReady") ~= true then
+			menu:setStatus("The world is still being built. Try again in a moment.")
+			return
+		end
+		-- off whatever you were doing: the server seats a fresh character on the plane
+		leaveRocket()
+		if fc then
+			stopFlying(true)
+		end
+		eject:stop()
+		menu:setStatus("Finding you a seat on a skydive plane...")
+		;(remotes:WaitForChild("RequestSkydive") :: RemoteEvent):FireServer("board")
+	end,
 	onWeather = function(w: any)
 		weatherCtl:setOption(w)
 	end,
@@ -329,6 +355,7 @@ local function onAssigned(model: Model, options: any, sp: any, repaired: boolean
 		fc = nil
 	end
 	eject:stop() -- back in a cockpit after ejecting
+	skydive:stop()
 	boarding:stop()
 	hazards:attach(nil, repaired)
 	weatherCtl:attach(nil)
@@ -374,23 +401,45 @@ end
 -- flying it stops; the aircraft keeps going on its own (FlightController pilotless) and
 -- the parachute takes over.
 local function onEjected(kind: string, onGround: boolean, pos: Vector3, vel: Vector3)
-	if not fc or fc.pilotless then
+	if skydive:isRiding() then
+		-- out of the skydive plane's door
+		skydive:stop()
+		menu:hide()
+	elseif not fc or fc.pilotless then
 		return
+	else
+		fc:abandon(onGround)
+		boarding:stop()
+		input:unbind()
+		camera:detach()
+		sound:detach()
+		hud:setFlying(false)
+		flightPanel:setFlying(false)
+		minimap:setFlying(false)
+		hazardPanel:setFlying(false)
+		controlsPopup:hide()
+		menu.flying = false -- (nothing to resume: the menu offers FLY)
 	end
-	fc:abandon(onGround)
-	boarding:stop()
-	input:unbind()
-	camera:detach()
-	sound:detach()
-	hud:setFlying(false)
-	flightPanel:setFlying(false)
-	minimap:setFlying(false)
-	hazardPanel:setFlying(false)
-	controlsPopup:hide()
-	menu.flying = false -- (nothing to resume: the menu offers FLY)
 	eject:start(kind, onGround, pos, vel)
 	hud:notify(Eject.message(kind, onGround), 6)
 end
+;(remotes:WaitForChild("SkydiveBoarded") :: RemoteEvent).OnClientEvent:Connect(function(plane: any)
+	if typeof(plane) ~= "Instance" or not plane:IsA("Model") then
+		return
+	end
+	local ok, err = xpcall(function()
+		eject:stop()
+		if fc then
+			stopFlying(true)
+		end
+		menu:hide()
+		skydive:start(plane)
+		hud:notify("You're on the skydive plane! Press / or J to jump when you're ready. Your parachute only opens when YOU press / or Space.", 8)
+	end, debug.traceback)
+	if not ok then
+		warn("[Skydive] " .. tostring(err))
+	end
+end)
 ;(remotes:WaitForChild("Ejected") :: RemoteEvent).OnClientEvent:Connect(function(kind: any, onGround: any, pos: any, vel: any)
 	if type(kind) ~= "string" or typeof(pos) ~= "Vector3" or typeof(vel) ~= "Vector3" then
 		return
@@ -568,6 +617,7 @@ end)
 
 player.CharacterAdded:Connect(function(char)
 	eject:stop()
+	skydive:stop()
 	-- A reset gives a fresh character for the new aircraft: only a flight that belongs to
 	-- an older character ends here.
 	if fc and fc.character ~= char then
@@ -645,6 +695,7 @@ end
 
 RunService.Heartbeat:Connect(function(dt)
 	updateFireDistances(dt)
+	skydive:update()
 	RocketFx.update(dt)
 	emergency:update(dt)
 	boarding:update(dt)

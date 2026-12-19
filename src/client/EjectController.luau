@@ -1,7 +1,9 @@
 --!strict
 -- The pilot after pressing / (see Shared/Eject and server/EjectService): falls clear of
--- the aircraft, opens the parachute (by itself below 900 m, or with / or Space), floats
--- down steering with W A S D, and lands on foot. C swaps the camera between following
+-- the aircraft, opens the parachute when they press / or Space (only then: it never
+-- opens by itself), floats down steering with W A S D, and lands on foot. An altimeter
+-- shows the height in free fall and turns amber, then red, as the ground comes up; hit
+-- the ground without a canopy and it's over (the server ends the character). C swaps the camera between following
 -- you and watching the aircraft you left (it flies on and crashes).
 --
 -- The character belongs to this client, so the parachute is flown here: a VectorForce
@@ -14,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 local ContextActionService = game:GetService("ContextActionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ChatKey = require(script.Parent.ChatKey)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Eject = require(Shared.Eject)
@@ -40,7 +43,83 @@ function EjectController.new(remotes: Folder, hooks: Hooks)
 	self.phase = "none" -- "freefall" | "open" | "swim" | "ground" | "none"
 	self.view = "me" -- "me" | "aircraft"
 	self.t = 0
+	self.lastSink = 0
+	self:buildAltimeter()
 	return self
+end
+
+-- The free-fall altimeter: a big height readout and what to do, at the top of the screen.
+function EjectController:buildAltimeter()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "Altimeter"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 30
+	gui.Enabled = false
+	local frame = Instance.new("Frame")
+	frame.AnchorPoint = Vector2.new(0.5, 0)
+	frame.Position = UDim2.new(0.5, 0, 0, 70)
+	frame.Size = UDim2.fromOffset(340, 86)
+	frame.BackgroundColor3 = Color3.fromRGB(14, 18, 26)
+	frame.BackgroundTransparency = 0.25
+	frame.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 12)
+	corner.Parent = frame
+	local alt = Instance.new("TextLabel")
+	alt.Name = "Height"
+	alt.BackgroundTransparency = 1
+	alt.Size = UDim2.new(1, 0, 0, 50)
+	alt.Font = Enum.Font.GothamBlack
+	alt.TextSize = 40
+	alt.TextColor3 = Color3.new(1, 1, 1)
+	alt.Text = ""
+	alt.Parent = frame
+	local hint = Instance.new("TextLabel")
+	hint.Name = "Hint"
+	hint.BackgroundTransparency = 1
+	hint.Position = UDim2.new(0, 0, 0, 50)
+	hint.Size = UDim2.new(1, 0, 0, 30)
+	hint.Font = Enum.Font.GothamBold
+	hint.TextSize = 18
+	hint.TextColor3 = Color3.fromRGB(143, 208, 255)
+	hint.Text = ""
+	hint.Parent = frame
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	self.altGui, self.altFrame, self.altLabel, self.altHint = gui, frame, alt, hint
+end
+
+local ALT_COLORS = {
+	ok = Color3.fromRGB(14, 18, 26),
+	warn = Color3.fromRGB(190, 120, 20),
+	pull = Color3.fromRGB(200, 30, 30),
+}
+local ALT_HINTS = {
+	ok = "Free fall! Press / or Space to open your parachute",
+	warn = "Getting low: open your parachute (/ or Space)",
+	pull = "OPEN YOUR PARACHUTE NOW! (/ or Space)",
+}
+
+function EjectController:updateAltimeter(agl: number)
+	if not self.altGui then
+		return
+	end
+	local show = self.active and (self.phase == "freefall" or self.phase == "open")
+	self.altGui.Enabled = show
+	if not show then
+		return
+	end
+	local m = math.max(0, math.floor(agl / 10 + 0.5) * 10)
+	self.altLabel.Text = if m >= 1000 then string.format("%d,%03d m", m // 1000, m % 1000) else string.format("%d m", m)
+	if self.phase == "open" then
+		self.altFrame.BackgroundColor3 = ALT_COLORS.ok
+		self.altHint.Text = "Canopy open. Steer with W A S D"
+	else
+		local w = Eject.altitudeWarning(agl)
+		local flash = w == "pull" and (os.clock() % 0.5) < 0.25
+		self.altFrame.BackgroundColor3 = if flash then Color3.fromRGB(90, 10, 10) else ALT_COLORS[w]
+		self.altHint.Text = if self.wantOpen then "Opening as soon as you're clear..." else ALT_HINTS[w]
+	end
 end
 
 local function parts(): (Model?, Humanoid?, BasePart?)
@@ -61,6 +140,7 @@ function EjectController:start(kind: string, onGround: boolean, pos: Vector3, ve
 	self.t = 0
 	self.openAt = nil
 	self.wantOpen = false
+	self.lastSink = 0
 	self.view = "me"
 	-- we own the character: put it where the server did, at the aircraft's speed
 	local look = hrp.CFrame.LookVector
@@ -112,7 +192,11 @@ function EjectController:start(kind: string, onGround: boolean, pos: Vector3, ve
 	cam.CameraSubject = hum
 	cam.FieldOfView = 70
 
-	-- / or Space opens the parachute; C swaps the camera
+	-- / or Space opens the parachute; C swaps the camera (the chat key moves to ' until
+	-- you're down)
+	if not onGround then
+		ChatKey.hold("parachute")
+	end
 	ContextActionService:BindActionAtPriority("EjectControls", function(_, state, input)
 		if state ~= Enum.UserInputState.Begin then
 			return Enum.ContextActionResult.Pass
@@ -210,7 +294,7 @@ function EjectController:step(dt: number)
 	end
 	self.t += dt
 	local agl = self:heightAboveGround(hrp, hum)
-	if self.phase == "freefall" and Eject.shouldOpen(self.kind, self.t, agl, self.wantOpen) then
+	if self.phase == "freefall" and Eject.shouldOpen(self.kind, self.t, self.wantOpen) then
 		self.phase = "open"
 		self.openAt = self.t
 		;(self.remotes:FindFirstChild("RequestEject") :: RemoteEvent):FireServer("open")
@@ -218,6 +302,7 @@ function EjectController:step(dt: number)
 	end
 	local open = Eject.openFraction(if self.openAt then self.t - self.openAt else nil)
 	local v = hrp.AssemblyLinearVelocity * MPS
+	self:updateAltimeter(agl)
 	local move = hum.MoveDirection
 	local mx, mz = move.X, move.Z
 	local ax, ay, az = Eject.accel(v.X, v.Y, v.Z, open, mx, mz)
@@ -243,8 +328,11 @@ function EjectController:step(dt: number)
 	local inSea = feetY < WorldGen.SEA_LEVEL + 1 and WorldGen.meshHeight(hrp.Position.X, hrp.Position.Z) < WorldGen.SEA_LEVEL - 1
 	-- (not FloorMaterial: it isn't kept up to date while PlatformStand is on)
 	if agl < 0.3 or inSea then
-		self:land(inSea)
+		-- (the speed from the frame before: the ground has already stopped this one)
+		self:land(inSea, math.max(self.lastSink, -v.Y), open)
+		return
 	end
+	self.lastSink = -v.Y
 end
 
 function EjectController:removeForces()
@@ -277,8 +365,24 @@ function EjectController:swim(hum: Humanoid, hrp: BasePart)
 	self.vf.Force = Vector3.new(0, math.clamp(ay, 0, g * 3) * hrp.AssemblyMass, 0)
 end
 
-function EjectController:land(inSea: boolean)
+function EjectController:land(inSea: boolean, sink: number?, open: number?)
 	local _, hum, hrp = parts()
+	local remote = self.remotes:FindFirstChild("RequestEject") :: RemoteEvent
+	local how = Eject.landing(sink or 0, open or 1)
+	if how == "fatal" then
+		-- no canopy (or far too late): the server ends the character and you respawn
+		self:removeForces()
+		self.phase = "none"
+		self.active = false
+		ContextActionService:UnbindAction("EjectControls")
+		ChatKey.release("parachute")
+		self:updateAltimeter(0)
+		remote:FireServer("splat")
+		self.hooks.notify(if (open or 0) < 0.5
+			then "You hit the " .. (if inSea then "sea" else "ground") .. " before opening your parachute! Next time press / or Space in time."
+			else "You opened your parachute far too late! Next time open it higher up.", 8)
+		return
+	end
 	if inSea and self.vf then
 		-- keep the force (now buoyancy) and drop the attitude hold: you swim upright
 		if self.ao then
@@ -300,9 +404,12 @@ function EjectController:land(inSea: boolean)
 		local flat = Vector3.new(lv.X, 0, lv.Z)
 		hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + (if flat.Magnitude > 1e-3 then flat.Unit else Vector3.new(0, 0, -1)))
 	end
-	;(self.remotes:FindFirstChild("RequestEject") :: RemoteEvent):FireServer("landed")
+	remote:FireServer("landed")
+	ChatKey.release("parachute")
+	self:updateAltimeter(0)
 	self.hooks.notify(if inSea
 		then "Splashdown! Swim to the shore with W A S D, or press M for the menu or R to fly again."
+		elseif how == "hard" then "Oof, a hard landing, but you're OK! Walk around, or press M for the menu or R to fly again."
 		else "You landed safely! Walk around, or press M for the menu or R to fly again.", 8)
 end
 
@@ -314,8 +421,10 @@ function EjectController:stop()
 	self.active = false
 	self.phase = "none"
 	ContextActionService:UnbindAction("EjectControls")
+	ChatKey.release("parachute")
 	RunService:UnbindFromRenderStep("EjectCamera")
 	self:removeForces()
+	self:updateAltimeter(0)
 	local _, hum = parts()
 	if hum and hum.PlatformStand then
 		hum.PlatformStand = false

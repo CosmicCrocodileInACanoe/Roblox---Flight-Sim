@@ -224,13 +224,27 @@ local function eject(p: Player)
 	if not core or not cfg then
 		return
 	end
-	local cf = core.CFrame
 	local vel = if core.Anchored then Vector3.zero else core.AssemblyLinearVelocity
+	EjectService.launch(p, model, seat, cfg, vel, false)
+end
+
+-- Out of `model` (the pilot's own aircraft, or a skydive plane they ride in: `ride`),
+-- moving at `vel` (studs/s): off the seat, outside the aircraft, falling with a
+-- parachute pack (or standing beside it on the ground). Tells the owner's client.
+function EjectService.launch(p: Player, model: Model, seat: Seat?, cfg: any, vel: Vector3, ride: boolean)
+	local character = p.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local core = model.PrimaryPart
+	if not character or not humanoid or not hrp or not core or chutes[p] then
+		return
+	end
+	local cf = core.CFrame
 	local params = rayParams()
 	local gy = groundBelow(cf.Position, params)
 	local aglM = (cf.Position.Y - gy) * MPS - Eject.restHeight(cfg)
-	local onGround = core.Anchored or Eject.onGround(aglM, vel.Magnitude * MPS)
-	local kind = Eject.kind(cfg)
+	local onGround = (core.Anchored and not ride) or Eject.onGround(aglM, vel.Magnitude * MPS)
+	local kind = if ride then Eject.DOOR else Eject.kind(cfg)
 	local off, kick = Eject.exitPoint(cfg, kind, onGround)
 	local pos = cf:PointToWorldSpace(Vector3.new(off[1], off[2], off[3]) * SPM)
 	local standUp = humanoid.HipHeight + hrp.Size.Y / 2
@@ -238,14 +252,20 @@ local function eject(p: Player)
 		pos = Vector3.new(pos.X, groundBelow(pos, params) + standUp + 0.2, pos.Z)
 	else
 		vel += cf:VectorToWorldSpace(Vector3.new(kick[1], kick[2], kick[3]) * SPM)
-		hooks.markExited(p) -- keep it flying: an empty aircraft in the air is not parked
+		if not ride then
+			hooks.markExited(p) -- keep it flying: an empty aircraft in the air is not parked
+		end
 	end
 
-	-- out of the seat, and the seat can't take them back
-	seat.Disabled = true
-	for _, j in seat:GetChildren() do
-		if j.Name == "SeatWeld" and j:IsA("JointInstance") then
-			j:Destroy()
+	-- out of the seat, and (their own aircraft's) seat can't take them back
+	if seat then
+		if not ride then
+			seat.Disabled = true
+		end
+		for _, j in seat:GetChildren() do
+			if j.Name == "SeatWeld" and j:IsA("JointInstance") then
+				j:Destroy()
+			end
 		end
 	end
 	for _, j in hrp:GetJoints() do
@@ -254,7 +274,9 @@ local function eject(p: Player)
 		end
 	end
 	humanoid.Sit = false
-	model:SetAttribute("Pilotless", true)
+	if not ride then
+		model:SetAttribute("Pilotless", true)
+	end
 	p.ReplicationFocus = nil
 
 	local look = cf.LookVector
@@ -275,7 +297,7 @@ local function eject(p: Player)
 	else
 		chutes[p] = buildChute(character, hrp, kind)
 		character:SetAttribute("Parachute", "freefall")
-		if kind == Eject.SEAT then
+		if kind == Eject.SEAT and not ride then
 			-- the canopy blows off first: a glass shell thrown up and back
 			local c = cfg.geometry and cfg.geometry.fuselage and cfg.geometry.fuselage.canopy
 			if c then
@@ -295,7 +317,7 @@ local function eject(p: Player)
 			end
 		end
 	end
-	for _, d in model:GetDescendants() do
+	for _, d in (if ride then {} else model:GetDescendants()) do
 		if d:IsA("BasePart") and (HIDE_PILOT[d.Name] or (kind == Eject.SEAT and not onGround and HIDE_ON_EJECT[d.Name])) then
 			d.Transparency = 1
 		end
@@ -379,6 +401,13 @@ local function onRequest(p: Player, action: any)
 		openChute(p)
 	elseif action == "landed" then
 		landed(p)
+	elseif action == "splat" and chutes[p] then
+		-- free fall into the ground (or opened far too late): the client knows its speed
+		landed(p)
+		local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.Health = 0
+		end
 	end
 end
 

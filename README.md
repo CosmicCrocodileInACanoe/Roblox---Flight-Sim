@@ -10,7 +10,7 @@ or any other game (see `CREDITS.md`).
 ## Status in one paragraph
 
 The project builds with Rojo, and every source file compiles with `luau-compile`. The
-engine-independent logic has 2,078 automated tests, all passing: aero, engines, gear, damage,
+engine-independent logic has 2,089 automated tests, all passing: aero, engines, gear, damage,
 grading, missions, audio mixing, airport geometry, terrain and offline 6-DOF flights for every aircraft (take-off, landing, stall, cruise, Easy and Free modes, rudder handling) through the same
 `FlightModel` the game runs. **None of it has been run in Roblox Studio yet.** Anything that
 touches the engine (parts, welds, Motor6Ds, network ownership, GUIs, cameras, DataStores,
@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `2078 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `2089 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
 
 ## Controls
 
@@ -139,9 +139,11 @@ Press **/** (or the red EJECT / JUMP OUT button) in any aircraft:
 - **On the ground** (lower than 6 m and slower than 20 m/s) there's no parachute: you climb
   out next to the aircraft.
 
-The parachute opens by itself after a second or two once you're below 900 m (above that you
-free-fall at about 200 km/h until you get there), or press **/** or **Space** again to open
-it sooner. Under the canopy you come down at about 5.5 m/s; steer with **W A S D**. Press
+The parachute **only opens when you press / or Space**: nothing opens it for you. You
+free-fall at about 200 km/h, with an altimeter at the top of the screen that turns amber below
+900 m and flashes red below 350 m. A full canopy needs about 100 m to slow you down; hit the
+ground (or the sea) in free fall, or under a canopy you opened far too late, and you don't
+walk away: you respawn at the terminal. Under the canopy you come down at about 5.5 m/s; steer with **W A S D**. Press
 **C** to swap between watching yourself and watching your aircraft. When you land you're on
 foot: walk around, or press **M** for the menu or **R** to fly again. Land in the sea and you
 swim.
@@ -151,6 +153,29 @@ comes back, a wing drops and it winds down into a spiral until it hits the groun
 emergency services come as for any crash). From 1,500 m that takes about 25 to 40 seconds;
 from cruising height a minute or two. On the ground it just stops with the brakes on. Fix all
 doesn't work once you've left the aircraft (it would sit you back in it): press R.
+
+## Skydiving
+
+Press **🪂 SKYDIVE** at the top of the menu. You're put on a skydive plane (a Kestrel 72 flown
+by a bot pilot) as a passenger: whichever plane will reach its green light soonest. Two fly
+from Harbor City, half a circuit apart, and one from Ridgeview. You can also walk up to a
+parked one and use the **Board** prompt by its front left door.
+
+Each plane goes round the same circuit: about 30 s boarding near the start of the runway, the
+take-off roll, a climb round a big racetrack pattern to 3,000 m (about 10,000 ft), then a
+level jump run straight down the runway line with the **green light** on, then a fast descent,
+a landing on the same runway, and back to board again. Board to green light takes about four
+minutes; the whole circuit about eleven.
+
+A panel shows what the pilot is doing, your height and the jump light. Press **/** or **J**
+to jump whenever you like (green is the right moment: you land near the airport). You can't
+jump below 150 m, and on the ground the same key climbs out once the plane has stopped. Space
+does nothing in the cabin, so you can't fall off the seat by accident. After you jump it's
+exactly like ejecting: free fall, **you** open the parachute with / or Space, steer with
+W A S D, and C watches the plane fly on.
+
+The skydive planes don't collide with anything, so player aircraft on the same runway pass
+straight through them.
 
 ## Failures and weather events
 

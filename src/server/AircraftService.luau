@@ -304,6 +304,11 @@ local function sitPilot(seat: Seat, humanoid: Humanoid, character: Model?)
 			end
 			-- next to the seat first, so Sit() never drags the character across the map
 			hrp.CFrame = seat.CFrame + Vector3.new(0, 3, 0)
+			-- and still: after a restart the character is still moving at the old
+			-- flight's speed, which would shove the new aircraft off its spot (and
+			-- close the boarding doors before anyone got on)
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
 		end
 		seat:Sit(humanoid)
 	end

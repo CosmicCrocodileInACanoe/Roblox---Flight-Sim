@@ -36,6 +36,8 @@ Boarding.P = {
 	insideM = 0.8, -- walk this far through the door, then they're aboard
 	queueSpreadM = 0.5, -- people walk in a loose line, not exactly on top of each other
 	moveCutM = 1.5, -- the aircraft moving this far ends boarding (doors close)
+	moveSpeedMps = 0.8, -- ...and only while it is really rolling, not settling or rocking
+	settleS = 2.5, -- after the aircraft is released, it settles on its gear for this long
 }
 
 -- Who boards: everyone but the pilot, already in the cockpit. A single-seater has nobody.
@@ -135,6 +137,19 @@ function Boarding.duration(passengers: number, h: number): number
 		return 0
 	end
 	return (n - 1) * Boarding.every(n) + Boarding.tripS(h)
+end
+
+-- Has the aircraft moved off, so the doors close? `sinceReleaseS`: seconds since the
+-- aircraft was let go to its physics (nil while it is still held). `distM`: how far it
+-- has gone from where it came to rest. `speedMps`: its ground speed now.
+-- A new aircraft drops onto its gear and can jolt (after a restart the pilot arrives
+-- with the old flight's momentum), so nothing in the first moments counts.
+function Boarding.movedOff(sinceReleaseS: number?, distM: number, speedMps: number): boolean
+	local P = Boarding.P
+	if sinceReleaseS == nil or sinceReleaseS < P.settleS then
+		return false
+	end
+	return distM > P.moveCutM and speedMps > P.moveSpeedMps
 end
 
 function Boarding.startMessage(passengers: number): string

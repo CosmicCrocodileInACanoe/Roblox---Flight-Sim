@@ -81,6 +81,9 @@ AudioConfig.sounds = {
 	-- The GPWS "whoop whoop" siren, played just before the spoken "pull up" (the whoop is a
 	-- sound, never a spoken word). maxSeconds: the voice starts when the whoop ends.
 	gpwsWhoop = { id = { "386179883", "224090283" }, volume = 0.8, looped = false, group = "cockpit", maxSeconds = 1.3 },
+	-- The reactive windshear siren: a two-tone hi-lo siren, then "Windshear" three times.
+	-- Silent until assets/audio/windshear_siren.ogg is uploaded (see docs/ALARMS.md).
+	windshearSiren = { id = "", volume = 0.8, looped = false, group = "cockpit", maxSeconds = 1.0 },
 	gearWarning = { id = { "9113086365" }, volume = 0.5, pitchMin = 1, pitchMax = 1, looped = true, group = "cockpit" },
 	-- The autopilot disconnect wail, when autoland or auto refill lets go
 	autopilotDisconnect = { id = "", volume = 0.6, looped = false, group = "cockpit" },
@@ -88,9 +91,14 @@ AudioConfig.sounds = {
 	-- GPWS voice callouts (one-shots, repeated while the danger lasts) -----------------
 	-- `text` is spoken with Roblox text-to-speech in the GPWS voice (gpwsVoice below) when
 	-- the slot has no id. A recorded clip in `id` always wins. The wording follows the real
-	-- ground proximity warning system: short, flat, repeated.
-	calloutPullUp = { id = "", volume = 1.0, looped = false, group = "cockpit", text = "Pull up.", repeatEvery = 2.4 },
-	calloutTerrain = { id = "", volume = 1.0, looped = false, group = "cockpit", text = "Terrain. Terrain.", repeatEvery = 2.5 },
+	-- airliner ground proximity warning system: short, hard, repeated with no pause.
+	-- `prefix`: a sound played first, the voice starting as it ends (the "whoop whoop"
+	-- before PULL UP, the siren before WINDSHEAR).
+	calloutPullUp = { id = "", volume = 1.2, looped = false, group = "cockpit", text = "Pull up.", repeatEvery = 2.0, prefix = "gpwsWhoop" },
+	calloutWindshear = { id = "", volume = 1.2, looped = false, group = "cockpit", text = "Windshear. Windshear. Windshear.", repeatEvery = 4.2, prefix = "windshearSiren" },
+	calloutTerrain = { id = "", volume = 1.1, looped = false, group = "cockpit", text = "Terrain. Terrain.", repeatEvery = 2.4 },
+	calloutCautionTerrain = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Caution, terrain. Caution, terrain.", repeatEvery = 7 },
+	calloutOverspeed = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Overspeed. Overspeed.", repeatEvery = 6 },
 	calloutSinkRate = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Sink rate.", repeatEvery = 2 },
 	calloutTooLowGear = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Too low. Gear.", repeatEvery = 2.6 },
 	calloutTooLowFlaps = { id = "", volume = 0.9, looped = false, group = "cockpit", text = "Too low. Flaps.", repeatEvery = 2.6 },
@@ -144,7 +152,8 @@ AudioConfig.uploadedAlarms = {
 	stickShaker = { file = "stick_shaker_loop.ogg", id = "" },
 	stallWarning = { file = "stall_cricket_loop.ogg", id = "" },
 	gearWarning = { file = "gear_horn_loop.ogg", id = "" },
-	gpwsWhoop = { file = "gpws_whoop.ogg", id = "", maxSeconds = 1.05 },
+	gpwsWhoop = { file = "gpws_whoop.ogg", id = "", maxSeconds = 0.9 },
+	windshearSiren = { file = "windshear_siren.ogg", id = "", maxSeconds = 1.0 },
 	autopilotDisconnect = { file = "autopilot_disconnect.ogg", id = "" },
 	cabinChime = { file = "cabin_chime.ogg", id = "" },
 }
@@ -182,11 +191,12 @@ AudioConfig.atcVoiceVolume = 0.35
 -- Speak callouts with Roblox text-to-speech when their slot has no id. Turn off to keep
 -- callouts silent until recorded clips are added.
 AudioConfig.useTextToSpeech = true
--- The GPWS voice: flat, short callouts through a small cockpit speaker. voiceId: a Roblox
--- text-to-speech voice (list below); "1" is the British male voice from the first sound
--- build. The real GPWS is an American male voice: set voiceId = "3" for that. pitch in
--- semitones; speed 1 = normal; speaker = thin, slightly gritty cockpit-speaker tone.
-AudioConfig.gpwsVoice = { voiceId = "1", pitch = -1, speed = 1.0, speaker = true }
+-- The GPWS voice: hard, clipped callouts through a small cockpit speaker, like the
+-- American male voice of a real airliner's warning computer. voiceId: a Roblox
+-- text-to-speech voice (list below): "3" is the US male voice ("1" is the British male
+-- voice the first sound build used). pitch in semitones; speed 1 = normal; speaker =
+-- band-limited, slightly gritty cockpit-speaker tone.
+AudioConfig.gpwsVoice = { voiceId = "3", pitch = -2, speed = 1.12, speaker = true }
 -- The other pilot's takeoff callouts ("eighty knots", "rotate"): a human voice in the cockpit.
 AudioConfig.pilotVoice = { voiceId = "5", pitch = 0, speed = 1.0, speaker = false }
 AudioConfig.ttsVoiceId = AudioConfig.gpwsVoice.voiceId -- older name, kept for anything that reads it
@@ -373,6 +383,10 @@ AudioConfig.mix = {
 	dontSinkFpm = 200, -- "don't sink" when descending faster than this after takeoff...
 	dontSinkUntilFt = 1500, -- ...until the aircraft first climbs above this height
 	bankAngleDeg = 35, -- "bank angle" past this bank in the air
+	cautionTerrainSec = 40, -- "caution, terrain" when the flight path meets ground within this time
+	windshearF = 0.12, -- "windshear" when the smoothed F-factor (energy lost to the wind) passes this
+	windshearBelowFt = 1500, -- ...below this radio altitude (takeoff and approach)
+	windshearSmoothS = 1.2, -- seconds of filtering, so one gust never warns
 	lowFuelFraction = 0.05, -- master caution below this share of fuel capacity
 
 	-- Pilot callouts and ambience --------------------------------------------------------

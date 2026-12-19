@@ -76,6 +76,22 @@ return { name = "Boarding", run = function(T)
 		end
 	end)
 
+	T.test("a restart boards again: settling and the restart jolt never close the doors", function()
+		local P = Boarding.P
+		T.check(not Boarding.movedOff(nil, 50, 30), "still held: never")
+		T.check(not Boarding.movedOff(0.2, 5, 8), "a jolt just after release doesn't count")
+		T.check(not Boarding.movedOff(P.settleS - 0.01, 5, 8), "still settling")
+		T.check(not Boarding.movedOff(P.settleS + 1, 0.5, 0.2), "rocking on the gear")
+		T.check(not Boarding.movedOff(P.settleS + 1, 3, 0.1), "slid a little and stopped")
+		T.check(Boarding.movedOff(P.settleS + 1, 3, 3), "taxiing away: doors close")
+		-- every flight on the ground boards, the first or a restart (R) alike: nothing
+		-- in applies() depends on earlier flights
+		local airliner = Registry.get("meridian200")
+		for _ = 1, 3 do
+			T.check(Boarding.applies(airliner, "gate", "free"))
+		end
+	end)
+
 	T.test("messages", function()
 		T.check(string.find(Boarding.startMessage(179), "179 passengers are") ~= nil)
 		T.check(string.find(Boarding.startMessage(1), "1 passenger is") ~= nil)

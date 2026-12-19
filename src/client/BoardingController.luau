@@ -188,6 +188,7 @@ function BoardingController:start(model: Model, cfg: any)
 	self.model = model
 	self.core = core
 	self.start = cf.Position
+	self.released = nil :: number?
 	self.base = base
 	self.h = h
 	self.t = 0
@@ -208,9 +209,23 @@ function BoardingController:update(dt: number)
 		self:stop()
 		return
 	end
+	-- Where the aircraft came to rest: it is held (anchored) until the flight controller
+	-- is ready, then drops onto its gear. Measure moving off from where it settled, not
+	-- from where it was built, so the jolt of a restart doesn't close the doors at once.
+	if core.Anchored then
+		self.released = nil
+		self.start = core.Position
+	else
+		self.released = (self.released or 0) + dt
+		if self.released < Boarding.P.settleS then
+			self.start = core.Position
+		end
+	end
 	-- the aircraft is moving off: doors closed
 	local moved = Vector3.new(core.Position.X - self.start.X, 0, core.Position.Z - self.start.Z).Magnitude / SPM
-	if moved > Boarding.P.moveCutM then
+	local v = core.AssemblyLinearVelocity
+	local speed = Vector3.new(v.X, 0, v.Z).Magnitude / SPM
+	if Boarding.movedOff(self.released, moved, speed) then
 		self:finish()
 		return
 	end

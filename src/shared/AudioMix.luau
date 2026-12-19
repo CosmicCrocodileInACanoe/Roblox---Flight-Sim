@@ -185,9 +185,29 @@ function AudioMix.silence(snap: any, memo: any): boolean
 	return was == true
 end
 
+-- Wind shear "F-factor", as a real reactive windshear computer works it out: how fast
+-- the wind is robbing the aircraft of energy. F = (rate of tailwind increase) / g -
+-- (vertical wind) / airspeed. Positive is a performance-decreasing shear (a growing
+-- tailwind or a downdraft); a real system warns at about 0.1 to 0.15.
+-- `tailNow` / `tailPrev`: tailwind along the flight path (m/s) now and `dt` s ago;
+-- `upMps`: vertical wind (up positive); `airspeedMps`: true airspeed.
+function AudioMix.shearFactor(tailPrev: number, tailNow: number, dt: number, upMps: number, airspeedMps: number): number
+	if dt <= 0 or airspeedMps < 20 then
+		return 0
+	end
+	return (tailNow - tailPrev) / dt / 9.81 - upMps / airspeedMps
+end
+
+-- Smooth the raw F-factor (a real system filters over a few seconds so a single gust
+-- doesn't warn). `tau`: seconds.
+function AudioMix.smoothShear(prev: number, raw: number, dt: number, tau: number): number
+	local k = 1 - math.exp(-dt / math.max(tau, 1e-3))
+	return prev + (raw - prev) * k
+end
+
 -- Ground proximity warning: the most urgent callout for this moment, or nil.
--- Order of priority: pull up, terrain, stall, sink rate, don't sink, too low terrain,
--- too low gear, too low flaps, bank angle.
+-- Order of priority: windshear, pull up, terrain, stall, sink rate, don't sink, too low
+-- terrain, too low gear, too low flaps, caution terrain, bank angle, overspeed.
 -- `memo` (optional, from AudioMix.events) knows whether we're still climbing out after
 -- takeoff, which "don't sink" needs.
 function AudioMix.gpws(snap: any, mix: any, memo: any?): string?
@@ -207,6 +227,10 @@ function AudioMix.gpws(snap: any, mix: any, memo: any?): string?
 	-- look-ahead check only counts when the aircraft is not set up to land.
 	local aheadCounts = inBand and not landingConfig
 
+	-- Reactive windshear: top priority, below 1,500 ft, as on a real airliner.
+	if (snap.shearF or 0) > (mix.windshearF or math.huge) and ra < (mix.windshearBelowFt or 1500) and ra >= 10 then
+		return "calloutWindshear"
+	end
 	if (excessiveSink and (sink > limit * mix.pullUpSinkFactor or belowSec < mix.pullUpBelowSec))
 		or (aheadCounts and ahead < mix.pullUpAheadSec)
 	then
@@ -238,8 +262,15 @@ function AudioMix.gpws(snap: any, mix: any, memo: any?): string?
 	then
 		return "calloutTooLowFlaps"
 	end
+	-- The early terrain alert (amber): ground ahead, but not yet a "terrain" warning.
+	if aheadCounts and ahead < (mix.cautionTerrainSec or 0) then
+		return "calloutCautionTerrain"
+	end
 	if ra >= 30 and math.abs(snap.bank or 0) > mix.bankAngleDeg then
 		return "calloutBankAngle"
+	end
+	if snap.overspeed then
+		return "calloutOverspeed"
 	end
 	return nil
 end

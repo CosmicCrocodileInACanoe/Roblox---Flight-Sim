@@ -642,7 +642,8 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
     climb to a few thousand feet at speed and press R. Back at the gate, the bus and stairs
     are there again and people walk across and board ("Boarding: 179 passengers..."), not
     "Doors closed early: 0 of 179". Repeat by crashing first and pressing R, and by opening
-    the menu (M) and pressing FLY again. Each time: the aircraft sits still on the tarmac
+    the menu (M) and pressing RESPAWN, on a runway start as well as a gate. Boarding sets
+    the parking brake; the doors only close once you release it (P) and taxi. Each time: the aircraft sits still on the tarmac
     (no hopping or jolting), and the panel's throttle and ENGINES buttons match what the
     engines are really doing from the first second.
 

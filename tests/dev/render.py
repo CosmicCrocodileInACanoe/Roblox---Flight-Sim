@@ -27,7 +27,7 @@ def wedge_tris(s):
     F = [(0,2,3),(0,3,1),(2,4,5),(2,5,3),(0,1,5),(0,5,4),(0,4,2),(1,3,5)]
     return V, F
 
-def cyl_tris(s, n=18):
+def cyl_tris(s, n=36):
     L, r = s[0] / 2, min(s[1], s[2]) / 2
     V = [[-L,0,0],[L,0,0]]
     for i in range(n):
@@ -54,13 +54,37 @@ def ball_tris(s, n=10):
             F += [(a,c,d),(a,d,b)]
     return np.array(V), F
 
+def text_tris(text, s):
+    """Lettering on a panel: pixel runs of the rendered text as thin quads."""
+    from PIL import ImageDraw, ImageFont
+    font = ImageFont.load_default(size=64)
+    x0, y0, x1, y1 = font.getbbox(text)
+    im = Image.new("L", (x1 - x0 + 2, y1 - y0 + 2)); ImageDraw.Draw(im).text((1 - x0, 1 - y0), text, font=font, fill=255, stroke_width=2, stroke_fill=255)
+    a = np.asarray(im) > 128; h, w = a.shape
+    k = min(s[1] * 0.8 / h, s[2] / w) # TextScaled: fits both ways
+    V, F = [], []
+    for j in range(h):
+        i = 0
+        while i < w:
+            if a[j, i]:
+                e = i
+                while e < w and a[j, e]: e += 1
+                ya, yb = (h/2 - j) * k, (h/2 - j - 1) * k
+                za, zb = (w/2 - i) * k, (w/2 - e) * k # reads toward -Z
+                n = len(V); V += [[0.01, ya, za], [0.01, ya, zb], [0.01, yb, zb], [0.01, yb, za]]
+                F += [(n, n+1, n+2), (n, n+2, n+3)]
+                i = e
+            else: i += 1
+    return np.array(V), F
+
 def mesh(part):
     shape, name, p, r, u, b, s, col = part
-    if shape == "wedge": V, F = wedge_tris(s)
+    if shape.startswith("text:"): V, F = text_tris(shape[5:].replace("_", " "), s)
+    elif shape == "wedge": V, F = wedge_tris(s)
     elif shape == "Cylinder": V, F = cyl_tris(s)
     elif shape == "Ball": V, F = ball_tris(s)
     elif shape == "ecyl":
-        V, F = cyl_tris(np.array([2.0, 2.0, 2.0]), 28)
+        V, F = cyl_tris(np.array([2.0, 2.0, 2.0]), 36)
         V = V * (s / 2)
     elif shape == "ellipsoid":
         V, F = ball_tris(np.array([2.0, 2.0, 2.0]), 20)
@@ -118,15 +142,16 @@ def render(parts, view, out, W=1100, H=700, title=None, vfov=None):
 
 if __name__ == "__main__":
     parts = load(sys.argv[1]); outdir = sys.argv[2]
+    only = sys.argv[3].split(",") if len(sys.argv) > 3 else ["three_quarter", "rear", "top", "side"]
     S = 1/0.28
     for ac, ps in parts.items():
         # scale views by aircraft size
         ext = max(np.abs(np.array([p[2] for p in ps])).max(axis=0))
         d = ext * 2.3
-        render(ps, ([d*0.85, d*0.35, -d*0.75], [0, 0, ext*0.05]), f"{outdir}/{ac}_three_quarter.png")
-        render(ps, ([-d*0.8, d*0.2, d*0.9], [0, 0, 0]), f"{outdir}/{ac}_rear.png")
-        render(ps, ([0, d*3, 0.001], [0, 0, 0], ext*1.1), f"{outdir}/{ac}_top.png")
-        render(ps, ([d*3, 0, 0], [0, 0, 0], ext*1.1), f"{outdir}/{ac}_side.png")
+        if "three_quarter" in only: render(ps, ([d*0.85, d*0.35, -d*0.75], [0, 0, ext*0.05]), f"{outdir}/{ac}_three_quarter.png")
+        if "rear" in only: render(ps, ([-d*0.8, d*0.2, d*0.9], [0, 0, 0]), f"{outdir}/{ac}_rear.png")
+        if "top" in only: render(ps, ([0, d*3, 0.001], [0, 0, 0], ext*1.1), f"{outdir}/{ac}_top.png")
+        if "side" in only: render(ps, ([d*3, 0, 0], [0, 0, 0], ext*1.1), f"{outdir}/{ac}_side.png")
 
 def render_cockpit(parts, eye, out, look=(0, -0.08, -1)):
     """Perspective view from the pilot's eye; drops triangles that cross the near plane."""

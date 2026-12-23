@@ -372,7 +372,9 @@ function Hud:update(t: any, destId: string?)
 	local sp = t.speeds
 	local flapIdx = math.clamp(math.floor(t.flapPos + 0.5), 1, #sp.flapLimits)
 	local hint = ""
-	if t.onGround and t.ias > 40 and t.ias < sp.rotate and t.throttle > 0.6 then
+	if t.captain then
+		hint = "" -- (the captain knows when to rotate)
+	elseif t.onGround and t.ias > 40 and t.ias < sp.rotate and t.throttle > 0.6 then
 		hint = string.format("ROTATE AT %d", sp.rotate)
 	elseif t.onGround and t.ias >= sp.rotate and t.throttle > 0.6 then
 		hint = "ROTATE (S)"
@@ -430,8 +432,12 @@ function Hud:update(t: any, destId: string?)
 			self.objective.Text = if (t.water or 0) < 500 then string.format("Firefighting: press %s to refill, %s for auto refill at sea, or skim the sea at 50+ kt", Controls.firstKey("refillWater") or "1", Controls.firstKey("autoScoop") or "2") else string.format("Firefighting: fly low over a wildfire (red on the map) and hold %s to drop", drop)
 		end
 	end
-	-- autopilot status wins over everything else
-	if t.autopilot then
+	-- the captain's or the autopilot's status wins over everything else
+	if t.captain then
+		local say = if t.captain.message ~= "" then t.captain.message else "flying"
+		self.objective.Text = string.format("PASSENGER to %s: captain flying (%s). %s events, %s camera, %s take the controls", t.captain.dest, say,
+			Controls.firstKey("events") or "J", Controls.firstKey("camera") or "C", Controls.firstKey("passenger") or "7")
+	elseif t.autopilot then
 		local ap = t.autopilot
 		self.objective.Text = string.format("%s: %s  (move the stick to take over)", if ap.mode == "land" then "AUTOLAND" else "AUTO REFILL", ap.message)
 	end

@@ -154,7 +154,7 @@ M.NumberSequence = record("NumberSequence")
 M.NumberSequenceKeypoint = record("NumberSequenceKeypoint")
 M.ColorSequence = record("ColorSequence")
 M.UDim = record("UDim")
-M.UDim2 = { new = function(...) return { __kind = "UDim2", ... } end, fromScale = function(...) return { __kind = "UDim2", ... } end, fromOffset = function(...) return { __kind = "UDim2", ... } end }
+M.UDim2 = { new = function(...) return { __kind = "UDim2", ... } end, fromScale = function(x, y) return { __kind = "UDim2", X = { Scale = x, Offset = 0 }, Y = { Scale = y, Offset = 0 }, x, y } end, fromOffset = function(...) return { __kind = "UDim2", ... } end }
 M.Vector2 = { new = function(x, y) return { X = x, Y = y } end }
 
 -- Enum: Enum.A.B is a unique token with Name and Value ---------------------------------

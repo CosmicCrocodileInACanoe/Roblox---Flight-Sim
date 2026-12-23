@@ -3,6 +3,7 @@
 -- them offline). C cycles through them in this order:
 --   chase    behind the aircraft, following its heading with a little lag
 --   cockpit  the pilot's seat
+--   cabin    a passenger's window seat (light aircraft: the seat next to the pilot)
 --   wing     out of a left cabin window, looking along the wing to its tip
 --   tail     on top of the fin, looking forward along the roof
 --   belly    under the fuselage, looking down and ahead at the ground going by
@@ -15,10 +16,11 @@
 
 local CameraViews = {}
 
-CameraViews.MODES = { "chase", "cockpit", "wing", "tail", "belly", "tower", "free" }
+CameraViews.MODES = { "chase", "cockpit", "cabin", "wing", "tail", "belly", "tower", "free" }
 CameraViews.LABELS = {
 	chase = "Chase",
 	cockpit = "Cockpit",
+	cabin = "Passenger seat",
 	wing = "Wing view",
 	tail = "Tail camera",
 	belly = "Belly camera",
@@ -27,7 +29,7 @@ CameraViews.LABELS = {
 }
 -- Views fixed to the airframe (CameraViews.mount gives where).
 CameraViews.MOUNTED = { wing = true, tail = true, belly = true }
-CameraViews.FOV = { chase = 70, cockpit = 75, wing = 68, tail = 70, belly = 80, free = 70 }
+CameraViews.FOV = { chase = 70, cockpit = 75, cabin = 75, wing = 68, tail = 70, belly = 80, free = 70 }
 -- Mouse-wheel zoom range (multiples of the chase distance).
 CameraViews.ZOOM = { min = 0.35, max = 4, freeMax = 14 }
 

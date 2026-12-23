@@ -348,13 +348,13 @@ local function station(ctx: Ctx, comp: string, name: string, z0: number, z1: num
 end
 
 -- Row(s) of cabin windows and door outlines as a SurfaceGui on a transparent panel.
-local function windowStrip(ctx: Ctx, comp: string, sx: number, z0: number, z1: number, x: number, y: number, pitch: number, doorsAt: { number }, tag: string?, winWidth: number?, winHeight: number?)
+local function windowStrip(ctx: Ctx, comp: string, sx: number, z0: number, z1: number, x: number, y: number, pitch: number, doorsAt: { number }, tag: string?, winWidth: number?, winHeight: number?, tilt: number?)
 	local len = z1 - z0
 	if len < 1 then
 		return
 	end
 	local h = winHeight or 0.62
-	local p = add(ctx, comp, "WindowStrip", "block", Vector3.new(0.02, h, len), CFrame.new(sx * x, y, (z0 + z1) / 2), Color3.new(1, 1, 1), { transparency = 1, tag = tag })
+	local p = add(ctx, comp, "WindowStrip", "block", Vector3.new(0.02, h, len), CFrame.new(sx * x, y, (z0 + z1) / 2) * CFrame.Angles(0, 0, sx * (tilt or 0)), Color3.new(1, 1, 1), { transparency = 1, tag = tag })
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = if sx > 0 then Enum.NormalId.Right else Enum.NormalId.Left
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -486,12 +486,16 @@ local function buildFuselage(ctx: Ctx)
 	-- A smooth body of revolution-ish shape built from a chain of overlapping ellipsoids.
 	-- prof(s) gives (centreY, halfWidth, halfHeight) at fraction s of [z0, z1]; each
 	-- ellipsoid is two steps long so neighbours overlap and the seams barely show.
+	-- Two more, for looks only (no collisions), go between each pair, which smooths the
+	-- ridges away.
 	local function chain(name: string, z0: number, z1: number, n: number, prof: (number) -> (number, number, number), opts: any?)
 		local d = (z1 - z0) / (n + 3)
 		for i = 1, n do
-			local z = z0 + i * d
-			local cyc, hw, hh = prof((z - z0) / (z1 - z0))
-			ellipsoid(ctx, compAt(z), name, CFrame.new(0, cyc, z), Vector3.new(hw, hh, d * 3), body, opts)
+			for k = 0, if i < n then 2 else 0 do
+				local z = z0 + (i + k / 3) * d
+				local cyc, hw, hh = prof((z - z0) / (z1 - z0))
+				ellipsoid(ctx, compAt(z), name, CFrame.new(0, cyc, z), Vector3.new(hw, hh, d * 3), body, if k == 0 then opts else { noShadow = true, attrs = { FineDetail = true } })
+			end
 		end
 	end
 
@@ -521,7 +525,7 @@ local function buildFuselage(ctx: Ctx)
 			local mid = (z0 + z1) / 2
 			local lowY = -deck / 2
 			for _, sx in { -1, 1 } do
-				add(ctx, comp, "Stripe", "block", Vector3.new(0.03, math.min(0.2, R * 0.12), len), CFrame.new(sx * (HW + 0.005) * math.cos(math.rad(12)), lowY - R * math.sin(math.rad(12)), mid) * CFrame.Angles(0, 0, sx * math.rad(12)), stripe, { tag = hide })
+				add(ctx, comp, "Stripe", "block", Vector3.new(0.04, math.min(0.2, R * 0.12), len), CFrame.new(sx * (HW + 0.03) * math.cos(math.rad(12)), lowY - (R + 0.03) * math.sin(math.rad(12)), mid) * CFrame.Angles(0, 0, -sx * math.rad(12)), stripe, { tag = hide })
 			end
 		end
 	end
@@ -531,7 +535,10 @@ local function buildFuselage(ctx: Ctx)
 	local doors = g.doors or { g.cabinStartZ + 1.2, g.cabinEndZ - 1.0 }
 	for ri, y in rows do
 		local yc = y + (if deck > 0 and ri == 2 then deck / 2 elseif deck > 0 then -deck / 2 else 0)
-		local x = math.sqrt(math.max(0.01, R * R - (y * y))) + 0.005
+		-- lying against the round side (tangent to it), so no part of a window or door is
+		-- buried in the skin
+		local tilt = math.asin(math.clamp(y / R, -0.95, 0.95))
+		local x = math.sqrt(math.max(0.01, R * R - (y * y))) + 0.012
 		local z0 = if ri == 1 then (g.windowStartZ or g.cabinStartZ + 0.6) else (g.upperDeckStartZ or g.cabinStartZ + 0.6)
 		local z1 = g.windowEndZ or g.cabinEndZ - 0.4
 		for _, sx in { -1, 1 } do
@@ -541,7 +548,7 @@ local function buildFuselage(ctx: Ctx)
 			for k = 1, 3 do
 				local a, b = math.max(z0, cuts[k]), math.min(z1, cuts[k + 1])
 				if b - a > 1 then
-					windowStrip(ctx, comps[k], sx, a, b, x, yc, g.windowPitch or 0.53, if ri == 1 then doors else {}, if k == 1 then hideFwd else nil, g.windowWidth, g.windowHeight)
+					windowStrip(ctx, comps[k], sx, a, b, x, yc, g.windowPitch or 0.53, if ri == 1 then doors else {}, if k == 1 then hideFwd else nil, g.windowWidth, g.windowHeight, tilt)
 				end
 			end
 		end
@@ -722,13 +729,14 @@ local function buildFuselage(ctx: Ctx)
 		-- upper-deck windows, on the flat part of the hump
 		local wy = topY - hh * 0.32
 		local wx = hw * math.sqrt(1 - ((wy - baseY) / hh) ^ 2) + 0.02
+		local wTilt = math.atan2((wy - baseY) / (hh * hh), wx / (hw * hw))
 		for _, sx in { -1, 1 } do
 			local cuts2 = { flat0 + 0.5, g.forwardSplitZ, g.aftSplitZ, flat1 }
 			local comps = { "ForwardFuselage", "Fuselage", "AftFuselage" }
 			for k = 1, 3 do
 				local a, b = math.max(flat0 + 0.5, cuts2[k]), math.min(flat1, cuts2[k + 1])
 				if b - a > 1 then
-					windowStrip(ctx, comps[k], sx, a, b, wx, wy, g.windowPitch or 0.53, {}, if k == 1 then "HideInCockpit" else nil)
+					windowStrip(ctx, comps[k], sx, a, b, wx, wy, g.windowPitch or 0.53, {}, if k == 1 then "HideInCockpit" else nil, nil, nil, wTilt)
 				end
 			end
 		end
@@ -848,47 +856,98 @@ local function buildFuselage(ctx: Ctx)
 		ellipsoid(ctx, compAt((sp.z0 + sp.z1) / 2), "Spine", CFrame.new(0, sp.y, (sp.z0 + sp.z1) / 2), Vector3.new(sp.halfWidth, sp.height, (sp.z1 - sp.z0) / 2), body, { hull = true })
 	end
 
-	-- Airline name (fictional) on both sides, via SurfaceGui on thin transparent panels.
-	if liv.airline then
-		local titleY = R * 0.62 + deck / 2
-		for _, sx in { -1, 1 } do
-			local tx = math.sqrt(math.max(0.01, R * R - (R * 0.62) ^ 2)) + 0.02
-			local p = add(ctx, "Fuselage", "Titles", "block", Vector3.new(0.02, R * 0.42, math.min(10, (g.aftSplitZ - g.forwardSplitZ) * 0.8)), CFrame.new(sx * tx, titleY, (g.forwardSplitZ + g.aftSplitZ) / 2 - 1), body, { transparency = 1 })
-			local gui = Instance.new("SurfaceGui")
-			gui.Face = if sx > 0 then Enum.NormalId.Right else Enum.NormalId.Left
-			gui.PixelsPerStud = 20
-			gui.LightInfluence = 1
-			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-			local label = Instance.new("TextLabel")
-			label.BackgroundTransparency = 1
-			label.Size = UDim2.fromScale(1, 1)
-			label.Text = liv.airline
-			label.TextScaled = true
-			label.Font = Enum.Font.GothamBlack
-			label.TextColor3 = stripe
-			label.Parent = gui
-			gui.Parent = p
+	-- The airline's name on both sides (made-up airlines, Shared/Airlines), above the
+	-- windows and lying against the curve of the body. A small aircraft carries it on the
+	-- rear body instead, where its registration would be.
+	local function lettering(comp: string, name: string, text: string, sx: number, x: number, y: number, z: number, len: number, h: number, tilt: number, font: Enum.Font, color: Color3, yaw: number?)
+		local p = add(ctx, comp, name, "block", Vector3.new(0.02, h, len), CFrame.new(sx * x, y, z) * CFrame.Angles(0, sx * (yaw or 0), 0) * CFrame.Angles(0, 0, sx * tilt), body, { transparency = 1 })
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = if sx > 0 then Enum.NormalId.Right else Enum.NormalId.Left
+		gui.PixelsPerStud = if h > 0.7 then 30 else 60
+		gui.LightInfluence = 1
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(1, 1)
+		label.Text = text
+		label.TextScaled = true
+		label.Font = font
+		label.TextColor3 = color
+		label.Parent = gui
+		gui.Parent = p
+	end
+	local bigTitles = liv.airline ~= nil and R >= 1.2 and not g.halfWidth and not g.cabin
+	if bigTitles then
+		local h = R * 0.46
+		-- above the top row of windows (angles round the body, 0 = level with its middle)
+		local rows = g.windowRows or { 0.55 }
+		local clear = math.asin(math.clamp(((rows[#rows] or 0) + 0.28) / R, 0, 0.8)) + h / (2 * R)
+		local tilt = math.max(math.rad(39), clear)
+		local up = R * math.sin(tilt)
+		local lift = 0.025
+		local tx = (R + lift) * math.cos(tilt)
+		-- ahead of the wing if there's room there, as real airlines do; otherwise over it.
+		-- (each panel belongs to one section, so it tears off with it)
+		local fwdLen = g.forwardSplitZ - g.cabinStartZ - 1
+		local midLen = g.aftSplitZ - g.forwardSplitZ
+		local want = h * 0.62 * #liv.airline
+		local comp, z, room = "Fuselage", (g.forwardSplitZ + g.aftSplitZ) / 2, midLen * 0.96
+		if not g.hump and fwdLen >= math.min(want * 0.75, midLen) then
+			comp, z, room = "ForwardFuselage", (g.forwardSplitZ + g.cabinStartZ) / 2 + 0.2, fwdLen
+		end
+		if not g.hump or deck > 0 then
+			for _, sx in { -1, 1 } do
+				lettering(comp, "Titles", liv.airline, sx, tx, up + deck / 2 + lift * math.sin(tilt), z, math.min(room, want), h, tilt, Enum.Font.GothamBlack, stripe)
+			end
+		else
+			-- a jumbo's hump covers the upper sides at the front: the name goes behind it
+			local z0 = math.max(g.forwardSplitZ, g.hump.endZ) + 0.3
+			local z1 = g.cabinEndZ - 0.3
+			comp = compAt((z0 + z1) / 2)
+			for _, sx in { -1, 1 } do
+				lettering(comp, "Titles", liv.airline, sx, tx, up + lift * math.sin(tilt), (z0 + z1) / 2, math.min(z1 - z0, want), h, tilt, Enum.Font.GothamBlack, stripe)
+			end
 		end
 	end
-	-- Registration-style code on small aircraft (fictional).
-	if liv.code then
-		for _, sx in { -1, 1 } do
-			local zc = (g.aftSplitZ + g.cabinEndZ) / 2
-			local p = add(ctx, compAt(zc), "Code", "block", Vector3.new(0.02, H * 0.6, math.max(1.2, H * 2.6)), CFrame.new(sx * (HW + 0.02), 0, zc), body, { transparency = 1 })
-			local gui = Instance.new("SurfaceGui")
-			gui.Face = if sx > 0 then Enum.NormalId.Right else Enum.NormalId.Left
-			gui.PixelsPerStud = 30
-			gui.LightInfluence = 1
-			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-			local label = Instance.new("TextLabel")
-			label.BackgroundTransparency = 1
-			label.Size = UDim2.fromScale(1, 1)
-			label.Text = liv.code
-			label.TextScaled = true
-			label.Font = Enum.Font.GothamBold
-			label.TextColor3 = stripe
-			label.Parent = gui
-			gui.Parent = p
+	-- Registration-style code on small aircraft (fictional), or the airline's name.
+	local code = if liv.airline and not bigTitles then liv.airline else liv.code
+	if code then
+		local font = Enum.Font.GothamBold
+		if ctx.cfg.geometry.heli and not g.canopy then
+			-- helicopters: along the cabin side, under the windows
+			local y = -0.3 * H
+			local tilt = math.asin(-0.3)
+			for _, sx in { -1, 1 } do
+				lettering("Fuselage", "Code", code, sx, (HW + 0.05) * math.cos(tilt), y, (g.cabinStartZ + g.cabinEndZ) / 2, (g.cabinEndZ - g.cabinStartZ) * 0.8, H * 0.34, tilt, font, stripe)
+			end
+		elseif g.cabin then
+			-- light aircraft: behind the last cabin window, following the taper of the tail
+			local tipY = g.tailUpsweep
+			local tipR = R * (g.tailTipFraction or 0.12)
+			local function side(z: number): (number, number)
+				local s = math.clamp((z - g.cabinEndZ) / (g.tailEndZ - g.cabinEndZ), 0, 1)
+				local top = H - (H - (tipY + tipR)) * s ^ 1.8
+				local bot = -H + (H + tipY - tipR) * s ^ 1.25
+				return HW - (HW - tipR) * s ^ 1.5, (top + bot) / 2
+			end
+			local z0 = g.cabinStartZ
+			for _, sw in g.cabin.sideWindows or {} do
+				z0 = math.max(z0, sw[2])
+			end
+			z0 += 0.12
+			local z1 = math.min(z0 + H * 2.8, z0 + (g.tailEndZ - z0) * 0.6)
+			local zm = (z0 + z1) / 2
+			local xa, xb, xm = side(z0), side(z1), side(zm)
+			local _, ym = side(zm)
+			local yaw = -math.atan2(xa - xb, z1 - z0)
+			for _, sx in { -1, 1 } do
+				lettering(compAt(zm), "Code", code, sx, math.max(xm, (xa + xb) / 2) + 0.05, ym, zm, z1 - z0, H * 0.5, 0, font, stripe, yaw)
+			end
+		else
+			for _, sx in { -1, 1 } do
+				local zc = (g.aftSplitZ + g.cabinEndZ) / 2
+				lettering(compAt(zc), "Code", code, sx, HW + 0.02, 0, zc, math.max(1.2, H * 2.6), H * 0.6, 0, font, stripe)
+			end
 		end
 	end
 end
@@ -1155,21 +1214,38 @@ local function buildTail(ctx: Ctx)
 		end
 		local hp = hinge(ctx, "VerticalStab", "Rudder", H0, H1, n, nil)
 		quad(ctx, "VerticalStab", "Rudder", H0, H1, T1, T0, v.thickness * 0.65, darker(tailColor, 0.1), { weldTo = hp })
-		-- tail logo: a fictional accent swoosh (two triangles), on both faces
+		-- tail emblem (made up), on both faces: livery.emblem says which
 		local side = Vector3.new(math.cos(cant), -math.sin(cant), 0)
+		local function on(h: number, c: number, sx: number): Vector3
+			return le(v.height * h) + aft * (chord(v.height * h) * c) + side * (sx * (v.thickness / 2 + 0.02))
+		end
+		local emblem = liv.emblem or "swoosh"
 		for _, sx in { -1, 1 } do
-			local off = side * (sx * (v.thickness / 2 + 0.02))
-			local a = le(v.height * 0.35) + aft * (chord(v.height * 0.35) * 0.15) + off
-			local b = le(v.height * 0.75) + aft * (chord(v.height * 0.75) * 0.1) + off
-			local c = le(v.height * 0.55) + aft * (chord(v.height * 0.55) * 0.6) + off
-			tri(ctx, "VerticalStab", "TailLogo", a, b, c, 0.03, accent)
+			if emblem == "bars" then
+				for k = 0, 2 do
+					local h0 = 0.34 + k * 0.17
+					quad(ctx, "VerticalStab", "TailLogo", on(h0, 0.08, sx), on(h0 + 0.09, 0.08, sx), on(h0 + 0.17, 1 - cc - 0.04, sx), on(h0 + 0.08, 1 - cc - 0.04, sx), 0.03, accent)
+				end
+			elseif emblem == "disc" then
+				local c = on(0.56, 0.36, sx)
+				local d = math.min(v.height * 0.34, chord(v.height * 0.56) * 0.5)
+				add(ctx, "VerticalStab", "TailLogo", "cylinder", Vector3.new(0.03, d, d), CFrame.fromMatrix(c, side, upDir), accent)
+			elseif emblem == "chevron" then
+				tri(ctx, "VerticalStab", "TailLogo", on(0.3, 0.08, sx), on(0.74, 0.3, sx), on(0.42, 0.3, sx), 0.03, accent)
+				tri(ctx, "VerticalStab", "TailLogo", on(0.74, 0.3, sx), on(0.3, 1 - cc - 0.04, sx), on(0.42, 0.3, sx), 0.03, accent)
+			elseif emblem == "diamond" then
+				quad(ctx, "VerticalStab", "TailLogo", on(0.32, 0.34, sx), on(0.56, 0.1, sx), on(0.8, 0.34, sx), on(0.56, 1 - cc - 0.08, sx), 0.03, accent)
+			else -- "swoosh"
+				tri(ctx, "VerticalStab", "TailLogo", on(0.35, 0.15, sx), on(0.75, 0.1, sx), on(0.55, 0.6, sx), 0.03, accent)
+			end
 		end
 	end
 	-- tail light and beacon
 	add(ctx, "AftFuselage", "TailLight", "ball", Vector3.new(0.22, 0.22, 0.22), CFrame.new(0, geo.fuselage.tailUpsweep + 0.2 * math.min(1, geo.fuselage.radius), geo.fuselage.tailEndZ + 0.1), Color3.new(1, 1, 1), { material = Enum.Material.Neon })
 	local _, H = bodyHalf(geo.fuselage)
-	local topY = if geo.fuselage.hump then geo.fuselage.hump.top else H
+	local hump = geo.fuselage.hump
 	local bz = if geo.fuselage.canopy then geo.fuselage.canopy.z1 + 1 else 2
+	local topY = if hump and bz < hump.endZ - 1 then hump.top else H
 	add(ctx, "Fuselage", "Beacon", "ball", Vector3.one * math.clamp(geo.fuselage.radius * 0.2, 0.12, 0.3), CFrame.new(0, topY + 0.1, bz), Color3.fromRGB(255, 30, 30), { material = Enum.Material.Neon, tag = "Beacon" })
 end
 
@@ -2541,12 +2617,629 @@ local function detailHelicopter(ctx: Ctx)
 	add(ctx, "ForwardFuselage", "ChinLight", "block", Vector3.new(0.2, 0.05, 0.2), CFrame.new(0, -H * 0.92, g.cabinStartZ + 0.2), Color3.fromRGB(255, 252, 235), { material = Enum.Material.Neon, noShadow = true, tag = "HideInCockpit" })
 end
 
+-- Fine detail ---------------------------------------------------------------------------
+-- The second layer: skin joints and rivet lines, framed doors with handles, slats, vortex
+-- generators, access panels, trim tabs, brakes, cowl vents, rotor linkages... Every part
+-- here is tagged FineDetail: no collisions, no shadow, hidden from far away
+-- (client/DetailLod), scraped off around a dent and dropped when a piece shatters
+-- (CrashService), so the count costs little when it matters. tests/test_builder.luau
+-- holds each aircraft to a part budget.
+
+local SEAM = Color3.fromRGB(120, 124, 132)
+
+local function fineOpts(extra: any?): any
+	local o: any = { noShadow = true, attrs = { FineDetail = true } }
+	if extra then
+		for k, v in extra do
+			o[k] = v
+		end
+	end
+	return o
+end
+
+local function fine(ctx: Ctx, comp: string, name: string, shape: string, size: Vector3, cf: CFrame, color: Color3, extra: any?): BasePart
+	return add(ctx, comp, name, shape, size, cf, color, fineOpts(extra))
+end
+
+local function fineRod(ctx: Ctx, comp: string, name: string, a: Vector3, b: Vector3, d: number, color: Color3, extra: any?): BasePart?
+	return rod(ctx, comp, name, a, b, d, color, fineOpts(extra))
+end
+
+-- The body's surface: a point at angle `deg` above the horizontal on side sx, `lift`
+-- metres off the skin. Handles round, two-deck and elliptical bodies.
+local function skinPoint(g: any, sx: number, deg: number, z: number, lift: number): Vector3
+	local HW = g.halfWidth or g.radius
+	local a = math.rad(deg)
+	local half = if deg >= 0 then (g.deck or 0) / 2 else -(g.deck or 0) / 2
+	return Vector3.new(sx * (HW + lift) * math.cos(a), (g.radius + lift) * math.sin(a) + half, z)
+end
+
+-- A framed panel on the curved side (door, hatch): the outline in thin rods that follow
+-- the skin from angle d0 to d1, `w` metres long, centred on z.
+local function skinFrame(ctx: Ctx, comp: string, g: any, name: string, sx: number, z: number, w: number, d0: number, d1: number, color: Color3, tag: string?)
+	local n = if d1 - d0 > 35 then 3 else 2
+	local t = math.clamp(g.radius * 0.016, 0.018, 0.045)
+	local extra = { tag = tag }
+	for _, zz in { z - w / 2, z + w / 2 } do
+		for k = 0, n - 1 do
+			fineRod(ctx, comp, name, skinPoint(g, sx, d0 + (d1 - d0) * k / n, zz, 0.004), skinPoint(g, sx, d0 + (d1 - d0) * (k + 1) / n, zz, 0.004), t, color, extra)
+		end
+	end
+	for _, d in { d0, d1 } do
+		fineRod(ctx, comp, name, skinPoint(g, sx, d, z - w / 2, 0.004), skinPoint(g, sx, d, z + w / 2, 0.004), t, color, extra)
+	end
+end
+
+local function fineFuselage(ctx: Ctx, kind: string)
+	local geo = ctx.cfg.geometry
+	local g = geo.fuselage
+	if not g or not g.cabinStartZ or not g.forwardSplitZ or not g.aftSplitZ or not g.cabinEndZ then
+		return
+	end
+	local R = g.radius
+	local deck = g.deck or 0
+	local HW, H = bodyHalf(g)
+	local liv = geo.livery
+	local body = rgb(liv.body)
+	local bright = (body.R + body.G + body.B) / 3
+	local seam = if bright > 0.35 then darker(body, 0.22) else body:Lerp(SEAM, 0.35)
+	local hideFwd = if g.canopy then nil else "HideInCockpit"
+	local airliner = not g.canopy and not g.cabin and g.windscreen ~= false and not geo.heli
+	local function compAt(z: number): string
+		return if z < g.forwardSplitZ then "ForwardFuselage" elseif z < g.aftSplitZ then "Fuselage" else "AftFuselage"
+	end
+	local function tagAt(z: number): string?
+		return if z < g.forwardSplitZ then hideFwd else nil
+	end
+
+	-- skin joints around the body, every couple of metres
+	local len = g.cabinEndZ - g.cabinStartZ
+	local nRing = math.clamp(math.floor(len / math.clamp(R * 1.5, 0.7, 4.2)), 3, 9)
+	for i = 1, nRing do
+		local z = g.cabinStartZ + len * i / (nRing + 1)
+		local o = fineOpts({ tag = tagAt(z) })
+		local w = math.clamp(R * 0.014, 0.014, 0.03)
+		if g.halfWidth then
+			ecylinder(ctx, compAt(z), "SkinJoint", Vector3.new(0, 0, z), w, HW + 0.005, H + 0.005, seam, o)
+		else
+			add(ctx, compAt(z), "SkinJoint", "cylinder", Vector3.new(w, (R + 0.005) * 2, (R + 0.005) * 2), CFrame.new(0, deck / 2, z) * ALONG_Z, seam, o)
+			if deck > 0.05 then
+				add(ctx, compAt(z), "SkinJoint", "cylinder", Vector3.new(w, (R + 0.005) * 2, (R + 0.005) * 2), CFrame.new(0, -deck / 2, z) * ALONG_Z, seam, o)
+			end
+		end
+	end
+	-- lap joints running along it (clear of the windows and titles)
+	local lines = if geo.heli or g.cabin then { -38 } elseif g.canopy then { 28, -30 } else { 72, -34, -62 }
+	local cuts = { g.cabinStartZ + 0.1, g.forwardSplitZ, g.aftSplitZ, g.cabinEndZ - 0.1 }
+	for k = 1, 3 do
+		local a, b = cuts[k], cuts[k + 1]
+		if b - a > 0.4 then
+			for _, deg in lines do
+				for _, sx in { -1, 1 } do
+					fineRod(ctx, compAt((a + b) / 2), "LapJoint", skinPoint(g, sx, deg, a, 0), skinPoint(g, sx, deg, b, 0), 0.022, seam, { tag = tagAt((a + b) / 2) })
+				end
+			end
+		end
+	end
+	-- small service panels and vents on the lower sides
+	local nPanel = if R > 1.2 then 4 else 2
+	for i = 1, nPanel do
+		local z = g.cabinStartZ + len * (i - 0.4) / nPanel
+		local sx = if i % 2 == 0 then 1 else -1
+		local s = math.clamp(R * 0.16, 0.1, 0.42)
+		local p = skinPoint(g, sx, -48, z, 0.006)
+		fine(ctx, compAt(z), "ServicePanel", "block", Vector3.new(0.02, s, s * 1.5), CFrame.new(p) * CFrame.Angles(0, 0, -sx * math.rad(48)), seam, { tag = tagAt(z) })
+	end
+
+	-- nose: radome joint and lightning strips, static ports
+	local noseLen = g.cabinStartZ - g.noseZ
+	if airliner and noseLen > 1 then
+		local noseCF = CFrame.new(0, 0, g.cabinStartZ) * CFrame.Angles(math.atan2(g.noseDrop or 0.35, noseLen), 0, 0)
+		local f = 0.8
+		local k = math.sqrt(1 - f * f)
+		local ring = add(ctx, "ForwardFuselage", "RadomeJoint", "block", Vector3.new(0.03, (H * k + 0.012) * 2, (HW * k + 0.012) * 2), noseCF * CFrame.new(0, 0, -noseLen * f) * ALONG_Z, seam, fineOpts({ tag = "HideInCockpit" }))
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Cylinder
+		mesh.Parent = ring
+		local semi = Vector3.new(HW, H, noseLen)
+		for i = 0, 5 do
+			local a = math.rad(i * 60 + 30)
+			local function at(z: number): Vector3
+				local m = math.sqrt(math.max(0, 1 - z * z))
+				return noseCF * Vector3.new(HW * m * math.cos(a), H * m * math.sin(a), -noseLen * z)
+			end
+			fineRod(ctx, "ForwardFuselage", "LightningStrip", at(0.83), at(0.95), 0.025, SEAM, { tag = "HideInCockpit" })
+		end
+		for _, sx in { -1, 1 } do
+			local p = ellRingPoint(noseCF, semi, -H * 0.3, math.rad(sx * 82), 0.004)
+			fine(ctx, "ForwardFuselage", "StaticPort", "cylinder", Vector3.new(0.02, 0.16, 0.16), CFrame.new(p), METAL, { tag = "HideInCockpit", material = Enum.Material.Metal })
+		end
+	end
+
+	if airliner and R >= 0.8 then
+		-- cabin doors on both sides: frame, handle and little window
+		local doors = g.doors or { g.cabinStartZ + 1.2, g.cabinEndZ - 1.0 }
+		local sill = -math.deg(math.asin(math.clamp(0.5 / R, 0.1, 0.55)))
+		local head = math.deg(math.asin(math.clamp(1.25 / R, 0.3, 0.72)))
+		local dw = math.min(0.95, R * 0.7)
+		for i = 1, math.min(#doors, 4) do
+			local z = doors[i]
+			for _, sx in { -1, 1 } do
+				skinFrame(ctx, compAt(z), g, "DoorFrame", sx, z, dw, if deck > 0 then -40 else sill, if deck > 0 then -2 else head, seam, tagAt(z))
+				local hp = skinPoint(g, sx, -4, z + dw * 0.32, 0.02)
+				fine(ctx, compAt(z), "DoorHandle", "block", Vector3.new(0.03, 0.05, 0.2), CFrame.new(hp), METAL, { tag = tagAt(z), material = Enum.Material.Metal })
+			end
+		end
+		-- over-wing exits
+		local w = geo.wing
+		if w and R >= 1.5 and #(g.windowRows or { 1 }) > 0 then
+			local z = w.rootLE[3] + w.rootChord * 0.45
+			for _, sx in { -1, 1 } do
+				skinFrame(ctx, compAt(z), g, "ExitFrame", sx, z, 0.6, 3, 28, seam, tagAt(z))
+			end
+		end
+	end
+
+	if airliner and kind ~= "piston" and R >= 0.8 then
+		local top = if g.hump then g.hump.top else H
+		-- satellite-link dome on the crown
+		local z = if g.hump then g.hump.startZ + g.hump.frontTaper + 2 else (g.forwardSplitZ * 0.6 + g.aftSplitZ * 0.4)
+		ellipsoid(ctx, compAt(z), "SatcomDome", CFrame.new(0, top - 0.02, z), Vector3.new(R * 0.24, R * 0.11, R * 0.62), body, fineOpts({ tag = tagAt(z) }))
+		-- outflow valve, drain masts, water and ground-power panels
+		local zA = g.aftSplitZ + (g.cabinEndZ - g.aftSplitZ) * 0.5
+		fine(ctx, compAt(zA), "OutflowValve", "block", Vector3.new(0.02, R * 0.16, R * 0.24), CFrame.new(skinPoint(g, -1, -42, zA, 0.01)) * CFrame.Angles(0, 0, math.rad(42)), INTAKE_DARK)
+		for _, zz in { g.forwardSplitZ - 1, g.aftSplitZ + 0.8 } do
+			if not g.boatHull then
+				fine(ctx, compAt(zz), "DrainMast", "block", Vector3.new(0.05, R * 0.1, R * 0.08), CFrame.new(R * 0.2, -H - R * 0.03, zz) * CFrame.Angles(math.rad(-20), 0, 0), METAL, { tag = tagAt(zz), material = Enum.Material.Metal })
+			end
+		end
+		-- air-conditioning inlets in the belly fairing
+		local w = geo.wing
+		if w and (w.mount or "low") == "low" and g.bellyFairing ~= false then
+			for _, sx in { -1, 1 } do
+				fine(ctx, compAt(w.rootLE[3]), "PackInlet", "block", Vector3.new(R * 0.22, R * 0.08, 0.05), CFrame.new(sx * R * 0.36, -deck / 2 - R * 0.98, w.rootLE[3] + 0.1) * CFrame.Angles(math.rad(-35), 0, 0), INTAKE_DARK, { tag = tagAt(w.rootLE[3]) })
+			end
+		end
+		-- APU: inlet scoop and exhaust ring
+		if g.apu ~= false then
+			local tipR = R * (g.tailTipFraction or 0.12)
+			fine(ctx, "AftFuselage", "ApuExhaust", "cylinder", Vector3.new(0.05, tipR * 1.0, tipR * 1.0), CFrame.new(0, g.tailUpsweep, g.tailEndZ + 0.11) * ALONG_Z, INTAKE_DARK)
+		end
+		if R >= 1.5 and kind == "turbofan" then
+			-- cargo doors on the lower right side, framed and with a handle
+			local cw = math.clamp(R * 1.1, 1.4, 3.2)
+			for _, zz in { g.forwardSplitZ - cw, g.aftSplitZ + cw * 0.1 } do
+				if zz - cw / 2 > g.cabinStartZ + 0.6 and zz + cw / 2 < g.cabinEndZ then
+					skinFrame(ctx, compAt(zz), g, "CargoDoor", 1, zz, cw, -58, -20, seam, tagAt(zz))
+				end
+			end
+		end
+	end
+
+	-- light aircraft: cabin doors, steps, cowling fasteners and vents
+	if g.cabin and not geo.heli then
+		local sw = (g.cabin.sideWindows or {})[1]
+		if sw then
+			local z0, z1 = sw[1] - 0.05, sw[2] + 0.05
+			local yb, yt = -H * 0.62, sw[4] + 0.06
+			local x = HW + 0.025
+			local comp = compAt((z0 + z1) / 2)
+			for _, sx in { -1, 1 } do
+				for _, e in { { yb, z0, yt, z0 }, { yb, z1, yt, z1 }, { yb, z0, yb, z1 }, { yt, z0, yt, z1 } } do
+					fineRod(ctx, comp, "DoorFrame", Vector3.new(sx * x, e[1], e[2]), Vector3.new(sx * x, e[3], e[4]), 0.02, seam, { tag = "HideInCockpit" })
+				end
+				fine(ctx, comp, "DoorHandle", "block", Vector3.new(0.03, 0.03, 0.13), CFrame.new(sx * (x + 0.01), sw[3] - 0.12, z1 - 0.14), METAL, { tag = "HideInCockpit", material = Enum.Material.Metal })
+				for _, hy in { -H * 0.4, H * 0.1 } do
+					fine(ctx, comp, "DoorHinge", "block", Vector3.new(0.03, 0.06, 0.05), CFrame.new(sx * x, hy, z0 - 0.02), METAL, { tag = "HideInCockpit", material = Enum.Material.Metal })
+				end
+				fine(ctx, comp, "Step", "block", Vector3.new(0.14, 0.025, 0.16), CFrame.new(sx * HW * 0.85, -H - 0.06, z1), DARK_METAL)
+			end
+		end
+	end
+
+	-- light noses: cowling split line, fasteners and louvres
+	if kind == "piston" and noseLen > 0.6 then
+		local noseCF = CFrame.new(0, 0, g.cabinStartZ) * CFrame.Angles(math.atan2(g.noseDrop or 0.35, noseLen), 0, 0)
+		local semi = Vector3.new(HW, H, noseLen)
+		for _, sx in { -1, 1 } do
+			for k = 0, 2 do
+				fineRod(ctx, "ForwardFuselage", "CowlSplit", ellRingPoint(noseCF, semi, 0, math.rad(sx * (24 + k * 18)), 0), ellRingPoint(noseCF, semi, 0, math.rad(sx * (42 + k * 18)), 0), 0.018, seam, { tag = hideFwd })
+				fine(ctx, "ForwardFuselage", "CowlLouvre", "block", Vector3.new(0.02, 0.03, 0.14), CFrame.new(ellRingPoint(noseCF, semi, -H * (0.35 + k * 0.11), math.rad(sx * 66), 0)), INTAKE_DARK, { tag = hideFwd })
+				fine(ctx, "ForwardFuselage", "CowlFastener", "ball", Vector3.one * 0.035, CFrame.new(ellRingPoint(noseCF, semi, H * 0.06, math.rad(sx * (34 + k * 16)), 0)), METAL, { tag = hideFwd })
+			end
+		end
+	end
+
+	-- fighters and other canopy types: access panels, gun port / vents, refuelling door,
+	-- countermeasure dispensers and an air-data probe on each side of the nose
+	if g.canopy and not geo.heli then
+		local c = g.canopy
+		local zN = (g.noseZ + c.z0) / 2
+		for _, sx in { -1, 1 } do
+			for i = 1, 3 do
+				local z = g.cabinStartZ + len * (0.2 + 0.25 * i)
+				skinFrame(ctx, compAt(z), g, "AccessPanel", sx, z, math.clamp(len * 0.09, 0.25, 0.9), -22, 14, seam)
+			end
+			if kind == "jet" and zN > g.cabinStartZ then
+				fineRod(ctx, compAt(zN), "AirDataProbe", skinPoint(g, sx, -10, zN, -0.02), skinPoint(g, sx, -10, zN, 0.12) + Vector3.new(0, 0, -0.08), 0.03, METAL, { material = Enum.Material.Metal })
+			end
+			local zd = g.aftSplitZ - 0.4
+			fine(ctx, compAt(zd), "Dispenser", "block", Vector3.new(0.02, H * 0.16, 0.3), CFrame.new(skinPoint(g, sx, -34, zd, 0.006)) * CFrame.Angles(0, 0, -sx * math.rad(34)), INTAKE_DARK)
+		end
+		local zr = c.z1 + 0.5
+		if zr < g.cabinEndZ then
+			fine(ctx, compAt(zr), "RefuelDoor", "block", Vector3.new(HW * 0.3, 0.02, 0.4), CFrame.new(0, H + 0.004, zr), seam)
+		end
+	end
+end
+
+-- The corners of a control surface as buildHalfSurface lays it out: hinge line root and
+-- tip, trailing edge root and tip, and how thick it is.
+local function controlCorners(spec: any, sx: number, f0: number, f1: number): (Vector3, Vector3, Vector3, Vector3, number)
+	local L0, c0, t0 = surfaceAt(spec, sx, spec.span * f0)
+	local L1, c1, t1 = surfaceAt(spec, sx, spec.span * f1)
+	local cc = spec.controlChord
+	local aft = Vector3.zAxis
+	return L0 + aft * (c0 * (1 - cc)), L1 + aft * (c1 * (1 - cc)), L0 + aft * c0, L1 + aft * c1, (t0 + t1) / 2 * 0.6
+end
+
+-- The moving hinge part of a control surface (kind) on this side, to weld details to.
+local function hingePart(ctx: Ctx, comp: string, kind: string, at: Vector3): BasePart?
+	local best: BasePart?, bestD = nil, math.huge
+	local p = worldCF(ctx, CFrame.new(at)).Position
+	for _, d in (ctx.comps[comp] :: any):GetChildren() do
+		if d.Name == kind .. "Hinge" and d:IsA("BasePart") then
+			local m = (d.Position - p).Magnitude
+			if m < bestD then
+				best, bestD = d, m
+			end
+		end
+	end
+	return best
+end
+
+-- Stiffener lines across a control surface, moving with it, and (optionally) a trim tab.
+local function fineControl(ctx: Ctx, comp: string, kind: string, spec: any, sx: number, f0: number, f1: number, n: number, color: Color3, tab: boolean?)
+	local H0, H1, T0, T1, th = controlCorners(spec, sx, f0, f1)
+	local hp = hingePart(ctx, comp, kind, (H0 + H1) / 2)
+	if not hp then
+		return
+	end
+	local up = Vector3.new(0, th / 2 + 0.004, 0)
+	local line = darker(color, 0.28)
+	local function ride(p: BasePart?)
+		if p then
+			weld(hp :: BasePart, p)
+		end
+	end
+	for i = 1, n do
+		local t = i / (n + 1)
+		ride(fineRod(ctx, comp, "ControlRib", H0:Lerp(H1, t) + up, T0:Lerp(T1, t) + up, 0.022, line, { noWeld = true }))
+	end
+	-- hinge fairing underneath, where it meets the fixed wing
+	for _, t in { 0.2, 0.8 } do
+		ride(fine(ctx, comp, "HingeFairing", "block", Vector3.new(0.05, th * 0.7 + 0.03, (T0 - H0).Magnitude * 0.35), CFrame.new(H0:Lerp(H1, t) - Vector3.new(0, th * 0.5, 0)), line, { noWeld = true }))
+	end
+	if tab then
+		local a, b = 0.12, 0.42
+		quad(ctx, comp, "TrimTab", H0:Lerp(H1, a):Lerp(T0:Lerp(T1, a), 0.66), H0:Lerp(H1, b):Lerp(T0:Lerp(T1, b), 0.66), T0:Lerp(T1, b) + Vector3.new(0, 0, 0.02), T0:Lerp(T1, a) + Vector3.new(0, 0, 0.02), th + 0.02, darker(color, 0.18), { weldTo = hp, noShadow = true, attrs = { FineDetail = true } })
+	end
+end
+
+local function fineWings(ctx: Ctx, kind: string)
+	local geo = ctx.cfg.geometry
+	local w = geo.wing
+	if not w or not w.span or w.span < 1 then
+		return
+	end
+	local wing = rgb(geo.livery.wing)
+	local line = darker(wing, 0.26)
+	local span = w.span
+	local big = span >= 9
+	for _, sx in { -1, 1 } do
+		local comp = if sx < 0 then "LeftWing" else "RightWing"
+		local function top(f: number, c: number, lift: number?): Vector3
+			local le, ch, th = surfaceAt(w, sx, span * f)
+			return le + Vector3.new(0, th / 2 + (lift or 0.004), ch * c)
+		end
+		local function bottom(f: number, c: number): Vector3
+			local le, ch, th = surfaceAt(w, sx, span * f)
+			return le + Vector3.new(0, -th / 2 - 0.004, ch * c)
+		end
+		local cc = w.controlChord or 0.25
+		-- rib and spar lines on the upper skin
+		local nRib = math.clamp(math.floor(span / 1.6), 3, 9)
+		for i = 1, nRib do
+			local f = i / (nRib + 0.6)
+			fineRod(ctx, comp, "SkinRib", top(f, 0.13), top(f, 1 - cc - 0.03), 0.02, line)
+		end
+		for _, c in { 0.14, 0.5 } do
+			local prev = top(0.02, c)
+			for _, f in { 0.33, 0.64, 0.95 } do
+				local pt = top(f, c)
+				fineRod(ctx, comp, "SpanJoint", prev, pt, 0.02, line)
+				prev = pt
+			end
+		end
+		-- fuel-tank access panels underneath, and the filler cap on top
+		for i = 1, if big then 6 else 2 do
+			local f = 0.12 + 0.62 * i / (if big then 6 else 2)
+			fine(ctx, comp, "TankPanel", "cylinder", Vector3.new(0.02, 0.36, 0.36) * Vector3.new(1, if big then 1 else 0.5, if big then 1 else 0.5), CFrame.new(bottom(f, 0.36)) * CFrame.Angles(0, 0, math.rad(90)), line)
+		end
+		fine(ctx, comp, "FuelCap", "cylinder", Vector3.new(0.02, 0.12, 0.12), CFrame.new(top(if big then 0.55 else 0.3, 0.26)) * CFrame.Angles(0, 0, math.rad(90)), METAL, { material = Enum.Material.Metal })
+		if big then
+			-- slat gaps along the leading edge
+			for i = 1, 5 do
+				local f = i / 5.6
+				local le, _, th = surfaceAt(w, sx, span * f)
+				fine(ctx, comp, "SlatGap", "cylinder", Vector3.new(0.03, th * 0.98, th * 0.98), CFrame.new(le + Vector3.new(0, 0, th * 0.45)), line)
+			end
+			-- vortex generators: a row of little fins ahead of the ailerons
+			for i = 0, 7 do
+				local p = top(0.6 + 0.045 * i, 0.3, 0.05)
+				fine(ctx, comp, "VortexGenerator", "wedge", Vector3.new(0.025, 0.1, 0.18), CFrame.new(p) * CFrame.Angles(0, math.rad(sx * 14), 0), line)
+			end
+			-- fuel jettison pipe
+			local le, ch = surfaceAt(w, sx, span * 0.8)
+			fineRod(ctx, comp, "JettisonPipe", le + Vector3.new(0, -0.04, ch * 0.97), le + Vector3.new(0, -0.06, ch + 0.35), 0.08, METAL, { material = Enum.Material.Metal })
+		else
+			-- tie-down ring, and the pitot mast (left) or landing light (right)
+			local tie = bottom(0.6, 0.3)
+			fineRod(ctx, comp, "TieDown", tie, tie - Vector3.new(0, 0.06, 0), 0.03, METAL, { material = Enum.Material.Metal })
+			if sx < 0 then
+				local p = bottom(0.7, 0.12)
+				fineRod(ctx, comp, "PitotMast", p, p - Vector3.new(0, 0.12, 0), 0.03, METAL, { material = Enum.Material.Metal })
+				fineRod(ctx, comp, "Pitot", p + Vector3.new(0, -0.12, 0.04), p + Vector3.new(0, -0.12, -0.2), 0.025, METAL, { material = Enum.Material.Metal })
+			end
+			-- walkway strip at the root (low wings: you climb in over it)
+			if (w.mount or "low") == "low" and geo.fuselage.cabin then
+				quad(ctx, comp, "Walkway", top(0.02, 0.3), top(0.14, 0.3), top(0.14, 0.72), top(0.02, 0.72), 0.02, INTAKE_DARK, { noShadow = true, attrs = { FineDetail = true } })
+			end
+		end
+		if w.flapEnd and w.flapEnd > 0.02 then
+			fineControl(ctx, comp, "Flap", w, sx, 0, w.flapEnd, if big then 4 else 3, darker(wing, 0.1))
+		end
+		if w.aileronStart then
+			fineControl(ctx, comp, "Aileron", w, sx, w.aileronStart, 0.97, if big then 3 else 2, darker(wing, 0.1), true)
+		end
+	end
+end
+
+local function fineTail(ctx: Ctx)
+	local geo = ctx.cfg.geometry
+	local liv = geo.livery
+	local h, v = geo.hstab, geo.vstab
+	if h and h.span and h.span > 0.4 and h.controlChord then
+		local color = rgb(liv.hstab or liv.wing)
+		local line = darker(color, 0.26)
+		for _, sx in { -1, 1 } do
+			for _, f in { 0.3, 0.6, 0.88 } do
+				local le, c, th = surfaceAt(h, sx, h.span * f)
+				fineRod(ctx, "HorizontalStab", "SkinRib", le + Vector3.new(0, th / 2 + 0.004, c * 0.12), le + Vector3.new(0, th / 2 + 0.004, c * (1 - h.controlChord - 0.03)), 0.02, line)
+			end
+			fineControl(ctx, "HorizontalStab", "Elevator", h, sx, 0, 1, 2, darker(color, 0.1), true)
+		end
+	end
+	if v and v.height and v.height > 0.4 and v.controlChord then
+		local color = rgb(liv.tail)
+		local bright = (color.R + color.G + color.B) / 3
+		local line = if bright > 0.2 then darker(color, 0.3) else color:Lerp(SEAM, 0.4)
+		local count = v.count or 1
+		for _, fs in if count == 2 then { -1, 1 } elseif count == 3 then { -1, 0, 1 } else { 0 } do
+			local cant = math.rad(v.cantDeg or 0) * fs
+			local upDir = Vector3.new(math.sin(cant), math.cos(cant), 0)
+			local side = Vector3.new(math.cos(cant), -math.sin(cant), 0)
+			local function at(f: number, c: number, sx: number, off: number): Vector3
+				local hgt = v.height * f
+				local ch = v.rootChord + (v.tipChord - v.rootChord) * f
+				return Vector3.new(fs * (v.spacing or 0) / 2, v.rootLE[2], v.rootLE[3] + hgt * math.tan(math.rad(v.sweepDeg)) + ch * c) + upDir * hgt + side * (sx * off)
+			end
+			local hp = hingePart(ctx, "VerticalStab", "Rudder", at(0.5, 1 - v.controlChord, 0, 0))
+			for _, sx in { -1, 1 } do
+				for _, f in { 0.14, 0.9 } do
+					fineRod(ctx, "VerticalStab", "SkinRib", at(f, 0.1, sx, v.thickness / 2), at(f, 1 - v.controlChord - 0.02, sx, v.thickness / 2), 0.02, line)
+				end
+				for _, f in { 0.33, 0.66 } do
+					local r = fineRod(ctx, "VerticalStab", "ControlRib", at(f, 1 - v.controlChord + 0.02, sx, v.thickness * 0.33), at(f, 0.99, sx, v.thickness * 0.33), 0.02, line, { noWeld = true })
+					if r and hp then
+						weld(hp, r)
+					elseif r then
+						weld(ctx.roots.VerticalStab, r)
+					end
+				end
+			end
+			-- cap on the tip with its own light
+			fineRod(ctx, "VerticalStab", "FinCap", at(1, 0.05, 0, 0), at(1, 1 - v.controlChord, 0, 0), v.thickness * 1.05, METAL, { material = Enum.Material.Metal })
+			if fs == 0 then
+				-- navigation aerials either side of the fin
+				for _, sx in { -1, 1 } do
+					fineRod(ctx, "VerticalStab", "NavAerial", at(0.95, 0.35, sx, v.thickness / 2 + 0.03), at(0.95, 0.6, sx, v.thickness / 2 + 0.03), 0.03, line)
+				end
+			end
+		end
+	end
+end
+
+local function fineEngines(ctx: Ctx, kind: string)
+	local geo = ctx.cfg.geometry
+	local eg = geo.engine
+	if not eg then
+		return
+	end
+	local nac = rgb(geo.livery.engine)
+	local bright = (nac.R + nac.G + nac.B) / 3
+	local line = if bright > 0.2 then darker(nac, 0.28) else nac:Lerp(SEAM, 0.4)
+	for _, e in ctx.cfg.engines do
+		local p = v3(e.pos)
+		local comp = e.component
+		local m: any = ctx.comps[comp]
+		if not m then
+			continue
+		end
+		local hub = m:FindFirstChild("FanHub")
+		if (kind == "turbofan" or kind == "turboprop") and eg.length and eg.radius then
+			local L, R = eg.length, eg.radius
+			local zf = p.Z - L / 2
+			local fan = kind == "turbofan"
+			-- cowl joints
+			for _, f in if fan then { 0.335 } else { 0.24, 0.56 } do
+				local r = if fan then R + 0.006 else R * 1.125
+				local z = zf + L * f
+				if fan then
+					fine(ctx, comp, "CowlJoint", "cylinder", Vector3.new(0.025, r * 2, r * 2), CFrame.new(p.X, p.Y, z) * ALONG_Z, line)
+				else
+					ecylinder(ctx, comp, "CowlJoint", Vector3.new(p.X, p.Y + R * 0.08, z), 0.025, R + 0.008, R * 1.12 + 0.008, line, fineOpts())
+				end
+			end
+			-- latches along the bottom, oil door, drain mast
+			for k = 0, 2 do
+				fine(ctx, comp, "CowlLatch", "block", Vector3.new(0.05, 0.03, 0.1), CFrame.new(p.X, p.Y - R * (if fan then 1 else 1.04), zf + L * (0.32 + k * 0.08)), METAL, { material = Enum.Material.Metal })
+			end
+			for _, sx in { -1, 1 } do
+				local a = math.rad(-20)
+				fine(ctx, comp, "OilDoor", "block", Vector3.new(0.02, R * 0.24, R * 0.32), CFrame.new(p.X + sx * (R + 0.002) * math.cos(a), p.Y + R * math.sin(a) + (if fan then 0 else R * 0.08), zf + L * 0.42) * CFrame.Angles(0, 0, sx * a), line)
+				if fan then
+					-- nacelle strakes (the fins that tidy the airflow at high angles of attack)
+					local b = math.rad(48)
+					fine(ctx, comp, "NacelleStrake", "wedge", Vector3.new(0.03, R * 0.26, R * 0.75), CFrame.new(p.X + sx * R * 1.1 * math.cos(b), p.Y + R * 1.1 * math.sin(b), zf + L * 0.4) * CFrame.Angles(0, 0, -sx * math.rad(42)), nac)
+				end
+			end
+			fineRod(ctx, comp, "DrainMast", Vector3.new(p.X, p.Y - R * 0.9, zf + L * 0.56), Vector3.new(p.X, p.Y - R * 1.16, zf + L * 0.6), 0.05, METAL, { material = Enum.Material.Metal })
+			if fan then
+				-- a painted swirl on the spinner, turning with the fan
+				if hub then
+					for k = 0, 3 do
+						local a = k * 0.9
+						local r = R * (0.05 + 0.055 * k)
+						local z = zf + R * 0.08 + L * 0.26 * 0.72 - R * 0.1 - R * 0.42 * math.sqrt(math.max(0.05, 1 - (r / (R * 0.27)) ^ 2))
+						weld(hub, fine(ctx, comp, "SpinnerSwirl", "ball", Vector3.one * R * 0.09, CFrame.new(p.X + r * math.cos(a), p.Y + r * math.sin(a), z), INTAKE_DARK, { noWeld = true }))
+					end
+				end
+				-- core nozzle rim
+				fine(ctx, comp, "NozzleRim", "cylinder", Vector3.new(0.06, R * 1.04, R * 1.04), CFrame.new(p.X, p.Y, zf + L * 0.9) * ALONG_Z, HOT_METAL, { material = Enum.Material.Metal })
+			end
+		elseif kind == "piston" then
+			-- backplate behind the spinner, oil door and cooling flaps under the cowl
+			local sr = eg.spinnerRadius or 0.18
+			if hub then
+				weld(hub, fine(ctx, comp, "SpinnerPlate", "cylinder", Vector3.new(0.02, sr * 2.05, sr * 2.05), CFrame.new(p + Vector3.new(0, 0, (eg.spinnerLength or sr * 1.8) * 0.12)) * ALONG_Z, METAL, { noWeld = true, material = Enum.Material.Metal }))
+			end
+			local _, H = bodyHalf(geo.fuselage)
+			for k = -1, 1 do
+				fine(ctx, comp, "CowlFlap", "block", Vector3.new(0.13, 0.02, 0.16), CFrame.new(p + Vector3.new(k * 0.15, -H * 0.92, (eg.exhaustZ or 1.1) + 0.3)) * CFrame.Angles(math.rad(-18), 0, 0), line)
+			end
+		end
+	end
+end
+
+local function fineGear(ctx: Ctx)
+	for _, u in ctx.cfg.gear.units do
+		local comp: any = ctx.comps[u.component]
+		if u.skid or not comp then
+			continue
+		end
+		local leg: BasePart? = nil
+		for _, d in comp:GetDescendants() do
+			if d.ClassName == "Motor6D" and d.Name == "GearMotor" and d:GetAttribute("GearName") == u.name then
+				leg = d.Part1
+			end
+		end
+		if not leg then
+			continue
+		end
+		local function onLeg(p: BasePart?)
+			if p then
+				weld(leg :: BasePart, p)
+			end
+		end
+		local attach = v3(u.pos)
+		local L, wr = u.strutLength, u.wheelRadius
+		local legD = u.legDiameter or math.clamp(wr * 0.6, 0.07, 0.26)
+		local rows, n = u.rows or 1, u.wheels or 2
+		for row = 1, rows do
+			local dz = (row - (rows + 1) / 2) * (u.rowSpacing or 1.4)
+			for w = 1, n do
+				local c = attach + Vector3.new((w - (n + 1) / 2) * (u.wheelSpacing or 0.6), -L, dz)
+				-- brake disc (dark ring in the wheel) and hub nut
+				onLeg(fine(ctx, u.component, "BrakeDisc", "cylinder", Vector3.new(wr * 0.67, wr * 0.72, wr * 0.72), CFrame.new(c), DARK_METAL, { noWeld = true, material = Enum.Material.Metal }))
+				onLeg(fine(ctx, u.component, "HubNut", "cylinder", Vector3.new(wr * 0.74, wr * 0.24, wr * 0.24), CFrame.new(c), METAL, { noWeld = true, material = Enum.Material.Metal }))
+			end
+		end
+		-- hydraulic line down the leg
+		local back = Vector3.new(0, 0, legD * 0.6)
+		onLeg(fineRod(ctx, u.component, "HydraulicLine", attach + back - Vector3.new(0, 0.05, 0), attach + back - Vector3.new(0, L * 0.9, 0), math.max(0.02, legD * 0.16), INTAKE_DARK, { noWeld = true }))
+	end
+end
+
+local function fineHelicopter(ctx: Ctx)
+	local geo = ctx.cfg.geometry
+	local h = geo.heli
+	if not h then
+		return
+	end
+	local g = geo.fuselage
+	local HW, H = bodyHalf(g)
+	local body = rgb(geo.livery.body)
+	local line = darker(body, 0.28)
+	-- frames around the tail boom
+	local bm = h.boom
+	if bm then
+		for i = 1, 5 do
+			local f = i / 6
+			local r = bm.r0 + (bm.r1 - bm.r0) * f
+			fine(ctx, "AftFuselage", "BoomFrame", "cylinder", Vector3.new(0.03, r * 2 + 0.03, r * 2 + 0.03), CFrame.new(0, bm.y0 + (bm.y1 - bm.y0) * f, bm.z0 + (bm.z1 - bm.z0) * f) * ALONG_Z, line)
+		end
+		-- tail-rotor drive shaft cover along the top
+		fineRod(ctx, "AftFuselage", "DriveShaftCover", Vector3.new(0, bm.y0 + bm.r0, bm.z0 + 0.1), Vector3.new(0, bm.y1 + bm.r1, bm.z1 - 0.1), 0.1, line)
+	end
+	-- engine cowling: louvres each side and a split line
+	local cw = h.cowl
+	if cw then
+		for _, sx in { -1, 1 } do
+			for k = 0, 4 do
+				fine(ctx, "Fuselage", "CowlLouvre", "block", Vector3.new(0.03, cw.height * 0.34, 0.03), CFrame.new(sx * cw.halfWidth * 0.97, cw.y + cw.height * 0.05, cw.z0 + (cw.z1 - cw.z0) * (0.5 + k * 0.05)), INTAKE_DARK)
+			end
+		end
+	end
+	-- cabin door handles, nose vent and position lights
+	local zc = (g.forwardSplitZ + g.aftSplitZ) / 2
+	for _, sx in { -1, 1 } do
+		fine(ctx, "Fuselage", "DoorHandle", "block", Vector3.new(0.04, 0.04, 0.2), CFrame.new(sx * (HW + 0.03), -H * 0.05, zc + 0.35), METAL, { material = Enum.Material.Metal })
+		fine(ctx, "Fuselage", "PositionLight", "ball", Vector3.one * 0.12, CFrame.new(sx * (HW + 0.02) * 0.76, -H * 0.65, zc), if sx < 0 then Color3.fromRGB(255, 40, 40) else Color3.fromRGB(40, 255, 80), { material = Enum.Material.Neon })
+	end
+	-- rotor head: a cap and one pitch link per blade, turning with the rotor
+	for _, m in ctx.model:GetDescendants() do
+		if m.Name == "RotorHub" and m:IsA("BasePart") and m:GetAttribute("Component") ~= "TailRotor" then
+			local hub = m
+			local comp = hub:GetAttribute("Component") :: string
+			if comp == "AftFuselage" then
+				continue -- (the pusher propeller)
+			end
+			local hp = ctx.coreCF:PointToObjectSpace(hub.Position) / S
+			local nb = (h.rotor and h.rotor.blades) or 4
+			for b = 0, nb - 1 do
+				local a = 2 * math.pi * b / nb + 0.35
+				local r = 0.22
+				local q = hp + Vector3.new(r * math.cos(a), 0, r * math.sin(a))
+				local link = fineRod(ctx, comp, "PitchLink", q - Vector3.new(0, 0.32, 0), q + Vector3.new(0, 0.05, 0), 0.035, METAL, { noWeld = true, material = Enum.Material.Metal })
+				if link then
+					weld(hub, link)
+				end
+			end
+			weld(hub, fine(ctx, comp, "Swashplate", "cylinder", Vector3.new(0.06, 0.56, 0.56), CFrame.new(hp - Vector3.new(0, 0.32, 0)) * CFrame.Angles(0, 0, math.rad(90)), DARK_METAL, { noWeld = true, material = Enum.Material.Metal }))
+		end
+	end
+end
+
 local function buildFuselageDetails(ctx: Ctx)
 	local geo = ctx.cfg.geometry
 	if geo.details == false then
 		return
 	end
-	detailFuselage(ctx, (geo.engine and geo.engine.kind) or "turbofan")
+	local kind = (geo.engine and geo.engine.kind) or "turbofan"
+	detailFuselage(ctx, kind)
+	fineFuselage(ctx, kind)
+	fineTail(ctx)
 end
 
 local function buildDetails(ctx: Ctx)
@@ -2557,11 +3250,15 @@ local function buildDetails(ctx: Ctx)
 	local kind = (geo.engine and geo.engine.kind) or "turbofan"
 	if geo.heli then
 		detailHelicopter(ctx)
+		fineHelicopter(ctx)
 	else
 		detailWings(ctx, kind)
 		detailEngines(ctx, kind)
+		fineWings(ctx, kind)
+		fineEngines(ctx, kind)
 	end
 	detailGear(ctx)
+	fineGear(ctx)
 end
 
 -- Core: invisible box whose size reproduces the configured principal inertias.

@@ -225,7 +225,7 @@ function MeshSkins.onDent(model: Model, compName: string, pointM: Vector3, dirBo
 	local depth = depthM * S
 	local cands: { { part: BasePart, d: number } } = {}
 	for _, d in compModel:GetDescendants() do
-		if d:IsA("BasePart") and d.Transparency < 1 and d.Name ~= "Root" and d.Name ~= "DentSkin" then
+		if d:IsA("BasePart") and d.Transparency < 1 and d.Name ~= "Root" and d.Name ~= "DentSkin" and not d:GetAttribute("FineDetail") then
 			local dist = (d.Position - worldPoint).Magnitude - d.Size.Magnitude * 0.5
 			if dist < radius then
 				table.insert(cands, { part = d, d = dist })

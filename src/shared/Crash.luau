@@ -705,4 +705,82 @@ function Crash.shardCount(profile: Profile, dv: number): number
 	return math.clamp(math.floor(profile.shards * (dv - profile.dentThreshold * 1.5) / 20 + 0.5), 0, profile.shards)
 end
 
+-- Debris on the ground --------------------------------------------------------------------
+-- Roblox's engine has no air drag and treats wreckage like plastic on ice: torn-off parts
+-- skate and bounce hundreds of metres. Real wreckage grinds into the ground, digs in
+-- harder the faster it goes, stops tumbling within a second or two, and light skin
+-- panels flutter down instead of flying like bullets. These helpers give the server
+-- (debris) and the client (the pilot's own wreck) that behaviour. SI units.
+Crash.DEBRIS = {
+	friction = 0.8, -- Roblox friction of debris parts (metal digging into soil, not ice)
+	elasticity = 0.05, -- and they barely bounce
+	scrapeMu = 0.35, -- g of extra braking on top of that friction (gouging, ploughing soil)
+	ploughSpeed = 15, -- m/s: each this much speed adds another g (fast pieces dig in)
+	groundSpin = 3.0, -- 1/s: tumbling and rolling die out this fast on the ground
+	airSpin = 0.25, -- 1/s: and slowly in the air
+	dragCoeff = 1.1, -- tumbling plates and chunks
+	softSpread = 25, -- m from where a piece came off (or first landed) before it is held back
+	maxSpread = 50, -- m: past this a piece can't slide or bounce any further away
+	nearGround = 40, -- m: a piece that comes off lower than this belongs to a crash site
+	restSpeed = 0.5, -- m/s: slower than this on the ground (and barely turning) it stops dead
+	restSpin = 0.6, -- rad/s
+}
+
+-- Speed (m/s) a piece sliding on the ground has after `dt` seconds of grinding.
+function Crash.scrapeSpeed(speed: number, dt: number): number
+	local D = Crash.DEBRIS
+	if speed ~= speed or speed <= 0 or dt <= 0 then
+		return math.max(0, if speed == speed then speed else 0)
+	end
+	local decel = 9.80665 * (D.scrapeMu + speed / D.ploughSpeed)
+	return math.max(0, speed - decel * dt)
+end
+
+-- Speed (m/s) after `dt` seconds of air drag on a piece of `massKg` showing `areaM2`.
+-- Exact for quadratic drag: v' = v / (1 + k v dt).
+function Crash.dragSpeed(speed: number, massKg: number, areaM2: number, dt: number, rho: number?): number
+	if speed ~= speed or speed <= 0 or massKg ~= massKg or massKg <= 0 or areaM2 <= 0 or dt <= 0 then
+		return math.max(0, if speed == speed then speed else 0)
+	end
+	local k = 0.5 * (rho or 1.225) * Crash.DEBRIS.dragCoeff * areaM2 / massKg
+	return speed / (1 + k * speed * dt)
+end
+
+-- Factor for angular velocity after `dt`: tumbling dies out fast on the ground.
+function Crash.spinFactor(grounded: boolean, dt: number): number
+	local D = Crash.DEBRIS
+	return math.exp(-(if grounded then D.groundSpin else D.airSpin) * math.max(0, dt))
+end
+
+-- Hold a piece near its crash site. `dx, dz` is its horizontal offset (m) from the site,
+-- `vx, vz` its horizontal velocity. Inside softSpread nothing changes; beyond it the
+-- part of the velocity carrying it further away is braked harder and harder, and at
+-- maxSpread it is gone, so the piece can still slide sideways or back, never away.
+-- Never moves the piece, only its velocity. Returns the new (vx, vz).
+function Crash.holdNearSite(dx: number, dz: number, vx: number, vz: number, dt: number): (number, number)
+	local D = Crash.DEBRIS
+	local d = math.sqrt(dx * dx + dz * dz)
+	if d ~= d or d <= D.softSpread or d < 1e-6 then
+		return vx, vz
+	end
+	local ux, uz = dx / d, dz / d
+	local out = vx * ux + vz * uz
+	if out <= 0 then
+		return vx, vz
+	end
+	local t = math.clamp((d - D.softSpread) / (D.maxSpread - D.softSpread), 0, 1)
+	local keep = if t >= 1 then 0 else math.exp(-dt * 10 * t / (1 - t))
+	local cut = out * (1 - keep)
+	return vx - ux * cut, vz - uz * cut
+end
+
+-- Average area (m^2) a tumbling box of this size shows the airflow: half its biggest face.
+function Crash.tumbleArea(x: number, y: number, z: number): number
+	local a, b, c = math.abs(x), math.abs(y), math.abs(z)
+	local big = math.max(a, b, c)
+	local small = math.min(a, b, c)
+	local mid = a + b + c - big - small
+	return 0.5 * big * mid
+end
+
 return Crash

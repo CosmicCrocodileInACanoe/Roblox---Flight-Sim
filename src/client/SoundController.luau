@@ -688,7 +688,7 @@ function SoundController:updateMusic(dt: number)
 	end
 end
 
--- cameraMode: "chase" | "cockpit" | "wing" | "tail" | "belly" | "tower" | "free"
+-- cameraMode: "chase" | "cockpit" | "cabin" | "wing" | "tail" | "belly" | "tower" | "free"
 function SoundController:update(dt: number, cameraMode: string?)
 	local fc = self.fc
 	if not fc or not self.folder then
@@ -735,7 +735,7 @@ function SoundController:_update(dt: number, cameraMode: string?)
 	end
 
 	-- View-dependent mix: cockpit muffles the outside, tower fades with distance.
-	local inCockpit = cameraMode == "cockpit"
+	local inCockpit = cameraMode == "cockpit" or cameraMode == "cabin" -- (inside: muffled outside sounds)
 	local exteriorVol = 1
 	if inCockpit then
 		exteriorVol = AudioConfig.cockpitMuffle.volume

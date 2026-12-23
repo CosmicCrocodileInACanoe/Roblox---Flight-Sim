@@ -47,7 +47,7 @@ local function checkBuilt(T, cfg)
 	T.test(name .. ": part budget and valid sizes", function()
 		-- skins are split into panels so crashes break planes into small pieces; a little
 		-- more for each engine past four (the six-engine freighter)
-		T.check(#parts < 1000 + 50 * math.max(0, #cfg.engines - 4), "parts " .. #parts)
+		T.check(#parts < 1400 + 120 * math.max(0, #cfg.engines - 4), "parts " .. #parts)
 		for _, p in parts do
 			local s = p.Size
 			T.check(finite(s.X) and finite(s.Y) and finite(s.Z), p.Name .. " size not finite")
@@ -243,4 +243,28 @@ end, run = function(T)
 	for _, id in ids do
 		checkBuilt(T, Registry.get(id))
 	end
+
+	T.test("the airline you choose is written on both sides, and small detail stays light", function()
+		local Airlines = require("../src/shared/Airlines")
+		for _, id in Registry.order do
+			local cfg = Registry.get(id)
+			local a = Airlines.list[1 + (#id % #Airlines.list)]
+			local model = Builder.build(Airlines.apply(cfg, a.id), Mock.CFrame.new(0, 100, 0))
+			local written, fine = 0, 0
+			for _, d in model:GetDescendants() do
+				if d.ClassName == "TextLabel" and d.Text == a.title then
+					written += 1
+				elseif d:IsA("BasePart") and d:GetAttribute("FineDetail") then
+					fine += 1
+					T.check(d.CanCollide == false and d.CastShadow == false, `{id} {d.Name}: no collisions or shadow`)
+				end
+			end
+			if Airlines.fits(cfg) then
+				T.check(written >= 2, `{id}: "{a.title}" on both sides (found {written})`)
+			else
+				T.check(written == 0, id)
+			end
+			T.check(fine > 20, `{id}: {fine} detail parts`)
+		end
+	end)
 end }

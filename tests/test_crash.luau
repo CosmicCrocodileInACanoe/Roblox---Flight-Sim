@@ -723,4 +723,93 @@ return { name = "Crash physics (dents, break points, breakup)", run = function(T
 		end
 		T.check(parts >= 20 and parts <= 50, "a few dozen parts, not hundreds: " .. parts)
 	end)
+
+	T.test("debris grinds to a stop on the ground and stays near the crash", function()
+		local D = Crash.DEBRIS
+		T.check(Crash.scrapeSpeed(0, 0.1) == 0 and Crash.scrapeSpeed(10, 0) == 10, "no speed, no time: unchanged")
+		T.check(Crash.scrapeSpeed(60, 0.1) < 60 - 9.8 * D.scrapeMu * 0.1, "faster pieces dig in harder")
+		-- a chunk thrown along the ground at 80 m/s from the crash site
+		local x, vx, vz = 0, 80, 0
+		local dt = 0.1
+		local t = 0
+		while (vx * vx + vz * vz) > 0.01 and t < 30 do
+			local s = math.sqrt(vx * vx + vz * vz)
+			local k = Crash.scrapeSpeed(s, dt) / s
+			vx, vz = vx * k, vz * k
+			vx, vz = Crash.holdNearSite(x, 0, vx, vz, dt)
+			x += vx * dt
+			t += dt
+		end
+		T.check(x <= D.maxSpread + 5, "stays within the debris field: " .. x)
+		T.check(t < 6, "stops within a few seconds: " .. t)
+		-- the hold only ever brakes the outward part of the motion
+		local ivx, ivz = Crash.holdNearSite(10, 0, 30, 5, 0.1)
+		T.check(ivx == 30 and ivz == 5, "inside the field nothing changes")
+		local ox, oz = Crash.holdNearSite(D.maxSpread + 1, 0, 30, 5, 0.1)
+		T.near(ox, 0, 1e-9, "no further out past the edge")
+		T.near(oz, 5, 1e-9, "sideways sliding kept")
+		local bx, bz = Crash.holdNearSite(D.maxSpread + 1, 0, -20, 0, 0.1)
+		T.check(bx == -20 and bz == 0, "coming back in is fine")
+		local mx = Crash.holdNearSite((D.softSpread + D.maxSpread) / 2, 0, 30, 0, 0.1)
+		T.check(mx > 0 and mx < 30, "braked harder towards the edge: " .. mx)
+		-- spinning dies out on the ground, slowly in the air
+		T.check(Crash.spinFactor(true, 1) < 0.1 and Crash.spinFactor(false, 1) > 0.7, "tumbling")
+	end)
+
+	T.test("air drag: light skin panels flutter down, heavy chunks fly on", function()
+		local sheet = Crash.tumbleArea(1.5, 1.0, 0.03)
+		T.near(sheet, 0.75, 1e-9, "half the biggest face")
+		local panel = Crash.dragSpeed(60, 25, sheet, 1)
+		local engine = Crash.dragSpeed(60, 3000, Crash.tumbleArea(3, 2, 2), 1)
+		T.check(panel < 30, "a 25 kg panel loses half its speed in a second: " .. panel)
+		T.check(engine > 55, "an engine barely notices: " .. engine)
+		T.check(Crash.dragSpeed(0, 25, sheet, 1) == 0 and Crash.dragSpeed(10, 0, sheet, 1) == 10, "bad input is harmless")
+	end)
+
+	T.test("loose debris settles on the server (mock Roblox)", function()
+		local hasC, csrc = pcall(require, "./generated/CrashService_src")
+		T.check(hasC, "run tests/run.sh")
+		local CS = Mock.loadModule(csrc, "CrashService", "../src/shared/", function(path)
+			return require(path)
+		end)
+		local folder = Mock.Instance.new("Folder")
+		local groundY = 0
+		CS._setHooksForTest({
+			remotes = Mock.Instance.new("Folder"), debrisFolder = folder,
+			registerDebris = function() end,
+			groundBelow = function(pos, reach)
+				if pos.Y - reach <= groundY then
+					return Mock.Vector3.new(pos.X, groundY, pos.Z)
+				end
+				return nil
+			end,
+		})
+		local S = 1 / 0.28
+		local part = Mock.Instance.new("Part")
+		part.Size = Mock.Vector3.new(6, 2, 4)
+		part.CFrame = Mock.CFrame.new(0, 1, 0)
+		part.Parent = folder
+		part.AssemblyLinearVelocity = Mock.Vector3.new(70 * S, 0, 0)
+		part.AssemblyAngularVelocity = Mock.Vector3.new(0, 0, 8)
+		CS.makeGritty(part)
+		T.check(part.CustomPhysicalProperties ~= nil, "grips the ground")
+		CS.settle(part, part, nil)
+		T.check(CS.siteOf(part) ~= nil, "came off on the ground: the crash site is here")
+		local x = 0
+		for _ = 1, 80 do
+			CS._settleStepForTest(0.1)
+			local v = part.AssemblyLinearVelocity
+			x += v.X * 0.1
+			part.CFrame = Mock.CFrame.new(x, 1, 0)
+		end
+		local v = part.AssemblyLinearVelocity
+		T.check(v.Magnitude < 0.01 and part.AssemblyAngularVelocity.Magnitude < 0.01, "came to rest")
+		T.check(x * 0.28 <= Crash.DEBRIS.maxSpread + 5, "near the crash: " .. x * 0.28 .. " m")
+		-- a part lost high in the air has no site until it lands
+		local high = Mock.Instance.new("Part")
+		high.CFrame = Mock.CFrame.new(0, 2000, 0)
+		high.Parent = folder
+		CS.settle(high, high, nil)
+		T.check(CS.siteOf(high) == nil, "no site in the air")
+	end)
 end }

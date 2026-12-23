@@ -9,6 +9,8 @@
 --   * An aircraft is only offered runways long enough and gates wide enough for it.
 --   * Airline mode only offers routes that leave from the chosen airport.
 --   * Stunts mode has one start: in the air, lined up with the first ring.
+--   * A passenger always has somewhere to go, and never starts parked at a gate (the
+--     captain takes over lined up on a runway, on the water or in the air).
 
 local function req(name: string): any
 	if script then
@@ -242,6 +244,46 @@ function Selection.resolveSpawn(spawnId: any, airportId: string, cfg: any, mode:
 		end
 	end
 	return list[1]
+end
+
+-- Riding as a passenger (Shared/Captain flies): the destinations and starts offered.
+function Selection.passengerDestinations(airportId: string): { string }
+	local out: { string } = {}
+	for _, r in Selection.routesFrom(airportId) do
+		table.insert(out, r.to)
+	end
+	if #out == 0 then
+		for _, id in Airports.order do
+			if id ~= airportId then
+				table.insert(out, id)
+			end
+		end
+	end
+	return out
+end
+
+function Selection.passengerSpawns(airportId: string, cfg: any, mode: string, destination: string?): { any }
+	local out = {}
+	for _, s in Selection.spawnList(airportId, cfg, mode, destination) do
+		if s.kind ~= "gate" then
+			table.insert(out, s)
+		end
+	end
+	return out
+end
+
+-- What the server uses for a passenger flight: the start and the destination.
+function Selection.resolvePassenger(spawnId: any, airportId: string, cfg: any, mode: string, destination: string?): (any, string)
+	local dest = destination or Selection.passengerDestinations(airportId)[1]
+	local list = Selection.passengerSpawns(airportId, cfg, mode, dest)
+	local sp = list[1]
+	for _, s in list do
+		if s.id == spawnId then
+			sp = s
+		end
+	end
+	-- an approach start lands at the airport it approaches
+	return sp, if sp.kind == "approach" then sp.airport else dest
 end
 
 -- Unlocked aircraft ids in registry order.

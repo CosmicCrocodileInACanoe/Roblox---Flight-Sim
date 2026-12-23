@@ -12,6 +12,7 @@ local Registry = require(Shared.AircraftRegistry)
 local Controls = require(Shared.Controls)
 local Eject = require(Shared.Eject)
 local Boarding = require(Shared.Boarding)
+local Airlines = require(Shared.Airlines)
 
 local Client = script.Parent
 local InputController = require(Client.InputController)
@@ -140,6 +141,23 @@ local function command(name: string)
 end
 
 local flightPanel: any
+-- Riding as a passenger: the cabin seat's view, and no flying controls on screen (the
+-- Events button, the map and everything else stay).
+local riding = false
+local function setRiding(on: boolean)
+	if on == riding then
+		return
+	end
+	riding = on
+	if fc and not fc.pilotless then
+		flightPanel:setFlying(not on)
+		if on then
+			camera:setMode("cabin")
+		elseif camera.mode == "cabin" then
+			camera:setMode("cockpit")
+		end
+	end
+end
 local input = InputController.new({
 	camera = function()
 		hud:notify("Camera: " .. camera:cycle(), 2)
@@ -193,6 +211,7 @@ local input = InputController.new({
 	engines = command("engines"),
 	assist = command("assist"),
 	autoland = command("autoland"),
+	passenger = command("passenger"),
 	refillWater = command("refillWater"),
 	autoScoop = command("autoScoop"),
 	nozzlesDown = command("nozzlesDown"),
@@ -206,6 +225,7 @@ local function stopFlying(keepMenuClosed: boolean?)
 		fc:destroy()
 		fc = nil
 	end
+	riding = false
 	boarding:stop()
 	eject:stop()
 	sound:detach()
@@ -351,6 +371,11 @@ WorldFx.setTime(GameConfig.timeOfDay[2])
 
 local function onAssigned(model: Model, options: any, sp: any, repaired: boolean?)
 	if fc then
+		if repaired and type(options) == "table" then
+			-- same flight: whoever was flying it still is
+			options = table.clone(options)
+			options.passenger = fc.captain ~= nil
+		end
 		fc:destroy()
 		fc = nil
 	end
@@ -389,6 +414,9 @@ local function onAssigned(model: Model, options: any, sp: any, repaired: boolean
 	fc.windProvider = function(pos: Vector3, t: number): Vector3
 		return WorldFx.wind(pos, t) + hazards:windAt(pos, t)
 	end
+	fc.boardingHold = function(): boolean
+		return boarding.active -- the captain waits until everyone is on
+	end
 	hazards:attach(fc, repaired)
 	weatherCtl:attach(fc)
 	hazardPanel:setFlying(true)
@@ -401,6 +429,12 @@ local function onAssigned(model: Model, options: any, sp: any, repaired: boolean
 	minimap:setFlying(true)
 	menu.flying = true
 	menu:hide()
+	riding = false
+	setRiding(fc.captain ~= nil)
+	local airline = Airlines.get(options.airlineId)
+	if not repaired and airline and Airlines.fits(cfg) then
+		hud:notify(if riding then `Welcome aboard {airline.name}!` else `You're flying for {airline.name}`, 5)
+	end
 end
 
 -- / : the server has put the pilot outside the aircraft. Everything that belongs to
@@ -717,6 +751,10 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	sound:updateMusic(dt)
 	if piloting then
+		setRiding(fc.captain ~= nil)
+		if fc.captain and fc.nav.destination then
+			destination = fc.nav.destination -- where the captain is taking you
+		end
 		hud:update(fc.telemetry, destination)
 		flightPanel:update(fc.telemetry)
 		minimap:update(fc.telemetry, destination, fc.model)

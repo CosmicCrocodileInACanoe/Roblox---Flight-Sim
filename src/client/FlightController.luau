@@ -28,6 +28,8 @@ local Stunts = require(Shared.Stunts)
 local Airports = require(Shared.Airports)
 local Wildfire = require(Shared.Wildfire)
 local Autopilot = require(Shared.Autopilot)
+local Captain = require(Shared.Captain)
+local Selection = require(Shared.Selection)
 local Controls = require(Shared.Controls)
 local Hazards = require(Shared.Hazards)
 local Rescue = require(Shared.Rescue)
@@ -64,6 +66,7 @@ function FlightController.new(model: Model, options: any, spawnPoint: any, remot
 	self.alive = true
 	self.time = 0
 	self.crashed = false
+	self.crashSite = nil :: Vector3?
 	-- Sinking (Shared/Rescue): nil, or { kind = "ditch" | "water_crash", t, half, full }
 	self.sink = nil :: any
 	self.wetTime = 0 -- seconds a landplane has been sitting in the water
@@ -170,6 +173,10 @@ function FlightController.new(model: Model, options: any, spawnPoint: any, remot
 	self.airportTimer = 0
 	self.groundY = 0
 
+	if options.passenger and options.mode ~= Stunts.MODE then
+		self:boardAsPassenger(true)
+	end
+
 	remotes.ControllerReady:FireServer(model)
 	return self
 end
@@ -273,6 +280,7 @@ end
 function FlightController:repairInPlace()
 	self.fm:repairAll()
 	self.crashed = false
+	self.crashSite = nil
 	local wasSinking = self.sink ~= nil
 	self.sink = nil
 	self.wetTime, self.dryTime = 0, 0
@@ -288,6 +296,16 @@ function FlightController:repairInPlace()
 	self.prevV, self.prevW = nil, nil
 	self.prevAccel = Vector3.zero
 	self:collectParts()
+	self:standUp(wasSinking)
+	if self.captain then
+		-- the captain carries on: flying, or from the runway if it still stands on one
+		local airborne = self.env.agl > 5
+		Captain.resume(self.captain, airborne, if airborne then nil else self:linedUp())
+	end
+end
+
+-- Back on its wheels (or afloat) after Fix all, if it was lying still on its side.
+function FlightController:standUp(wasSinking: boolean)
 	local core = self.core
 	if not core.Parent or core.Anchored then
 		return
@@ -344,8 +362,15 @@ function FlightController:destroy()
 	end
 end
 
+-- Commands that only the person flying gives (a passenger's keys do nothing).
+local PILOT_ONLY = { engines = true, autoland = true, autoScoop = true, nozzlesDown = true, nozzlesUp = true, refillWater = true }
+
 function FlightController:command(name: string)
 	local fm = self.fm
+	if self.captain and PILOT_ONLY[name] then
+		self:say(string.format("You're a passenger: the captain is flying. Press %s to take the controls", Controls.firstKey("passenger") or "7"))
+		return
+	end
 	if name == "engines" then
 		if fm:enginesRunning() or fm.engines[1].starting then
 			fm:stopEngines()
@@ -357,6 +382,12 @@ function FlightController:command(name: string)
 			self:disengageAutopilot("Autoland off: you have control")
 		else
 			self:engageAutoland()
+		end
+	elseif name == "passenger" then
+		if self.captain then
+			self:takeControls()
+		else
+			self:boardAsPassenger(false)
 		end
 	elseif name == "autoScoop" then
 		if self.autopilot and self.autopilot.mode == "scoop" then
@@ -412,6 +443,12 @@ function FlightController:abandon(onGround: boolean)
 	if self.pilotless then
 		return
 	end
+	if self.captain and not onGround then
+		-- the captain is still in there: it flies on to its destination without you
+		self.pilotless = { t = 0, throttle0 = 0, onGround = false, raw = table.clone(self.input.raw), captain = true }
+		return
+	end
+	self.captain = nil
 	self:disengageAutopilot(nil) -- (hands its throttle, flaps and trim back first)
 	local r = table.clone(self.input.raw)
 	if onGround then
@@ -423,6 +460,9 @@ end
 function FlightController:pilotlessControls(dt: number): any
 	local pl = self.pilotless
 	pl.t += dt
+	if pl.captain then
+		return pl.raw
+	end
 	local c = Eject.pilotless(pl.t, pl.throttle0, pl.onGround)
 	local r = pl.raw
 	r.pitch, r.roll, r.yaw, r.throttle, r.brake = c.pitch, c.roll, c.yaw, c.throttle, c.brake
@@ -442,16 +482,152 @@ function FlightController:say(text: string)
 end
 
 -- Autopilot --------------------------------------------------------------------------
--- The autopilot works in metres; the world is in studs.
-local function runwayStrips(): { any }
+-- The autopilot works in metres; the world is in studs. (only: one airport's id)
+local function runwayStrips(only: string?): { any }
 	local out = {}
 	for _, id in Airports.order do
+		if only and id ~= only then
+			continue
+		end
 		local l = Airports.layout(id)
 		for _, e in l.ends do
 			table.insert(out, { id = id .. " " .. e.ident, x = e.thx * MPS, z = e.thz * MPS, heading = e.heading, surfaceY = l.y * MPS, lengthM = l.lengthM })
 		end
 	end
 	return out
+end
+
+-- Riding as a passenger (Shared/Captain) ------------------------------------------------
+-- The captain flies the whole way while you sit in the cabin. Events, Fix all, the
+-- cameras and / (jump out) all keep working.
+local function obstacleHeight(xm: number, zm: number): number
+	return WorldGen.obstacleHeight(xm * SPM, zm * SPM) * MPS
+end
+
+-- The runway end this aircraft is standing on, lined up with room to take off.
+function FlightController:linedUp(): any?
+	local cf = self.core.CFrame
+	local p = cf.Position * MPS
+	return Captain.linedUp(runwayStrips(), p.X, p.Z, Units.headingFromXZ(cf.LookVector.X, cf.LookVector.Z), Selection.minRunwayM(self.cfg))
+end
+
+-- Where the captain is going: the chosen destination, or somewhere sensible.
+function FlightController:captainDestination(): string
+	local pos = self.core.Position
+	local here = Airports.nearest(pos.X, pos.Z)
+	local dest = self.nav.destination or self.options.destination
+	local onGround = self.fm.result.onGround or (self.spawn and self.spawn.speed == 0 and not self.started)
+	if type(dest) == "string" and Airports.list[dest] and not (onGround and dest == here) then
+		return dest
+	end
+	if onGround then
+		local routes = Selection.routesFrom(here)
+		if routes[1] then
+			return routes[1].to
+		end
+	end
+	return here
+end
+
+function FlightController:boardAsPassenger(atStart: boolean)
+	if self.crashed or self.pilotless or self.captain then
+		return
+	end
+	if self.options.mode == Stunts.MODE then
+		self:say("Nobody rides along in a ring race: you fly this one")
+		return
+	end
+	local r = self.fm.result
+	local cf = self.core.CFrame
+	local p = cf.Position * MPS
+	local heading = Units.headingFromXZ(cf.LookVector.X, cf.LookVector.Z)
+	local start = "air"
+	local line: any = { x = p.X, z = p.Z, heading = heading }
+	if atStart then
+		local kind = self.spawn and self.spawn.kind
+		start = if kind == "water" then "water" elseif (self.spawn and (self.spawn.speed or 0) > 10) then "air" else "ground"
+	elseif r.onFloats then
+		start = "water"
+	elseif r.onGround or self.env.agl < 3 then
+		start = "ground"
+	end
+	if start == "ground" and not self.cfg.helicopter then
+		line = self:linedUp()
+		if not line then
+			if not atStart then
+				self:say("The captain can take over in the air, or lined up on a runway")
+				return
+			end
+			line = { x = p.X, z = p.Z, heading = heading }
+		end
+	end
+	if start == "air" and not self.cfg.helicopter and self.fm.nozzle > 0.05 then
+		self:say("The captain flies it like a plane: swing the thrust forward first (" .. (Controls.firstKey("nozzlesUp") or "5") .. ")")
+		return
+	end
+	self:disengageAutopilot(nil)
+	local dest = self:captainDestination()
+	self.nav.destination = dest
+	self.captain = Captain.new(self.cfg, {
+		strips = runwayStrips(dest), terrain = obstacleHeight, destName = Airports.list[dest].city, start = start,
+		x = line.x, z = line.z, heading = line.heading, trim = if start == "air" then self.ctl.trim else nil,
+	})
+	if start == "ground" and atStart and not self.cfg.helicopter and not self:linedUp() then
+		Captain.resume(self.captain, false, nil) -- (put back somewhere off the runway)
+		self:say(string.format("The captain can't take off from here: %s takes the controls, %s starts again", Controls.firstKey("passenger") or "7", Controls.firstKey("reset") or "R"))
+	end
+	self.captain.thr = math.max(0.3, self.ctl.throttle or 0)
+	if not atStart then
+		self:say(string.format("The captain has the controls: flying you to %s. Sit back! %s takes them back", Airports.list[dest].city, Controls.firstKey("passenger") or "7"))
+	end
+end
+
+function FlightController:takeControls()
+	local cap = self.captain
+	if not cap then
+		return
+	end
+	self.captain = nil
+	-- the levers stay where the captain left them
+	local raw, ctl = self.input.raw, self.ctl
+	raw.throttle, raw.flaps, raw.gearDown = ctl.throttle, ctl.flaps, ctl.gearDown
+	raw.parkingBrake = ctl.parkingBrake
+	raw.speedbrake = 0
+	raw.pitch, raw.roll, raw.yaw = 0, 0, 0
+	if self.assist.mode == "simulation" then
+		raw.trim = ctl.trim
+	else
+		self.assist.autoTrim = ctl.trim
+	end
+	if self.cfg.helicopter then
+		raw.throttle = 0.5 -- (the middle holds the height)
+	end
+	self:say(string.format("You have the controls! Press %s to hand them back to the captain", Controls.firstKey("passenger") or "7"))
+end
+
+-- One frame with the captain flying.
+function FlightController:stepCaptain(cf: CFrame, vWorld: Vector3, raw: any, dt: number): boolean
+	local cap = self.captain
+	if self.crashed then
+		return false
+	end
+	cap.hold = self.boardingHold ~= nil and self.boardingHold()
+	local look = cf.LookVector
+	local p = cf.Position * MPS
+	Captain.step(cap, self.ctl, { x = p.X, y = p.Y, z = p.Z, vx = vWorld.X, vy = vWorld.Y, vz = vWorld.Z, heading = Units.headingFromXZ(look.X, look.Z) }, self.env, self.fm, dt)
+	-- the passenger's keys do nothing, and the levers follow the captain's hands
+	local ctl = self.ctl
+	raw.throttle, raw.flaps, raw.gearDown = ctl.throttle, ctl.flaps, ctl.gearDown
+	raw.parkingBrake, raw.speedbrake = ctl.parkingBrake, 0
+	raw.nozzle = if self.cfg.helicopter then 1 else 0
+	if cap.phase ~= self.captainPhase then
+		self.captainPhase = cap.phase
+		local line = Captain.announcement(cap)
+		if line and not self.pilotless then
+			self:say(line)
+		end
+	end
+	return true
 end
 
 function FlightController:engageAutoland()
@@ -667,7 +843,7 @@ function FlightController:step(dt: number)
 			local spd = (self.model:GetAttribute("SpawnSpeed") :: number?) or 0
 			core.AssemblyLinearVelocity = core.CFrame.LookVector * (spd * SPM)
 			core.AssemblyAngularVelocity = Vector3.zero
-			if self.spawn and self.spawn.kind == "runway" and raw.parkingBrake then
+			if self.spawn and self.spawn.kind == "runway" and raw.parkingBrake and not self.captain then
 				self:say(string.format("Parking brake is on: press %s to release it, then add throttle", Controls.firstKey("parkingBrake") or "P"))
 			end
 		else
@@ -765,7 +941,12 @@ function FlightController:step(dt: number)
 		end
 	end
 
-	local flown = self.autopilot ~= nil and self:stepAutopilot(cf, vWorld, raw, dt)
+	local flown = false
+	if self.captain then
+		flown = self:stepCaptain(cf, vWorld, raw, dt)
+	elseif self.autopilot then
+		flown = self:stepAutopilot(cf, vWorld, raw, dt)
+	end
 	if not flown then
 		Assist.apply(self.assist, raw, self.ctl, env, fm, dt)
 	end
@@ -822,6 +1003,11 @@ function FlightController:step(dt: number)
 		core.AssemblyLinearVelocity = Vector3.new(0, v0.Y, 0)
 		local w0 = core.AssemblyAngularVelocity
 		core.AssemblyAngularVelocity = Vector3.new(w0.X, 0, w0.Z)
+	end
+	-- A crashed wreck grinds to a stop on the ground and stops rolling, as real wreckage
+	-- does, and stays near where it crashed (Crash.DEBRIS), instead of skating on.
+	if self.crashed then
+		self:settleWreck(dt, core)
 	end
 	-- Hazards (tornado swirl) spin the airframe directly: the wind field is sampled at
 	-- the centre of mass only, so a vortex's roll across the wings is added here.
@@ -891,6 +1077,43 @@ function FlightController:step(dt: number)
 	self:updateVisuals(dt)
 	self.prevV = vWorld
 	self.prevW = wWorld
+end
+
+function FlightController:settleWreck(dt: number, core: BasePart)
+	local now = self.time
+	local grounded = false
+	for comp, n in self.touchCount do
+		local last = self.lastTouch[comp]
+		if n > 0 and last and now - last < 1.5 then
+			grounded = true
+			break
+		end
+	end
+	local pos = core.Position
+	if grounded and not self.crashSite then
+		self.crashSite = pos
+	end
+	local v = core.AssemblyLinearVelocity * MPS
+	local w = core.AssemblyAngularVelocity
+	if grounded then
+		local hs = Vector3.new(v.X, 0, v.Z).Magnitude
+		if hs > 1e-3 then
+			local k = Crash.scrapeSpeed(hs, dt) / hs
+			v = Vector3.new(v.X * k, v.Y, v.Z * k)
+		end
+	end
+	local site = self.crashSite
+	if site then
+		local off = (pos - site) * MPS
+		local vx, vz = Crash.holdNearSite(off.X, off.Z, v.X, v.Z, dt)
+		v = Vector3.new(vx, v.Y, vz)
+	end
+	w *= Crash.spinFactor(grounded, dt)
+	local nv = v * SPM
+	if finite(nv) and finite(w) then
+		core.AssemblyLinearVelocity = nv
+		core.AssemblyAngularVelocity = w
+	end
 end
 
 -- Sinking and calling the emergency services (Shared/Rescue). A wreck in the sea, or a
@@ -1211,6 +1434,7 @@ function FlightController:updateTelemetry(cf: CFrame, v: Vector3, r: any, raw: a
 	t.fuelFlow = r.fuelFlow
 	t.waterTank = self.cfg.waterTank
 	t.autopilot = if self.autopilot then { mode = self.autopilot.mode, message = self.autopilot.message } else nil
+	t.captain = if self.captain then { phase = self.captain.phase, message = self.captain.message, dest = self.captain.destName } else nil
 	t.notice = self.notice
 	t.water = fm.water
 	t.scooping, t.dropping, t.refilling = r.scooping, r.dropping, r.refilling

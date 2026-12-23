@@ -90,6 +90,10 @@ export type State = {
 	climbTo: number,
 	holdHeading: number?,
 	side: number,
+	captain: boolean?, -- part of a whole flight (Shared/Captain)
+	lastKts: number?,
+	ktsRate: number?,
+	floor: number?, -- lowest height that clears the ground ahead (Shared/Captain sets it)
 }
 
 local function new(cfg: any, mode: string, strip: any): State
@@ -208,6 +212,31 @@ local function speed(ap: State, ctl: any, kts: number, ktsT: number, dt: number)
 	ctl.throttle = clamp(ap.thr + (ktsT - kts) * 0.04, 0, 1)
 end
 
+-- The captain's hand on the throttle: slower, and looking ahead at how the speed is
+-- changing, so the engines settle instead of swinging between idle and full.
+local function smoothSpeed(ap: State, ctl: any, kts: number, ktsT: number, dt: number)
+	local rate = (kts - (ap.lastKts or kts)) / math.max(dt, 1e-3)
+	ap.lastKts = kts
+	ap.ktsRate = (ap.ktsRate or 0) + (rate - (ap.ktsRate or 0)) * math.min(1, dt * 2)
+	local err = ktsT - kts - clamp((ap.ktsRate or 0) * 4, -20, 20)
+	if abs(ktsT - kts) < 25 then
+		ap.thr = clamp(ap.thr + clamp(err, -10, 10) * 0.02 * dt, 0, 1)
+	end
+	ctl.throttle = clamp(ap.thr + err * 0.035, 0, 1)
+end
+
+-- (Shared/Captain flies whole flights with the same inner loops)
+Autopilot.smoothSpeed = smoothSpeed
+Autopilot.GATE_M = GATE_M
+Autopilot.GLIDE = GLIDE
+Autopilot.wrap180 = wrap180
+Autopilot.bearingTo = bearingTo
+Autopilot.flapsFor = flapsFor
+Autopilot.lateral = lateral
+Autopilot.pitchFor = pitchFor
+Autopilot.verticalSpeed = verticalSpeed
+Autopilot.speed = speed
+
 -- One step. Writes `ctl` (a FlightModel controls table) in place.
 function Autopilot.step(ap: State, ctl: any, st: any, env: any, model: any, dt: number)
 	if ap.phase == "heli" then
@@ -227,11 +256,19 @@ function Autopilot.step(ap: State, ctl: any, st: any, env: any, model: any, dt: 
 	local nFlaps = #cfg.aero.flaps.labels
 	local landFlaps = if water then math.min(3, nFlaps) else nFlaps
 	local vapp = sp.vref + (if water then 8 else 5)
+	if ap.captain then
+		-- lighter by the fuel burned on the way: come in slower, so the main wheels touch
+		-- first instead of the nose
+		vapp *= clamp(math.sqrt(model:currentMass() / cfg.mass), 0.82, 1)
+	end
 	ctl.reverse = false
 	ctl.brake = 0
 	ctl.speedbrake = 0
 	ctl.parkingBrake = false
 	ctl.waterDrop = false
+
+	-- (the captain starts the flare a little higher when coming down faster)
+	local flareM = if ap.captain then clamp((-st.vy - 0.6) / 0.18, 10, 32) else FLARE_M
 
 	-- ground / water contact changes the phase whatever we planned
 	if ap.phase == "flare" or ap.phase == "final" then
@@ -285,7 +322,13 @@ function Autopilot.step(ap: State, ctl: any, st: any, env: any, model: any, dt: 
 			end
 		end
 		if ap.phase == "final" then
-			local intercept = deg(math.atan2(cross, math.max(before * 0.3, 900)))
+			local c = cross
+			if ap.captain then
+				-- lead the turn onto the centreline, so a heavy jet doesn't swing across it
+				local rx, rz = Units.xzFromHeading(strip.heading + 90)
+				c += (st.vx * rx + st.vz * rz) * 5
+			end
+			local intercept = deg(math.atan2(c, math.max(before * 0.3, 900)))
 			trackT = strip.heading - clamp(intercept, -40, 40)
 		end
 		lateral(ap, ctl, env, st, trackT :: number, if ap.phase == "final" and before < 3000 then 12 else 25, forceDir)
@@ -301,6 +344,15 @@ function Autopilot.step(ap: State, ctl: any, st: any, env: any, model: any, dt: 
 			targetAlt = math.max(gateAlt, math.min(st.y, gateAlt + 600))
 		end
 		local vsT = if ap.phase == "final" then -gs * math.tan(GLIDE) + (targetAlt - st.y) * 0.12 else (targetAlt - st.y) * 0.06
+		if ap.floor and ap.phase == "final" then
+			-- the captain stays level until the glide path comes down to meet the aircraft
+			-- (and clear of the hills under the approach)
+			local path = math.max(strip.surfaceY + rest + math.max(before, 0) * math.tan(GLIDE), ap.floor)
+			vsT = -gs * math.tan(GLIDE) + (path - st.y) * 0.12
+			if ap.floor < st.y then
+				vsT = math.min(0, vsT)
+			end
+		end
 		verticalSpeed(ap, ctl, env, st, clamp(vsT, -9, 6), dt)
 
 		-- Speed and configuration
@@ -312,7 +364,11 @@ function Autopilot.step(ap: State, ctl: any, st: any, env: any, model: any, dt: 
 		else
 			ktsT = math.min(sp.cruise * 0.85, sp.vmo - 30, vapp + 60)
 		end
-		speed(ap, ctl, kts, ktsT, dt)
+		if ap.captain then
+			smoothSpeed(ap, ctl, kts, ktsT, dt)
+		else
+			speed(ap, ctl, kts, ktsT, dt)
+		end
 		if ap.phase == "final" and before < 8000 then
 			ctl.flaps = flapsFor(cfg, kts, landFlaps)
 			ctl.gearDown = not water and kts < (sp.gearLimit or 999) + 5
@@ -329,12 +385,28 @@ function Autopilot.step(ap: State, ctl: any, st: any, env: any, model: any, dt: 
 		if ap.phase == "final" and before < 900 and (abs(cross) > 60 or h > 120) then
 			ap.phase = "goaround"
 			ap.climbTo = strip.surfaceY + rest + 450
-		elseif ap.phase == "final" and h < FLARE_M and before < 1500 then
+		elseif ap.phase == "final" and h < flareM and before < 1500 then
 			ap.phase = "flare"
-			ap.flareP = ap.appPitch + 1
+			ap.flareP = if ap.captain then ap.appPitch else ap.appPitch + 1
 			ap.flareTime = 0
 		end
 		ap.message = if ap.phase == "intercept" then "lining up" else string.format("final %.1f km", before / 1000)
+	elseif ap.phase == "flare" and ap.captain then
+		-- round out: the sink rate fades with the height, and the main wheels touch first
+		ap.flareTime += dt
+		local err = -(0.6 + math.max(h, 0) * 0.18) - clamp((ap.flareTime - 8) * 0.12, 0, 1) - st.vy
+		ap.bias = clamp(ap.bias + err * 0.6 * dt, -8, 12)
+		local pitchT = clamp(ap.bias + err, if h < 5 then math.min(1.5, (ap.flareP or 0) + 2) else -6, 12)
+		pitchFor(ap, ctl, env, pitchT, dt)
+		if h > 9 then
+			smoothSpeed(ap, ctl, kts, vapp, dt)
+		else
+			ctl.throttle = math.max(0, ctl.throttle - 0.4 * dt)
+		end
+		lateral(ap, ctl, env, st, strip.heading - clamp(deg(math.atan2(cross, 500)), -6, 6), 5)
+		ctl.gearDown = true
+		ctl.flaps = landFlaps
+		ap.message = "flare"
 	elseif ap.phase == "flare" then
 		-- ease the sink rate off as the wheels get close, power coming back to idle
 		ap.flareTime += dt
@@ -360,6 +432,17 @@ function Autopilot.step(ap: State, ctl: any, st: any, env: any, model: any, dt: 
 		ctl.gearDown = true
 		local hdgErr = wrap180(st.heading - strip.heading)
 		ctl.yaw = clamp(-hdgErr * 0.3 - cross * 0.05, -1, 1)
+		if ap.captain then
+			-- ease it back to the middle: hard nosewheel at speed would tip a narrow jet over
+			local soft = clamp(40 / math.max(gs, 1), 0.3, 1)
+			local yawRate = -env.wy
+			if kts > vapp * 0.72 then
+				-- lower the nosewheel gently: running on it alone, a jet swerves
+				pitchFor(ap, ctl, env, 0.5, dt)
+			end
+			ctl.yaw = clamp((-hdgErr * 0.12 - clamp(cross * 0.03, -0.35, 0.35)) * soft - yawRate * 1.5, -1, 1)
+			ctl.roll = clamp(deg(math.atan2(env.ux, env.uy)) * 0.06 + env.wz * 0.8, -1, 1)
+		end
 		ap.message = "rollout"
 		if gs < 1 then
 			ctl.parkingBrake = true

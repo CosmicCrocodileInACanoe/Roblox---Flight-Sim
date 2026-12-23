@@ -12,6 +12,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Crash = require(Shared.Crash)
@@ -34,6 +35,7 @@ export type Hooks = {
 	getAircraft: (Player) -> Model?,
 	registerDebris: (Player, Model) -> (),
 	maxRecentSpeed: (Player, number) -> number, -- m/s
+	groundBelow: ((Vector3, number) -> Vector3?)?, -- tests only: stands in for the raycast
 }
 
 local hooks: Hooks
@@ -80,6 +82,31 @@ local function componentParts(compModel: Instance): { BasePart }
 		end
 	end
 	return out
+end
+
+-- The same without the small detail parts (attribute FineDetail: panel lines, handles,
+-- latches), which are too thin to dent.
+local function structure(compModel: Instance): { BasePart }
+	local out = {}
+	for _, p in componentParts(compModel) do
+		if not p:GetAttribute("FineDetail") then
+			table.insert(out, p)
+		end
+	end
+	return out
+end
+
+-- Small detail parts near a hit are knocked off, not dented: a panel line hanging in the
+-- air over a dent would look wrong. With no point, all of them go. Cheap for the crash
+-- too: hundreds of parts fewer to weld and throw around.
+local function stripFine(container: Instance, pointW: Vector3?, radius: number?)
+	for _, d in container:GetDescendants() do
+		if d:IsA("BasePart") and d:GetAttribute("FineDetail") then
+			if not pointW or (d.Position - pointW).Magnitude < (radius or 0) then
+				d:Destroy()
+			end
+		end
+	end
 end
 
 -- Move one welded part to `newCF`, keeping it welded to the same partners.
@@ -130,13 +157,16 @@ function CrashService.crumple(model: Model, cfg: any, compName: string, pointM: 
 	local coreCF = core.CFrame
 	local list: { Crash.CrumplePart } = {}
 	local byId: { [number]: BasePart } = {}
-	for i, p in componentParts(compModel) do
+	for i, p in structure(compModel) do
 		local lp = coreCF:PointToObjectSpace(p.Position) * MPS
 		byId[i] = p
 		table.insert(list, { id = i, pos = { lp.X, lp.Y, lp.Z }, dent = (p:GetAttribute("DentM") :: number?) or 0 })
 	end
 	local seed = math.floor(os.clock() * 1000) % 100000 + #list
 	local moves = Crash.crumple(profile, list, { pointM.X, pointM.Y, pointM.Z }, { dirBody.X, dirBody.Y, dirBody.Z }, depth, seed)
+	if #moves > 0 then
+		stripFine(compModel, coreCF:PointToWorldSpace(pointM * S), profile.dentRadius * 0.8 * S)
+	end
 	local dark = Color3.fromRGB(64, 64, 70)
 	for _, m in moves do
 		local part = byId[m.id]
@@ -303,7 +333,7 @@ function CrashService.collapse(model: Model, cfg: any, compName: string)
 end
 
 -- Debris tracking -----------------------------------------------------------------------
-function CrashService.track(owner: Player, debris: Model, profile: Crash.Profile, integrity: number?)
+function CrashService.track(owner: Player, debris: Model, profile: Crash.Profile, integrity: number?, site: Vector3?)
 	local count = 0
 	for _, d in debris:GetDescendants() do
 		if d:IsA("BasePart") then
@@ -315,6 +345,10 @@ function CrashService.track(owner: Player, debris: Model, profile: Crash.Profile
 		state = { integrity = integrity or profile.integrity, parts = count },
 		lastV = nil, lastFx = 0, born = os.clock(),
 	}
+	local anchor = debris.PrimaryPart
+	if anchor then
+		CrashService.settle(anchor, debris, site)
+	end
 end
 
 -- Give a freshly separated assembly the velocity it had as part of the parent at that
@@ -329,10 +363,23 @@ local function inherit(anchor: BasePart, v: Vector3, w: Vector3, origin: Vector3
 	end
 end
 
+-- Wreckage grips the ground and barely bounces (Crash.DEBRIS), keeping the part's weight.
+function CrashService.makeGritty(part: BasePart)
+	local D = Crash.DEBRIS
+	local ok, cur = pcall(function(): any
+		return part.CurrentPhysicalProperties
+	end)
+	local density = if ok and cur and type(cur.Density) == "number" then cur.Density else 0.7
+	pcall(function()
+		part.CustomPhysicalProperties = PhysicalProperties.new(density, D.friction, D.elasticity, 5, 5)
+	end)
+end
+
 local function prepareDebrisPart(part: BasePart, ownerId: number)
 	if part.CanCollide then
 		part.Massless = false
 	end
+	CrashService.makeGritty(part)
 	part.CollisionGroup = GameConfig.CollisionGroups.Debris
 	part:SetAttribute("DebrisOwner", ownerId)
 end
@@ -533,7 +580,7 @@ local function split(piece: Piece): boolean
 	inherit(anchor, v, w, origin, -normalW, CC.splitPush * 0.5)
 	piece.state.parts = #rest
 	hooks.registerDebris(piece.owner, newModel)
-	CrashService.track(piece.owner, newModel, piece.profile, piece.state.integrity)
+	CrashService.track(piece.owner, newModel, piece.profile, piece.state.integrity, CrashService.siteOf(anchor))
 	return true
 end
 
@@ -575,16 +622,212 @@ local function stepPieces(dt: number)
 	end
 end
 
+local function zeroIfNil(v: Vector3?): Vector3
+	return if v and finiteV(v) then v else Vector3.zero
+end
+
+-- Settling --------------------------------------------------------------------------------
+-- The engine has no air drag and lets wreckage skate like plastic on ice, so on its own
+-- a torn-off wing slides and bounces for hundreds of metres. Every loose piece (torn-off
+-- parts, chunks, skin fragments, a retired wreck) is looked after here, ten times a
+-- second: air drag slows light panels, wreckage touching the ground grinds to a stop and
+-- stops tumbling, and nothing slides further than Crash.DEBRIS.maxSpread from where it
+-- came off (or first landed, for parts lost high in the air). See Crash.DEBRIS.
+type Body = {
+	part: BasePart, -- moves the whole assembly it is in
+	scope: Instance, -- the model (or the part itself) whose parts make up the piece
+	site: Vector3?, -- crash site (studs) the piece stays near
+	areaM2: number,
+	massKg: number,
+	reachStuds: number, -- centre to the bottom of the piece, roughly
+	measuredAt: number,
+	still: boolean,
+}
+local bodies: { [BasePart]: Body } = {}
+local settleClock = 0
+local SETTLE_STEP = 0.1 -- s
+local MEASURE_EVERY = 2 -- s
+local rayParams: RaycastParams? = nil
+
+local function groundBelow(pos: Vector3, reachStuds: number): Vector3?
+	if hooks and hooks.groundBelow then
+		return hooks.groundBelow(pos, reachStuds)
+	end
+	local ws: any = Workspace
+	if not ws.Raycast then
+		return nil
+	end
+	if not rayParams then
+		local rp = RaycastParams.new()
+		rp.FilterType = Enum.RaycastFilterType.Exclude
+		rp.IgnoreWater = false
+		local skip: { Instance } = { hooks.debrisFolder }
+		local ac = ws:FindFirstChild("Aircraft")
+		if ac then
+			table.insert(skip, ac)
+		end
+		rp.FilterDescendantsInstances = skip
+		rayParams = rp
+	end
+	local hit = ws:Raycast(pos, Vector3.new(0, -reachStuds, 0), rayParams)
+	return if hit then hit.Position else nil
+end
+
+local function measure(b: Body)
+	local parts: { BasePart } = {}
+	if b.scope:IsA("BasePart") then
+		table.insert(parts, b.scope :: BasePart)
+	end
+	for _, d in b.scope:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(parts, d)
+		end
+	end
+	local area, volume = 0, 0
+	local lo, hi = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	for _, p in parts do
+		local sz = p.Size * MPS
+		if p.Transparency < 0.9 then
+			area += Crash.tumbleArea(sz.X, sz.Y, sz.Z)
+		end
+		volume += sz.X * sz.Y * sz.Z
+		local r = p.Size.Magnitude / 2
+		local pos = p.Position
+		lo = Vector3.new(math.min(lo.X, pos.X - r), math.min(lo.Y, pos.Y - r), math.min(lo.Z, pos.Z - r))
+		hi = Vector3.new(math.max(hi.X, pos.X + r), math.max(hi.Y, pos.Y + r), math.max(hi.Z, pos.Z + r))
+	end
+	if #parts == 0 then
+		return
+	end
+	-- Parts inside the piece are shielded: no more than its outline shows.
+	local ext = (hi - lo) * MPS
+	area = math.min(area, Crash.tumbleArea(ext.X, ext.Y, ext.Z))
+	-- Roblox mass is density (water = 1) x cubic studs.
+	local ok, am = pcall(function(): any
+		return b.part.AssemblyMass
+	end)
+	local kg = if ok and type(am) == "number" and am > 0 then am * 1000 * MPS ^ 3 else volume * 700
+	b.areaM2 = math.max(area, 0.01)
+	b.massKg = math.max(kg, 0.5)
+	b.reachStuds = math.max(b.part.Position.Y - lo.Y, b.part.Size.Magnitude / 2) + 0.8 * S
+	b.measuredAt = os.clock()
+end
+
+-- Start looking after a loose piece. `site` (studs) is the crash site it belongs to; with
+-- none, a piece that came off near the ground starts its own, and one lost higher up
+-- gets one where it first lands.
+function CrashService.settle(part: BasePart, scope: Instance?, site: Vector3?)
+	if not part or part.Anchored then
+		return
+	end
+	local b: Body = {
+		part = part, scope = scope or part, site = site,
+		areaM2 = 1, massKg = 100, reachStuds = 4, measuredAt = -math.huge, still = false,
+	}
+	measure(b)
+	if not b.site then
+		local g = groundBelow(part.Position, Crash.DEBRIS.nearGround * S)
+		if g then
+			b.site = Vector3.new(part.Position.X, g.Y, part.Position.Z)
+		end
+	end
+	bodies[part] = b
+end
+
+-- Crash site (studs) a piece belongs to, if it has one yet.
+function CrashService.siteOf(part: BasePart?): Vector3?
+	local b = part and bodies[part]
+	return if b then b.site else nil
+end
+
+local function settleBody(b: Body, dt: number, seen: { [any]: boolean })
+	local part = b.part
+	local okRoot, root = pcall(function(): any
+		return (part :: any).AssemblyRootPart
+	end)
+	local key = if okRoot and root then root else part
+	if seen[key] then
+		return -- another tracked part of the same assembly already did it
+	end
+	seen[key] = true
+	local v = zeroIfNil(part.AssemblyLinearVelocity) * MPS
+	local w = zeroIfNil(part.AssemblyAngularVelocity)
+	local D = Crash.DEBRIS
+	if b.still then
+		if v.Magnitude < 1 and w.Magnitude < 1 then
+			return -- resting; nothing to do until something knocks it
+		end
+		b.still = false
+	end
+	local now = os.clock()
+	if now - b.measuredAt > MEASURE_EVERY then
+		measure(b)
+	end
+	local pos = part.Position
+	local ground = groundBelow(pos, b.reachStuds)
+	local grounded = ground ~= nil
+	if grounded and not b.site then
+		b.site = ground
+	end
+	-- air drag on the whole velocity
+	local speed = v.Magnitude
+	if speed > 1e-3 then
+		v *= Crash.dragSpeed(speed, b.massKg, b.areaM2, dt) / speed
+	end
+	if grounded then
+		local h = Vector3.new(v.X, 0, v.Z)
+		local hs = h.Magnitude
+		if hs > 1e-3 then
+			local k = Crash.scrapeSpeed(hs, dt) / hs
+			v = Vector3.new(v.X * k, v.Y, v.Z * k)
+		end
+	end
+	local site = b.site
+	if site then
+		local off = (pos - site) * MPS
+		local vx, vz = Crash.holdNearSite(off.X, off.Z, v.X, v.Z, dt)
+		v = Vector3.new(vx, v.Y, vz)
+	end
+	w *= Crash.spinFactor(grounded, dt)
+	if grounded and v.Magnitude < D.restSpeed and w.Magnitude < D.restSpin then
+		v, w = Vector3.zero, Vector3.zero
+		b.still = true
+	end
+	local vs = v * S
+	if finiteV(vs) and finiteV(w) then
+		part.AssemblyLinearVelocity = vs
+		part.AssemblyAngularVelocity = w
+	end
+end
+
+local function stepSettle(dt: number)
+	settleClock += dt
+	if settleClock < SETTLE_STEP then
+		return
+	end
+	local step = math.min(settleClock, 0.5)
+	settleClock = 0
+	local seen = {}
+	for part, b in bodies do
+		if not part.Parent or part.Anchored then
+			bodies[part] = nil
+			continue
+		end
+		settleBody(b, step, seen)
+	end
+end
+
+function CrashService._settleStepForTest(dt: number)
+	settleClock = 0
+	stepSettle(math.max(dt, SETTLE_STEP))
+end
+
 -- Holes --------------------------------------------------------------------------------
 -- A slower hit punches a hole: small skin panels at the contact fly off as fragments
 -- (a real gap you can see into), and a dark hole ringed with torn metal petals bent
 -- inward is fixed to the skin that was hit, so it stays with that part if it later
 -- breaks off. Holes are capped per component (Crash profile maxHoles).
 local fragmentModels: { [Player]: Model } = {}
-
-local function zeroIfNil(v: Vector3?): Vector3
-	return if v and finiteV(v) then v else Vector3.zero
-end
 
 -- A panel welded only to its component root, with nothing hanging off it (no control
 -- surface, window GUI, fire or hole patch), can be knocked out on its own.
@@ -646,6 +889,7 @@ function CrashService.fragment(owner: Player, part: BasePart, v: Vector3, w: Vec
 		part.AssemblyLinearVelocity = vel
 		part.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 12
 	end
+	CrashService.settle(part, part, nil)
 end
 
 local function visualPart(name: string, color: Color3, material: Enum.Material?): BasePart
@@ -747,7 +991,7 @@ function CrashService.punch(owner: Player, model: Model, cfg: any, compName: str
 			hitPart, hitPos, normal = hit.Instance :: BasePart, hit.Position, hit.Normal
 		end
 	end
-	local parts = componentParts(compModel)
+	local parts = structure(compModel)
 	if not hitPart then
 		local best = math.huge
 		for _, p in parts do
@@ -1056,6 +1300,8 @@ function CrashService.shatter(owner: Player, debris: Model, profile: Crash.Profi
 	end
 	local v, w = zeroIfNil(anchor.AssemblyLinearVelocity), zeroIfNil(anchor.AssemblyAngularVelocity)
 	local frame = anchor.CFrame
+	local site = CrashService.siteOf(anchor)
+	stripFine(debris)
 	-- Big skins and body rings tear into sheet metal and structure first; the loose bits
 	-- fly off on their own.
 	local wrecked = 0
@@ -1146,7 +1392,9 @@ function CrashService.shatter(owner: Player, debris: Model, profile: Crash.Profi
 		inherit(best, v, w, origin, if away.Magnitude > 1e-3 then away.Unit else Vector3.new(0, 1, 0), push * (0.6 + math.random() * 0.8))
 		if gi > 1 then
 			hooks.registerDebris(owner, m)
-			CrashService.track(owner, m, profile, 0)
+			CrashService.track(owner, m, profile, 0, site)
+		else
+			CrashService.settle(best, m, site)
 		end
 	end
 	local tracked = pieces[debris]
@@ -1278,6 +1526,7 @@ function CrashService.init(h: Hooks)
 	;(h.remotes:FindFirstChild("ReportImpact") :: RemoteEvent).OnServerEvent:Connect(onReportImpact)
 	;(h.remotes:FindFirstChild("ReportSection") :: RemoteEvent).OnServerEvent:Connect(onReportSection)
 	RunService.Heartbeat:Connect(stepPieces)
+	RunService.Heartbeat:Connect(stepSettle)
 	Players.PlayerRemoving:Connect(function(p)
 		crumpleBudget[p] = nil
 		lastEventSection[p] = nil
@@ -1288,6 +1537,7 @@ function CrashService.init(h: Hooks)
 			end
 		end
 	end)
+	-- (settled bodies drop out on their own when Fix all or leaving destroys the parts)
 end
 
 -- Fire -----------------------------------------------------------------------------------

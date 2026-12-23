@@ -20,6 +20,7 @@ local Selection = require(Shared.Selection)
 local Stunts = require(Shared.Stunts)
 local AircraftBuilder = require(Shared.AircraftBuilder)
 local Hangar = require(Shared.Hangar)
+local Airlines = require(Shared.Airlines)
 local CrashService = require(script.Parent.CrashService)
 local CraterService = require(script.Parent.CraterService)
 local EmergencyService = require(script.Parent.EmergencyService)
@@ -182,7 +183,13 @@ local function sanitizeOptions(raw: any, p: Player?): any?
 	end
 	-- The spawn must be one the menu offers for this airport, aircraft and mode (so a big
 	-- aircraft never gets a stand or runway it doesn't fit); otherwise the first runway.
-	local sp = Selection.resolveSpawn(raw.spawnId, airport, cfg, mode, destination)
+	local passenger = raw.passenger == true and mode ~= Stunts.MODE
+	local sp
+	if passenger then
+		sp, destination = Selection.resolvePassenger(raw.spawnId, airport, cfg, mode, destination)
+	else
+		sp = Selection.resolveSpawn(raw.spawnId, airport, cfg, mode, destination)
+	end
 	if not sp then
 		return nil
 	end
@@ -202,6 +209,8 @@ local function sanitizeOptions(raw: any, p: Player?): any?
 		assist = assist,
 		destination = destination,
 		failures = failures,
+		airlineId = Airlines.sanitize(raw.airlineId),
+		passenger = passenger, -- riding along: a captain flies (Shared/Captain)
 	}
 end
 
@@ -273,7 +282,8 @@ local function resolveSpawn(p: Player, options: any, cfg: any): any
 	if not spotOccupied(sp.x, sp.z, spanM, p) then
 		return sp
 	end
-	local list = Selection.spawnList(options.airport, cfg, options.mode, options.destination)
+	-- (a captain can't start from a gate, so a passenger flight never moves to one)
+	local list = (if options.passenger then Selection.passengerSpawns else Selection.spawnList)(options.airport, cfg, options.mode, options.destination)
 	local order = if sp.kind == "runway" then { "runway", "gate" } else { "gate", "runway" }
 	for _, kind in order do
 		for _, alt in list do
@@ -428,9 +438,10 @@ placeAircraft = function(p: Player, s: PlayerState, options: any, cfg: any, sp: 
 	if not humanoid then
 		return
 	end
-	local model = AircraftBuilder.build(cfg, cf)
+	local model = AircraftBuilder.build(Airlines.apply(cfg, options.airlineId), cf)
 	model.Name = `{cfg.displayName} ({p.Name})`
 	model:SetAttribute("OwnerUserId", p.UserId)
+	model:SetAttribute("Airline", options.airlineId)
 	model:SetAttribute("SpawnId", sp.id)
 	model:SetAttribute("SpawnSpeed", sp.speed)
 	model:SetAttribute("SpawnKind", sp.kind)
@@ -507,7 +518,8 @@ local function repairInPlace(p: Player, s: PlayerState, model: Model, cfg: any):
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local seat = findSeat(s, model)
 	local keepSeat = seat ~= nil and humanoid ~= nil and seat.Occupant == humanoid
-	local fresh = AircraftBuilder.build(cfg, core.CFrame)
+	-- (in the same airline's colours)
+	local fresh = AircraftBuilder.build(Airlines.apply(cfg, Airlines.sanitize(model:GetAttribute("Airline"))), core.CFrame)
 	local freshCore = fresh.PrimaryPart :: BasePart
 	local freshSeat = fresh:FindFirstChild("PilotSeat", true) :: Seat
 	-- Joints to the fresh Core go to the real one (same pose, so the offsets match).

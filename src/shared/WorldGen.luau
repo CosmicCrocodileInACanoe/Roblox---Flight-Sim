@@ -592,4 +592,18 @@ function WorldGen.rand(a: number, b: number, salt: number): number
 	return hash(math.floor(a), math.floor(b), WorldGen.SEED + salt)
 end
 
+-- Height (studs) of the highest thing to fly into here: the ground or the sea, with the
+-- tallest building a city may have added over the city. For planning flights.
+function WorldGen.obstacleHeight(x: number, z: number): number
+	local h = math.max(WorldGen.meshHeight(x, z), WorldGen.SEA_LEVEL)
+	for _, c in WorldGen.cities do
+		local dx, dz = x - c.x, z - c.z
+		local r = c.radius * 1.15
+		if dx * dx + dz * dz < r * r then
+			h = math.max(h, c.base + c.maxHeight)
+		end
+	end
+	return h
+end
+
 return WorldGen

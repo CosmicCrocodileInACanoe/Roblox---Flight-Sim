@@ -42,6 +42,7 @@ Controls.KEYMAP = {
 	{ action = "parkingBrake", kind = "press", group = "Aircraft systems", label = "Parking brake", keys = { "P", "DPadLeft" } },
 	{ action = "reverse", kind = "hold", group = "Aircraft systems", label = "Reverse thrust (on the ground)", keys = { "Z" } },
 	{ action = "autoland", kind = "press", group = "Aircraft systems", label = "Autoland on / off (lands at the best runway nearby)", keys = { "Three" } },
+	{ action = "passenger", kind = "press", group = "Aircraft systems", label = "Ride as a passenger (a captain flies) / take the controls back", keys = { "Seven" } },
 	{ action = "refillWater", kind = "press", group = "Aircraft systems", label = "Refill the water tank (water bomber)", keys = { "One" } },
 	{ action = "autoScoop", kind = "press", group = "Aircraft systems", label = "Auto refill: fly to the sea, scoop and climb out (water bomber)", keys = { "Two" } },
 	{ action = "nozzlesDown", kind = "press", group = "Aircraft systems", label = "VTOL: nozzles / rotors down a notch (4 presses from flying to hovering)", keys = { "Four" } },
@@ -51,7 +52,7 @@ Controls.KEYMAP = {
 	-- (Slash opens the chat in Roblox; InputController moves the chat key while flying)
 	{ action = "eject", kind = "press", group = "Aircraft systems", label = "Eject / jump out with a parachute (YOU open it: / or Space again; W A S D steer)", keys = { "Slash" } },
 	-- Camera and game
-	{ action = "camera", kind = "press", group = "Camera and game", label = "Camera: chase / cockpit / wing / tail / belly / tower / free", keys = { "C", "ButtonR3" } },
+	{ action = "camera", kind = "press", group = "Camera and game", label = "Camera: chase / cockpit / cabin / wing / tail / belly / tower / free", keys = { "C", "ButtonR3" } },
 	{ action = "assist", kind = "press", group = "Camera and game", label = "Easy / Free / Assisted / Simulation mode", keys = { "T" } },
 	{ action = "controls", kind = "press", group = "Camera and game", label = "Show / hide this controls list", keys = { "K" } },
 	{ action = "panel", kind = "press", group = "Camera and game", label = "Show / hide on-screen buttons", keys = { "U" } },

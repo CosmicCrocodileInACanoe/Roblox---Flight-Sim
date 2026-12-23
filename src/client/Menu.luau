@@ -1,5 +1,6 @@
 --!strict
--- Main menu: aircraft (with a little aircraft card), departure airport, mode, route or
+-- Main menu: aircraft (with a little aircraft card), the airline it flies for, whether you
+-- are the pilot or a passenger, departure airport, mode, route or
 -- destination, start point (always a runway by default), assistance level, weather,
 -- time of day, sandbox failures, and the control reference. What is offered comes from
 -- Shared.Selection, the same rules the server uses to accept a spawn request.
@@ -8,7 +9,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Airlines = require(Shared.Airlines)
 local Airports = require(Shared.Airports)
+local Controls = require(Shared.Controls)
 local Regions = require(Shared.Regions)
 local GameConfig = require(Shared.GameConfig)
 local Registry = require(Shared.AircraftRegistry)
@@ -37,7 +40,7 @@ local DIFF_COLORS = {
 	Color3.fromRGB(235, 90, 70),
 }
 
-local W, H = 1000, 660
+local W, H = 1000, 764
 
 local function make(className: string, props: { [string]: any }): any
 	local inst = Instance.new(className) :: any
@@ -72,6 +75,8 @@ function Menu.new(callbacks: any)
 	self.aircraftIds = aircraftIds
 	self.selection = {
 		aircraftId = if table.find(aircraftIds, "meadowlark4") then "meadowlark4" else aircraftIds[1], -- the gentle trainer first
+		airlineIndex = 1,
+		passenger = false,
 		airport = Airports.order[1],
 		mode = "airline",
 		destIndex = 1,
@@ -201,6 +206,25 @@ function Menu.new(callbacks: any)
 	end, function()
 		stepAircraft(1)
 	end)
+	-- The airline paints the plane its colours and puts its name on the side.
+	local function stepAirline(d: number)
+		if Airlines.fits(self:aircraft()) then
+			cycle("airlineIndex", #Airlines.options, d)
+		end
+	end
+	self.airlineValue = row("Airline", function()
+		stepAirline(-1)
+	end, function()
+		stepAirline(1)
+	end)
+	local function stepRole()
+		if sel.mode ~= Stunts.MODE then
+			sel.passenger = not sel.passenger
+			sel.destIndex = 1
+			sel.spawnIndex = 1
+		end
+	end
+	self.roleValue = row("You are", stepRole, stepRole)
 	self.airportValue = row("Airport", function()
 		stepAirport(-1)
 	end, function()
@@ -522,7 +546,20 @@ end
 
 -- Destination choices: airport ids, or false for "no destination" (free flight / sandbox).
 function Menu:destinations(): { any }
+	if self:isPassenger() then
+		return Selection.passengerDestinations(self.selection.airport)
+	end
 	return Selection.destinations(self.selection.airport, self.selection.mode)
+end
+
+-- Riding along while a captain flies (never in the ring race)?
+function Menu:isPassenger(): boolean
+	return self.selection.passenger and self.selection.mode ~= Stunts.MODE
+end
+
+-- The airline painted on the aircraft (Airlines.OWN where airlines don't apply).
+function Menu:airlineId(): string
+	return if Airlines.fits(self:aircraft()) then Airlines.options[self.selection.airlineIndex] else Airlines.OWN
 end
 
 function Menu:destination(): string?
@@ -533,7 +570,8 @@ end
 
 function Menu:spawnList(): { any }
 	local sel = self.selection
-	return Selection.spawnList(sel.airport, self:aircraft(), sel.mode, self:destination())
+	local list = if self:isPassenger() then Selection.passengerSpawns else Selection.spawnList
+	return list(sel.airport, self:aircraft(), sel.mode, self:destination())
 end
 
 function Menu:spawn(): any
@@ -546,11 +584,13 @@ function Menu:options()
 	local sp = self:spawn()
 	local dest = self:destination()
 	-- An approach start lands at the airport it approaches.
-	if sp.kind == "approach" and sel.mode == "airline" then
+	if sp.kind == "approach" and (sel.mode == "airline" or self:isPassenger()) then
 		dest = sp.airport
 	end
 	return {
 		aircraftId = self:aircraftId(),
+		airlineId = self:airlineId(),
+		passenger = self:isPassenger(),
 		airport = sel.airport,
 		mode = sel.mode,
 		spawnId = sp.id,
@@ -601,6 +641,9 @@ function Menu:refresh()
 	local stunts = sel.mode == Stunts.MODE
 	self.aircraftValue.Text = if stunts then `{cfg.displayName}  (stunt plane)` else `{cfg.displayName}  ({i} of {n})`
 	self:refreshCard(cfg)
+	self.airlineValue.Text = if Airlines.fits(cfg) then Airlines.label(cfg, self:airlineId()) else "No airline flies this one"
+	local passenger = self:isPassenger()
+	self.roleValue.Text = if stunts then "The pilot (ring race)" elseif passenger then "A passenger: the captain flies" else "The pilot"
 
 	local ap = Airports.list[sel.airport]
 	local tag = Regions.tagFor(sel.airport)
@@ -644,6 +687,9 @@ function Menu:refresh()
 	local tip
 	if stunts then
 		tip = `Fly through every ring in order. Don't touch the ground! A missed ring costs {Stunts.MISS_PENALTY_S} seconds.`
+	elseif passenger then
+		tip = string.format("Sit back in the cabin! %s opens Events (failures), %s fixes everything, %s changes the view, and %s takes the controls.",
+			Controls.firstKey("events") or "J", Controls.firstKey("fixAll") or "Y", Controls.firstKey("camera") or "C", Controls.firstKey("passenger") or "7")
 	elseif sp.kind == "runway" then
 		tip = "Engines on, lined up and ready. Full throttle to go!"
 	elseif sp.kind == "gate" then
@@ -666,6 +712,7 @@ function Menu:refresh()
 
 	self.helpLabel.Text = if stunts then self.stuntsHelpText else self.helpText
 	self.status.Text = if stunts then "Stunts: race the ring course against the clock!"
+		elseif passenger then "Ride along in the cabin. You can still break things with the Events button (J)!"
 		elseif sel.mode == "airline" then "Fly the route from runway to gate. Your landing gets a score!"
 		elseif sandbox then "Crash and failure testing. Nothing is saved; R resets instantly."
 		else "Fly anywhere you like. Landings at any airport get a score."

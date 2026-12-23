@@ -687,6 +687,26 @@ and B does nothing; Steering failure on the ground stops the nose wheel turning.
 4. **Caution terrain.** Fly level at 1,000 ft toward a mountain, gear up: "Caution, terrain"
    first, then "Terrain. Terrain.", then "Pull up".
 
+## Airlines, detail and riding as a passenger
+
+1. **Airline.** Menu → Airline: step through a few and FLY a Meridian 200. The colours change
+   and the airline's name is on both sides, right way round, above or below the windows. A
+   fighter shows "No airline flies this one".
+2. **Detail.** Walk the free camera around a parked jet: panel lines, doors, wipers, antennas,
+   gear struts. Nothing floats or flickers. Fly away in the tower view: the tiny parts vanish
+   only when too far off to notice.
+3. **Frame rate.** Shift+F5 (Stats) with a big jet at a busy airport, against the last version.
+4. **Passenger.** Menu → You are: A passenger → FLY. You sit in the cabin by a window and see
+   the wing. Everyone boards, then the captain takes off without you touching anything, and
+   lands and stops at the destination.
+5. **Events as a passenger.** In the air press J: fail an engine, then all of them. The captain
+   carries on, then glides. Y fixes the plane and the captain flies on.
+6. **7 takes the controls**, in the air: the plane keeps its throttle and you fly it. 7 again
+   hands it back. The on-screen buttons come and go with it.
+7. **The seat.** C steps round to "Passenger seat". The cabin moves with the plane without
+   shaking, the hull does not show through it, and leaving the view puts the hull back.
+8. **Small aircraft.** Same in a Wren 172 (the seat next to the pilot) and a helicopter.
+
 ## C. Report back
 
 For each failing item, note the item number, what you did, what happened, the Output text,

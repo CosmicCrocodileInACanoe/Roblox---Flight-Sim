@@ -1,5 +1,5 @@
 --!strict
--- The flight cameras (Shared/CameraViews): chase, cockpit, wing, tail, belly, tower and
+-- The flight cameras (Shared/CameraViews): chase, cockpit, cabin, wing, tail, belly, tower and
 -- free, with mouse look, zoom and impact shake.
 
 local Players = game:GetService("Players")
@@ -14,6 +14,8 @@ local MathUtil = require(Shared.MathUtil)
 local Airports = require(Shared.Airports)
 local WorldGen = require(Shared.WorldGen)
 local CameraViews = require(Shared.CameraViews)
+local CabinLayout = require(Shared.CabinLayout)
+local CabinInterior = require(script.Parent.CabinInterior)
 local Effects = require(script.Parent.Effects)
 
 local SPM = Units.STUDS_PER_METER
@@ -131,6 +133,7 @@ function CameraController:attach(model: Model, cfg: any)
 			self.mounts[mode] = m
 		end
 	end
+	self.seat = CabinLayout.seat(cfg)
 	self.camCF = nil
 	self.yaw = 0
 	self.pitch = math.rad(-8)
@@ -149,6 +152,7 @@ function CameraController:detach()
 		self.dragging = false
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 	end
+	self:leaveCabin()
 	self:applyCockpitVisibility(false)
 	self.model = nil
 	local cam = Workspace.CurrentCamera
@@ -189,10 +193,33 @@ function CameraController:applyCockpitVisibility(inCockpit: boolean)
 	end
 end
 
+-- The passenger's view: in an airliner, an interior built around the window seat with the
+-- hull itself out of the way; otherwise the seat beside the pilot.
+function CameraController:enterCabin()
+	if self.model and self.seat and self.seat.kind == "cabin" then
+		self.interior = CabinInterior.new(self.model, self.cfg, self.seat)
+	end
+end
+
+function CameraController:leaveCabin()
+	if self.interior then
+		self.interior:destroy()
+		self.interior = nil
+	end
+end
+
+-- Where this view looks when nobody drags it (radians: left, up).
+function CameraController:restAngles(): (number, number)
+	if self.mode == "cabin" and self.seat then
+		return math.rad(self.seat.yaw), math.rad(self.seat.pitch)
+	end
+	return 0, defaultPitch(self.mode)
+end
+
 function CameraController:setMode(mode: string)
+	self:leaveCabin()
 	self.mode = mode
-	self.yaw = 0
-	self.pitch = defaultPitch(mode)
+	self.yaw, self.pitch = self:restAngles()
 	self.zoom = math.min(self.zoom, CameraViews.maxZoom(mode))
 	if mode == "free" and self.model and self.model.PrimaryPart then
 		-- start behind the aircraft, then the view stays put while it turns
@@ -200,7 +227,11 @@ function CameraController:setMode(mode: string)
 		self.yaw = if Vector3.new(look.X, 0, look.Z).Magnitude > 0.05 then math.atan2(-look.X, -look.Z) else 0
 		self.pitch = math.rad(-12)
 	end
-	self:applyCockpitVisibility(mode == "cockpit")
+	local beside = mode == "cabin" and self.seat ~= nil and self.seat.kind == "seat"
+	self:applyCockpitVisibility(mode == "cockpit" or beside)
+	if mode == "cabin" then
+		self:enterCabin()
+	end
 	self.towerPos = nil
 	if mode == "tower" and self.model and self.model.PrimaryPart then
 		local pos = self.model.PrimaryPart.Position
@@ -270,8 +301,9 @@ function CameraController:update(dt: number)
 	-- (the free camera stays wherever it was put)
 	local idle = os.clock() - self.lastLook
 	if self.mode ~= "free" then
-		self.yaw = MathUtil.recenter(self.yaw, 0, idle, CameraController.RECENTER_DELAY, dt)
-		self.pitch = MathUtil.recenter(self.pitch, defaultPitch(self.mode), idle, CameraController.RECENTER_DELAY, dt)
+		local restYaw, restPitch = self:restAngles()
+		self.yaw = MathUtil.recenter(self.yaw, restYaw, idle, CameraController.RECENTER_DELAY, dt)
+		self.pitch = MathUtil.recenter(self.pitch, restPitch, idle, CameraController.RECENTER_DELAY, dt)
 	end
 	local shake = Effects.shakeAmount
 	Effects.shakeAmount = math.max(0, shake - dt * 1.8)
@@ -281,12 +313,15 @@ function CameraController:update(dt: number)
 		shakeCF = CFrame.Angles((math.random() - 0.5) * 0.02 * s, (math.random() - 0.5) * 0.02 * s, (math.random() - 0.5) * 0.01 * s)
 	end
 
-	if self.mode == "cockpit" then
-		local eye = self.cfg.cameras.cockpit
+	if self.mode == "cockpit" or self.mode == "cabin" then
+		local eye = if self.mode == "cabin" then self.seat.eye else self.cfg.cameras.cockpit
 		local pos = cf:PointToWorldSpace(Vector3.new(eye[1], eye[2], eye[3]) * SPM)
 		local look = CFrame.Angles(0, self.yaw, 0) * CFrame.Angles(self.pitch, 0, 0)
 		cam.CFrame = CFrame.new(pos) * cf.Rotation * look * shakeCF
-		cam.FieldOfView = 75
+		cam.FieldOfView = CameraViews.FOV[self.mode]
+		if self.interior then
+			self.interior:follow(cf)
+		end
 	elseif CameraViews.MOUNTED[self.mode] and self.mounts and self.mounts[self.mode] then
 		-- bolted to the airframe: moves and banks with it
 		local m = self.mounts[self.mode]

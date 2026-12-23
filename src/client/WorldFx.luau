@@ -16,6 +16,8 @@ local WorldGen = require(Shared.WorldGen)
 local Weather = require(Shared.Weather)
 local HighSky = require(Shared.HighSky)
 local DetailStreamer = require(script.Parent.DetailStreamer)
+local AircraftParts = require(script.Parent.AircraftParts)
+local DetailLod = require(script.Parent.DetailLod)
 
 local WorldFx = {}
 WorldFx.inSpace = false -- true while a rocket shows the view from space (SpaceView)
@@ -134,6 +136,7 @@ local accum = 0
 local beaconT = 0
 function WorldFx.update(dt: number, localModel: Model?)
 	DetailStreamer.update(dt)
+	DetailLod.update(dt, localModel)
 	if not scanned then
 		scan()
 	end
@@ -177,12 +180,12 @@ function WorldFx.update(dt: number, localModel: Model?)
 	if aircraft then
 		for _, m in aircraft:GetChildren() do
 			if m:IsA("Model") then
-				for _, d in m:GetDescendants() do
-					if d:IsA("BasePart") and d:GetAttribute("Beacon") then
-						d.Transparency = if blink then 0 else 0.85
-					elseif d:IsA("BasePart") and d:GetAttribute("Strobe") then
-						d.Transparency = if strobe then 0 else 0.9
-					end
+				local lists = AircraftParts.get(m)
+				for _, d in lists.beacons do
+					d.Transparency = if blink then 0 else 0.85
+				end
+				for _, d in lists.strobes do
+					d.Transparency = if strobe then 0 else 0.9
 				end
 				if m ~= localModel then
 					WorldFx.animateRemote(m)
@@ -206,8 +209,8 @@ function WorldFx.animateRemote(m: Model)
 	local flaps = (m:GetAttribute("Sys_Flaps") :: number?) or 1
 	local flapDeg = FlightModel.notchLerp(cfg.aero.flaps.deflectionDeg, flaps)
 	local sb = (m:GetAttribute("Sys_Speedbrake") :: number?) or 0
-	for _, d in m:GetDescendants() do
-		if d:IsA("Motor6D") then
+	for _, d in AircraftParts.get(m).motors do
+		if d.Parent then
 			local kind = d:GetAttribute("Surface")
 			if kind == "Flap" then
 				d.Transform = CFrame.Angles(math.rad(flapDeg), 0, 0)

@@ -33,9 +33,9 @@ export type BendProfile = {
 
 local BEND_DEFAULTS: { [string]: BendProfile? } = {
 	-- Planes stay in one piece by default, so bending and crushing carry the crash.
-	wing = { bendThreshold = 4, bendPerMps = 2.4, maxBendDeg = 70, bendZone = 5, crushPerMps = 0.05, maxCrush = 1.6, maxParts = 220 },
-	tail = { bendThreshold = 3.5, bendPerMps = 2.8, maxBendDeg = 75, bendZone = 2.5, crushPerMps = 0.04, maxCrush = 1.0, maxParts = 160 },
-	fuselage = { bendThreshold = 5, bendPerMps = 1.2, maxBendDeg = 40, bendZone = 6, crushPerMps = 0.16, maxCrush = 7.0, maxParts = 260 },
+	wing = { bendThreshold = 4, bendPerMps = 2.4, maxBendDeg = 70, bendZone = 5, crushPerMps = 0.05, maxCrush = 1.6, maxParts = 340 },
+	tail = { bendThreshold = 3.5, bendPerMps = 2.8, maxBendDeg = 75, bendZone = 2.5, crushPerMps = 0.04, maxCrush = 1.0, maxParts = 260 },
+	fuselage = { bendThreshold = 5, bendPerMps = 1.2, maxBendDeg = 40, bendZone = 6, crushPerMps = 0.16, maxCrush = 7.0, maxParts = 400 },
 }
 SoftBody.BEND_DEFAULTS = BEND_DEFAULTS
 

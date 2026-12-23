@@ -327,7 +327,7 @@ function Assist.heli(st: AssistState, raw: any, out: any, env: any, model: any, 
 		return out
 	end
 	local err = vsT - vs
-	local trim = clamp((st.hoverThrottle or 0) + (if abs(err) < 2 then err * 0.2 * dt else 0), -0.25, 0.25)
+	local trim = clamp((st.hoverThrottle or 0) + (if abs(err) < 2 then err * 0.2 * dt else 0), if gs < 8 then -0.55 else -0.25, 0.25)
 	st.hoverThrottle = trim
 	local aT = clamp(err * 0.8, -3, 3)
 	local lift = hoverLift(model, env.ux, env.uy, env.uz)

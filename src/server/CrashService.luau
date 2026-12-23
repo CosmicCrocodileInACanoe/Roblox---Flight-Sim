@@ -84,6 +84,31 @@ local function componentParts(compModel: Instance): { BasePart }
 	return out
 end
 
+-- The same without the small detail parts (attribute FineDetail: panel lines, handles,
+-- latches), which are too thin to dent.
+local function structure(compModel: Instance): { BasePart }
+	local out = {}
+	for _, p in componentParts(compModel) do
+		if not p:GetAttribute("FineDetail") then
+			table.insert(out, p)
+		end
+	end
+	return out
+end
+
+-- Small detail parts near a hit are knocked off, not dented: a panel line hanging in the
+-- air over a dent would look wrong. With no point, all of them go. Cheap for the crash
+-- too: hundreds of parts fewer to weld and throw around.
+local function stripFine(container: Instance, pointW: Vector3?, radius: number?)
+	for _, d in container:GetDescendants() do
+		if d:IsA("BasePart") and d:GetAttribute("FineDetail") then
+			if not pointW or (d.Position - pointW).Magnitude < (radius or 0) then
+				d:Destroy()
+			end
+		end
+	end
+end
+
 -- Move one welded part to `newCF`, keeping it welded to the same partners.
 local function reweldTo(part: BasePart, newCF: CFrame): boolean
 	-- A part driven by a Motor6D/Weld (gear leg, control surface) stays joined to the
@@ -132,13 +157,16 @@ function CrashService.crumple(model: Model, cfg: any, compName: string, pointM: 
 	local coreCF = core.CFrame
 	local list: { Crash.CrumplePart } = {}
 	local byId: { [number]: BasePart } = {}
-	for i, p in componentParts(compModel) do
+	for i, p in structure(compModel) do
 		local lp = coreCF:PointToObjectSpace(p.Position) * MPS
 		byId[i] = p
 		table.insert(list, { id = i, pos = { lp.X, lp.Y, lp.Z }, dent = (p:GetAttribute("DentM") :: number?) or 0 })
 	end
 	local seed = math.floor(os.clock() * 1000) % 100000 + #list
 	local moves = Crash.crumple(profile, list, { pointM.X, pointM.Y, pointM.Z }, { dirBody.X, dirBody.Y, dirBody.Z }, depth, seed)
+	if #moves > 0 then
+		stripFine(compModel, coreCF:PointToWorldSpace(pointM * S), profile.dentRadius * 0.8 * S)
+	end
 	local dark = Color3.fromRGB(64, 64, 70)
 	for _, m in moves do
 		local part = byId[m.id]
@@ -963,7 +991,7 @@ function CrashService.punch(owner: Player, model: Model, cfg: any, compName: str
 			hitPart, hitPos, normal = hit.Instance :: BasePart, hit.Position, hit.Normal
 		end
 	end
-	local parts = componentParts(compModel)
+	local parts = structure(compModel)
 	if not hitPart then
 		local best = math.huge
 		for _, p in parts do
@@ -1273,6 +1301,7 @@ function CrashService.shatter(owner: Player, debris: Model, profile: Crash.Profi
 	local v, w = zeroIfNil(anchor.AssemblyLinearVelocity), zeroIfNil(anchor.AssemblyAngularVelocity)
 	local frame = anchor.CFrame
 	local site = CrashService.siteOf(anchor)
+	stripFine(debris)
 	-- Big skins and body rings tear into sheet metal and structure first; the loose bits
 	-- fly off on their own.
 	local wrecked = 0

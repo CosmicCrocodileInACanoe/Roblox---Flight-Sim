@@ -56,7 +56,7 @@ From the repo root:
 sh tests/run.sh
 ```
 
-Expected: `2089 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`.)
+Expected: `2203 passed, 0 failed`. These tests do not start Roblox. (`run.sh` embeds the builder source for the builder tests, then runs `luau tests/run.luau`; `sh tests/dev/parallel.sh` runs the same suites on every core at once.)
 
 ## Controls
 
@@ -73,6 +73,7 @@ Expected: `2089 passed, 0 failed`. These tests do not start Roblox. (`run.sh` em
 | P | Parking brake |
 | Z | Reverse thrust (hold, on the ground) |
 | 3 | Autoland on / off (any aircraft) |
+| 7 | Ride as a passenger (a captain flies) / take the controls back (see "Riding as a passenger") |
 | L | Drop water (hold; Rainmaker water bomber only) |
 | 6 | Silence the master warning / fire bell (like pushing the flashing light) |
 | 1 | Refill the water tank right away (Rainmaker) |
@@ -81,7 +82,7 @@ Expected: `2089 passed, 0 failed`. These tests do not start Roblox. (`run.sh` em
 | [ / ] | Pitch trim (Simulation mode) |
 | T | Cycle Easy (default) / Free / Assisted / Simulation |
 | U | Show / hide the on-screen buttons (throttle lever, stick, gear, flaps, brakes...) |
-| C | Camera: chase / cockpit / wing / tail / belly / tower / free (see "Camera views") |
+| C | Camera: chase / cockpit / passenger seat / wing / tail / belly / tower / free (see "Camera views") |
 | / | Eject (fighters) or jump out with a parachute (any aircraft; see "Ejecting and jumping out") |
 | Right mouse drag, wheel | Look around (re-centres after 10 s), camera distance |
 | H | Hide HUD |
@@ -98,12 +99,13 @@ press G after a positive climb, then press V to bring the flaps up above 180 kt.
 
 ## Camera views
 
-**C** steps through seven views, and the HUD names each one as you switch:
+**C** steps through eight views, and the HUD names each one as you switch:
 
 | View | Where it is |
 | --- | --- |
 | Chase | Behind the aircraft, following its heading with a little lag (the default) |
 | Cockpit | The pilot's seat |
+| Passenger seat | A window seat in the cabin, just behind the wing (light aircraft and helicopters: the seat next to the pilot) |
 | Wing | Out of a left cabin window just behind the wing, looking along the wing to the tip |
 | Tail | On top of the fin, looking forward along the roof to the nose |
 | Belly | Under the fuselage, looking down and ahead at the ground going by (and the gear coming down) |
@@ -113,6 +115,28 @@ press G after a positive climb, then press V to bring the flaps up above 180 kt.
 Wing, tail and belly are bolted to the airframe, so they bank and shake with it. Right mouse
 drag looks around in every view. They are placed from each aircraft's own shape, including
 planes from the hangar and the helicopters (their "wing" view looks back along the cabin side).
+
+## Airlines
+
+The menu's **Airline** row picks who you fly for: twelve made-up airlines, or the aircraft's
+own colours. The plane is painted in the airline's colours, with its name in big letters on
+both sides and its emblem on the tail, and everyone on the server sees it. Fighters and
+other single-canopy types keep their own paint, and planes from the hangar keep the paint you
+gave them and only get the name. Add an airline in `src/shared/Airlines.luau`.
+
+## Riding as a passenger
+
+Set **You are** to *A passenger* in the menu, or press **7** during a flight. A captain flies
+the whole trip (waits for boarding, takes off, crosses the hills, lands at the destination and
+stops) while you sit in a window seat. The **Events** button (J), Fix all (Y), the cameras,
+the map and jumping out (/) all still work, so you can break things and see how the captain
+copes: with one engine out it keeps going, and with none it glides down. Press **7** again to
+take the controls yourself. Passenger flights start on a runway, on the water or in the air
+(never parked at a gate), and always have a destination. Ring races have no passengers.
+
+The captain is `src/shared/Captain.luau` (pure and tested: every aircraft, take-off to
+stopped, on several routes). The cabin around you is `src/shared/CabinLayout.luau`: plain
+blocks that exist only on your screen, only while you look out of that seat.
 
 ## Passengers boarding
 
@@ -632,6 +656,9 @@ src/shared/               Pure Luau, used by the server, the client and the test
   Selection               what the menu offers and the server accepts: aircraft, airport, starts, routes
   Stunts                  Stunts ring course, race rules (passes, misses, penalties, medals), race tune
   Wildfire                fire sites, where dropped water lands, how much reaches a fire
+  Airlines                the made-up airlines: colours, name on the side, tail emblem
+  Captain                 flies the whole trip while you ride as a passenger
+  CabinLayout             the passenger's seat and the cabin blocks around it
   Autopilot               autoland and the water bomber's auto refill (writes the flight controls)
   GameConfig, AircraftRegistry, Aircraft/*  one data file per aircraft; Aircraft/Kit has shared helpers
   AudioConfig, AudioMix   every sound asset ID in one file; pure loop/one-shot mixing
@@ -739,6 +766,10 @@ skids, a tail beacon, intake screens and chin lights. Rockets get ring frames an
 raceways on tanks, turbopumps and feed lines on engines, gimbal rings on the nozzles, RCS
 thrusters and a hatch on the capsule, separation bolts on decouplers, segment joints on solid
 boosters, solar panels on the probe, and an ogive nose cone.
+The tiniest parts (attribute `FineDetail`: panel lines, handles, wipers, rivets and the like)
+have no collisions or shadows, are hidden beyond about 1,300 studs (`src/client/DetailLod.luau`)
+and are left out of the crash physics, so they cost little. The tests cap every aircraft at
+1,400 parts (120 more per engine past four).
 
 Set `breakApart = false` to keep planes in one piece. A wrecked component then stays
 attached and collapses instead: wings droop, gear folds and the fuselage sags. Parts come

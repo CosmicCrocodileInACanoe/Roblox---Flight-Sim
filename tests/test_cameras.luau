@@ -1,12 +1,12 @@
 --!nonstrict
--- The flight camera's views: the seven of them in order, and the wing, tail and belly
+-- The flight camera's views: the eight of them in order, and the wing, tail and belly
 -- cameras placed outside the airframe on every aircraft.
 local Registry = require("../src/shared/AircraftRegistry")
 local CameraViews = require("../src/shared/CameraViews")
 
 return { name = "Camera views", run = function(T)
-	T.test("C cycles chase, cockpit, wing, tail, belly, tower, free and back", function()
-		local want = { "chase", "cockpit", "wing", "tail", "belly", "tower", "free" }
+	T.test("C cycles chase, cockpit, cabin, wing, tail, belly, tower, free and back", function()
+		local want = { "chase", "cockpit", "cabin", "wing", "tail", "belly", "tower", "free" }
 		T.check(#CameraViews.MODES == #want)
 		local m = "chase"
 		for i = 1, #want do
